@@ -3989,7 +3989,7 @@ if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;document.exitPointerLock?.()}else notice('Подойди к машине')}
 else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;payDrift();outside()}else notice('Сначала остановись')}
 };
-onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true);else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
+onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
 // Обзор мышью. Фильтр копит движение до кадра, не пускает скачки курсора и сообщает, если скачки идут подряд.
 function filter40(){
