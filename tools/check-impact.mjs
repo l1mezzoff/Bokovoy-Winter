@@ -1,7 +1,7 @@
 // Проверка ударов, очков и сети без браузера. Запуск из корня репозитория: node tools/check-impact.mjs
 // Сеть проверяется на настоящих link(), receive() и networking() из game.js, вырезанных из файла.
 import fs from 'node:fs';import {createRequire} from 'node:module';
-const file=n=>new URL('../Bokovoy/'+n,import.meta.url),I=createRequire(import.meta.url)('../Bokovoy/impact.js'),game=fs.readFileSync(file('game.js'),'utf8');
+const file=n=>new URL('../Bokovoy/'+n,import.meta.url),load=createRequire(import.meta.url),I=load('../Bokovoy/impact.js'),physics=load('../Bokovoy/drive.js'),game=fs.readFileSync(file('game.js'),'utf8');
 const DT=1/120,deg=180/Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),f=(v,n=1)=>v.toFixed(n);
 let failed=0;const ok=(name,good,text)=>{if(!good)failed++;console.log((good?'  ок   ':'  БЕДА ')+name+': '+text)};
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -76,7 +76,7 @@ console.log('Очки: старая формула и новая на одном
 }
 
 console.log('Сеть: задержка 80 мс, разброс до 30 мс, каждый десятый пакет опаздывает ещё на 70 мс, 3 % теряется');
-const names=['clamp','pi','carImpact','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance'];
+const names=['clamp','pi','carImpact','carPhysics','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance'];
 const source='let project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0;\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
  '\nreturn{state,guests,links,link,networking,receive,start(isHost,own){host=isHost;peer=own},live(on){active=on}}';
 const queue=[];let time=0;
@@ -87,7 +87,7 @@ const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};
 function player(isHost,car=0){
  const skew=rnd()*1e6,rate=1+(rnd()-.5)*1e-4,clock={now:()=>skew+time*rate},own={},state=fresh({steer:0});
  const cfg={color:'#f4f3ef',rim:0,lower:4,wing:0,kit:1,rimPaint:'',headColor:'#fff1d2',under:false,neon:'#25caff',right:0};
- const values=[clamp,Math.PI,I,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false}),()=>{},()=>{},{net(){}},()=>null,clock];
+ const values=[clamp,Math.PI,I,physics,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false}),()=>{},()=>{},{net(){}},()=>null,clock];
  const p=new Function('state','save','cfg','auto',...names,source)(state,{index:car},()=>cfg,{headlights:false},...values);
  p.start(isHost,own);p.clock=clock;p.own=own;p.body=I.body(car);return p
 }
