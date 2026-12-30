@@ -217,8 +217,111 @@ function mcBlocked(x,z,r){
  return Math.abs(x-mcX)<1.76+r&&Math.abs(z-mcZ)<1.12+r||
   Math.abs(x-mcX+4)<1.14+r&&Math.abs(z-mcZ)<2.33+r
 }
+// Скрытый заказ. До разговора ни диспетчер, ни карта о нём не знают.
+let night44=null;
+function contact44(g){
+ const n=group(g,.78,.08,-1.69);n.rotation.y=pi;
+ for(const s of [-1,1]){
+  tube(n,0x263344,s*.107,.45,0,.094,.76);
+  box(n,0x151920,s*.107,.12,.038,.19,.162,.29);
+  cap(n,0x263243,s*.247,1.083,0,.087,.319,.121);
+  cap(n,0x17181c,s*.25,.817,.01,.084,.093,.092)
+ }
+ cap(n,0x253043,0,1.096,0,.268,.395,.189);
+ cap(n,0x151d27,0,1.539,-.039,.213,.25,.211);
+ cap(n,0xbc8b6a,0,1.531,.067,.137,.174,.149);
+ cap(n,0x373a49,0,1.454,.139,.166,.11,.126);
+ for(const s of [-1,1])cap(n,0x19181d,s*.057,1.569,.202,.015,.011,.012);
+ box(n,lit(0xfaa446),.24,1.144,.112,.127,.046,.017);
+ const glow=new T.PointLight(0xffaf60,1.45,3);glow.position.set(0,1.88,.59);n.add(glow)
+}
+const near44=()=>walking&&project&&!jobActive&&walk.z<mcZ-1.2&&Math.hypot(walk.x-mcX-.78,walk.z-mcZ+1.69)<2.06;
+function start44(){
+ if(!near44()||carry>=0||inHand05)return;
+ const i=25,p=loop[i],dir=curveFrame(loop,i,true),x=p.x+dir.x*3.23,z=p.z+dir.z*3.23;
+ const spec={...fresh(1),color:'#84283c',lightsOn:true,right:true};
+ const target=car(1,spec);
+ target.root.position.set(x,.072,z);target.root.rotation.y=dir.yaw;target.driver.visible=false;
+ setLights(target,spec);
+ night44={target,spec,original:save,personal:auto,parked:{...state},pos:walk.clone(),heading,pitch,
+  stage:0,turn:0,wait:0,cancel:0,previous:spots[5],manual,chosen};
+ spots[5]=[x,z,'Бордовый Chaser'];job=5;jobActive=true;lastUI=0;
+ notice('Тихий рейс  ·  100 000 ₽  ·  Найди Chaser у обочины')
+}
+function take44(n){
+ const {x,z}=n.target.root.position;
+ if(n.stage!==1||!walking||Math.hypot(walk.x-x,walk.z-z)>3.65)return;
+ n.stage=2;
+ // A transient driver profile keeps tuning, ownership and the garage save untouched.
+ save={...n.original,index:1,cars:n.original.cars.slice()};save.cars[1]=n.spec;
+ auto=n.target;n.personal.driver.visible=false;
+ Object.assign(state,{x,z,yaw:auto.root.rotation.y,v:0,side:0,steer:0,spin:0});
+ held={};walking=false;motor=true;cranking=0;manual=false;gear=1;view=0;look=0;hoodOpen=false;chain=0;
+ const drop=loop[310];spots[5]=[drop.x,drop.z,'Точка передачи'];lastUI=0;
+ notice('Замок открыт  ·  Вези Chaser по лесному кольцу')
+}
+function finish44(n,paid){
+ if(!n||night44!==n)return;
+ if(paid){
+  if(n.stage!==2||n.target!==auto||walking||n.wait<2)return;
+  const s=n.original,old=s.cash,num=s.jobs;
+  s.cash+=100000;s.jobs=(num||0)+1;
+  if(!persist()){s.cash=old;s.jobs=num;n.wait=0;notice('Не удалось сохранить выплату. Попробуй ещё раз.');return}
+ }
+ night44=null;jobActive=false;job=1;spots[5]=n.previous;
+ save=n.original;auto=n.personal;disposeCar(n.target);
+ Object.assign(state,n.parked);walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
+ walking=true;manual=n.manual;chosen=n.chosen;held={};view=0;motor=false;cranking=0;chain=0;
+ snowRoll=snowPitch=snowH=0;lastUI=0;
+ notice(paid?'Тихий рейс  ·  +100 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
+}
+const arrows44=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
+function key44(e){
+ const n=night44,k=e.code;
+ if(!n){if(k!=='KeyE'||!near44()||!jobs10.hidden)return false;if(!e.repeat)start44();return true}
+ if(e.repeat&&['KeyJ','KeyE','Escape',...arrows44].includes(k)&&n.stage!==2)return true;
+ if(k==='KeyJ'){
+  if(!e.repeat){if(n.cancel>performance.now())finish44(n,false);else{n.cancel=performance.now()+3600;notice('Ещё раз J  ·  Отказаться без выплаты')}}
+  return true
+ }
+ if(k==='Escape'&&n.stage===1){n.stage=0;return true}
+ if(n.stage===1){
+  if(arrows44.includes(k)&&!e.repeat){
+   if(k!==n.seq[n.turn]){n.turn=0;notice('Ошибка  ·  Повтори код с начала')}
+   else if(++n.turn===n.seq.length)take44(n)
+  }
+  return true
+ }
+ if(k==='KeyE'&&n.stage===0){
+  if(Math.hypot(walk.x-spots[5][0],walk.z-spots[5][1])<=3.65){
+   n.seq=Array.from({length:6},()=>arrows44[Math.floor(Math.random()*4)]);n.turn=0;n.stage=1;held={};
+   notice('Повтори стрелки слева направо  ·  Esc выйти')
+  }
+  return true
+ }
+ if(['KeyG','KeyF','KeyN','KeyB','KeyH','KeyO','KeyK','KeyV','Tab'].includes(k)||n.stage===0&&k==='KeyR'){
+  if(!e.repeat)notice('Сначала закончи рейс  ·  Дважды J для отмены');return true
+ }
+ return false
+}
+function hint44(){
+ if(!active||!jobs10.hidden)return;
+ const n=night44;
+ if(!n){if(near44())$('hint').textContent='E  ·  Тихий рейс  /  100 000 ₽';return}
+ const [x,z]=spots[5],h=$('hint');
+ if(n.stage===1)h.textContent='ЗАМОК   '+n.seq.map((k,i)=>i<n.turn?'✓':(i===n.turn?'【':' ')+'←↑↓→'[arrows44.indexOf(k)]+(i===n.turn?'】':' ')).join('  ');
+ else if(n.stage===0)h.textContent=Math.hypot(walk.x-x,walk.z-z)<=3.65?'E  ·  Взломать замок':'Найди бордовый Chaser  ·  J × 2 отмена';
+ else h.textContent=n.wait>0?'Передача  ·  '+Math.floor(50*n.wait)+'%':'К оранжевой метке  ·  Остановись на 2 секунды'
+}
+function tick44(dt){
+ const n=night44;if(n.stage!==2||auto!==n.target||walking)return;
+ const [x,z]=spots[5];
+ n.wait=Math.hypot(state.x-x,state.z-z)<7&&Math.hypot(state.v,state.side)<.55?n.wait+dt:0;
+ if(n.wait>=2)finish44(n,true)
+}
+
 function mcMerchant(){
- const g=mcBooth=group(scene,mcX,0,mcZ);
+ const g=mcBooth=group(scene,mcX,0,mcZ);contact44(g);
  box(g,0x353c49,0,.117,0,3.54,.244,2.25);box(g,0x47372e,0,1.34,-1,3.48,2.32,.16);
  for(const s of [-1,1]){
   box(g,0x523e32,s*1.65,1.38,0,.14,2.36,2.18);
@@ -2047,7 +2150,7 @@ save.garage06=Array.isArray(save.garage06)?sale06.filter(i=>save.garage06.includ
 const hasCar06=i=>i===3||save.garage06.includes(i);
 if(!save.garage06.includes(save.right05))save.right05=save.garage06[0]??null;
 if(save.index!==save.right05||!hasCar06(save.index))save.index=3;
-let cfg=()=>save.cars[save.index];function persist(){try{localStorage.bok3=JSON.stringify(save);return true}catch{return false}}
+let cfg=()=>save.cars[save.index];function persist(){try{localStorage.bok3=JSON.stringify(night44?.original??save);return true}catch{return false}}
 function hp(i,c){return [235,263,205,186,400,720][i]+[0,65,142,232][c.turbo]}
 const disk=new T.CylinderGeometry(1,1,1,28),lamps=lit(0xfff9d1),amber=lit(0xff8726);
 const envPic=tex(1024,512,(a,w,h)=>{
@@ -2291,7 +2394,7 @@ function illuminate(o){
 let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},view=0,walking=false,active=false,held={},msgTime=0,chain=0,grace=0,bank=0,job=1;
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
 const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;document.exitPointerLock?.()};
-function rebuild(){let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
+function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
 function disposeCar(obj){obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
 function display(o,x,z,yaw,steer,roll,brake,dt){
@@ -2402,6 +2505,7 @@ function end10(paid){
  notice(paid?'Заказ выполнен   +'+reward.toLocaleString('ru')+' ₽':'Заказ отменён')
 }
 function step10(dt){
+ if(night44)return tick44(dt);
  if(!truckMode)return;
  let [x,z]=spots[5],dist=Math.hypot(state.x-x,state.z-z);
  if(stage10<stops10.length-1){if(dist<17){stage10++;aim10()}return}
@@ -2412,6 +2516,7 @@ function counter10(){
  const b=indoors10();return b&&Math.hypot(walk.x-b.x,walk.z-b.front+b.side*5.7)<2.33?b:null
 }
 function use10(act){
+ if(night44)return '';
  let b=closeDoor10();
  if(b){if(act)b.open=!b.open;return 'E  ·  '+(b.open?'Закрыть':'Открыть')+' дверь   /   '+b.name}
  b=counter10();if(!b)return '';
@@ -4292,7 +4397,7 @@ function roll33(o,travel,lateral,turn,angle,locked){
  }
 }
 // Выплата за серию заноса: когда занос закончился или игрок вышел из машины.
-function payDrift(){if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
+function payDrift(){if(night44?.stage===2){chain=0;return}if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
 function drive(dt){
 if(!project&&!truckMode){enterGarage();return}if(held.KeyW||held.ArrowUp)hoodOpen=false;let a=state,c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
 let street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
@@ -4383,6 +4488,7 @@ function pause(part){lighting.hidden=true;if(inHand05){restoreFinish05();applyin
 onkeydown=e=>{
  if(editing13){if(e.code==='Escape'){e.preventDefault();close13(false)}else if(e.code==='KeyO'&&!e.repeat)close13(true);return}
  if(active&&!shop&&!notebook){
+  if(key44(e)){e.preventDefault();return}
   if(!jobs10.hidden){e.preventDefault();if(!e.repeat){if(e.code==='Escape'||e.code==='KeyJ')board10(false);else if(/^Digit[012]$/.test(e.code))jobs10.querySelector('[data-n="'+e.code.slice(-1)+'"]')?.click()}return}
   if(e.code==='KeyO'&&!truckMode){if(!e.repeat)open13();return}
   if(walking&&e.code==='KeyC'){if(!e.repeat){third13=!third13;save.third13=third13;persist();notice(third13?'Вид от третьего лица':'Вид от первого лица')}return}
@@ -5162,7 +5268,7 @@ room12.intensity=(1-day12.value)*(shopInside?12:0);
 room12.position.set(cam.position.x,3.15,cam.position.z);
 snowfall.visible=crystals.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
-mcFrame();
+mcFrame();hint44();
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;
 if(truckMode){
