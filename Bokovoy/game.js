@@ -2530,11 +2530,6 @@ function use10(act){
  if(act){if(stage10)end10(true);else{stage10=1;aim10();notice('Посылка получена  ·  '+spots[5][2])}}
  return 'E  ·  '+label
 }
-function task10(){
- let [x,z,name]=spots[5],p=walking?walk:state,dist=Math.round(Math.hypot(x-p.x,z-p.z));
- let text=truckMode?(stage10===stops10.length-1?'Остановись на 2 с  ·  '+Math.floor(wait10*50)+'%':'Метка '+(stage10+1)+' / '+stops10.length):(stage10?'Передай посылку':'Забери посылку')+'  ·  E у кассы';
- return '<small>'+(truckMode?'ДАЛЬНОБОЙ  ·  5 000 ₽':'КУРЬЕР  ·  1 500 ₽')+'</small><h3>'+name+' · '+dist+' м</h3>'+text
-}
 
 // Задевает ли препятствие машина (или грузовик), если поставить её в эту точку.
 function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode?1.26:.88))}
@@ -3500,7 +3495,7 @@ function engage(){
  if(p.fast===0)completePart()
 }
 function completePart(){
- let q=parts[pick];ready[pick]=true;heldTool=false;tight=0;seated=-1;storeBuild();
+ let q=parts[pick];ready[pick]=true;gameMenu.sound('fit');heldTool=false;tight=0;seated=-1;storeBuild();
  let id=guided061()?firstOpen():pick;choose(id,true);
  if(countDone()===parts.length){bookNote='Сборка готова • проверь машину на трассе';showBook()}
 }
@@ -3860,7 +3855,7 @@ function tickInstall(dt){
  let p=parts[liveID];
  liveTime=Math.min(1,liveTime+dt/(.34+.141*p.fast));
  if(liveTime>=1&&needed(p)===undefined&&!ready[p.id]){
- ready[p.id]=true;carry=-1;storeBuild();refreshBay();if(project)rebuild();notice(garageComplete()?'Готово! Нажми F у подъёмника':p.name+' • установлено')
+ ready[p.id]=true;carry=-1;storeBuild();refreshBay();if(project)rebuild();gameMenu.sound('fit');notice(garageComplete()?'Готово! Нажми F у подъёмника':p.name+' • установлено')
  }}
 function garageFrame(t){
  let vis=cam.position.z>6&&cam.position.z<54&&Math.abs(cam.position.x)<29;
@@ -4251,7 +4246,7 @@ function installOrder05(dt,t){
  $('hint').textContent=fitting?(paint?'Покраска':'Монтаж')+'   ·   '+Math.floor(f*100)+' %':near?'Удерживай E   ·   '+cmd+'    /    Q на склад':'Подойди к '+spot05().name+'   ·   '+spot05().gap.toFixed(1)+' м';
  if(f>=1){
   let c=cfg();c[p.key]=p.val;if(paint)delete c.cans[p.id];
-  putAway05();rebuild();notice('Готово   ·   '+label05(p.key,p.val)+(p.key==='turbo'?'   ·   '+hp(save.index,c)+' л.с.':''));lastUI=-100
+  putAway05();rebuild();gameMenu.sound('fit');notice('Готово   ·   '+label05(p.key,p.val)+(p.key==='turbo'?'   ·   '+hp(save.index,c)+' л.с.':''));lastUI=-100
  }
 }
 let angle=0,gear=1,rpm=900;
@@ -4273,7 +4268,7 @@ function roll33(o,travel,lateral,turn,angle,locked){
  }
 }
 // Выплата за серию заноса: когда занос закончился или игрок вышел из машины.
-function payDrift(){if(chain>0){let n=Math.floor(chain);bank+=n;save.best=Math.max(save.best,n);save.cash+=n;chain=0;persist();if(n>5)notice('Занос   +'+n+' ₽')}}
+function payDrift(){if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
 function drive(dt){
 if(!project&&!truckMode){enterGarage();return}if(held.KeyW||held.ArrowUp)hoodOpen=false;let a=state,c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
 let street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
@@ -4293,7 +4288,7 @@ a.side=(sv*Math.cos(d)+v*Math.sin(d))*Math.exp(-dt*(street?snowGrip*(e?.54:(1.35
 a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;
 let X=a.x+dt*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side),Z2=a.z+dt*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side);
 let hit=bump(X,Z2,a.yaw);
-if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)notice('Касание! Серия сброшена');chain=0}else{a.x=X;a.z=Z2}
+if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)gameHud.lost();chain=0}else{a.x=X;a.z=Z2}
 angle=Math.atan2(Math.abs(a.side),Math.max(.5,abs))*180/pi;
 if(!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
 chain+=dt*abs*angle*.32;grace=1.35;
@@ -4531,28 +4526,12 @@ function minimap(){
 }
 let beacon=tube(scene,new T.MeshBasicMaterial({color:0xff6a28,transparent:true,opacity:.36,depthWrite:false}),0,9,0,1.4,18);
 let lastUI=0;
-function ui(){
-let a=state,c=cfg();if(!active)return;
-$('map').hidden=view===1&&!walking||walking&&inBay();$('dot').hidden=!walking;$('speed').hidden=walking||view===1;if(!walking)$('hint').textContent='';
-let dist=Math.round(Math.hypot(a.x-spots[job][0],a.z-spots[job][1]));
-let forest=a.z<-176;
-$('task').innerHTML=jobActive?task10():'<small>−14 °C &nbsp; / &nbsp; '+(forest?'ЛЕСНОЕ КОЛЬЦО':'БЕРЁЗОВКА')+'</small><h3>'+models[save.index]+'</h3>';
-$('status').innerHTML='<small>'+hourText12+'　</small>'+save.cash.toLocaleString('ru')+' ₽<br><small>'+(room?room+' · '+(guests.size+1)+' ИГР.':showFPS?fps+' FPS'+(economy?'  ·  ЭКО':'')+'  ·  '+aim40.info():'РЕКОРД  '+save.best)+'</small>';
-let km=Math.round(Math.hypot(a.v,a.side)*3.6),value=String(km);
-$('speed').innerHTML='<div class="tach"><div id="rpm" style="width:'+rpm/80+'%"></div></div><i>'+ gearName()+'</i><span>'+'0'.repeat(Math.max(0,3-value.length))+'</span>'+value+'<small> КМ/Ч</small>';
-$('score').textContent=chain>1?Math.floor(chain)+' × '+Math.round(angle)+'°':'';
-$('keys').textContent=view===1&&!walking?'Y  Колёса прямо    M  КПП    Q / E  Передача    I  Ключ    L  Свет    P  Щётки    K  Подсветка    X  Назад    Z  '+(auto.iris?'Педали':'Сиденье'):walking?'WASD шаг · ЛКМ обзор · F сесть · H гараж':'B  '+(forest?'В посёлок':'На кольцо')+'     C  Камера     X  Спереди     G  Журнал     F1  Интерфейс';
-if(walking&&inBay()){
- $('task').innerHTML='<small>БОКС '+bayID05()+' &nbsp; / &nbsp; '+models[save.index].replace(' • ',' ').toUpperCase()+'</small><h3>'+countDone()+' из '+parts.length+' деталей</h3>'+(garageComplete()?'Сборка завершена':guided061()?parts[liveID].chapter.name:'Свободная сборка')+'<div id="assist061" class="'+(guided061()?'on':'')+'"><b>T</b> Подсказки '+(guided061()?'вкл.':'выкл.')+'</div>';
- $('keys').textContent='WASD  Шаг    ЛКМ  Обзор    E  Деталь    '+(carry>=0?'Q  Вернуть    ':'')+(save.right05===null?'N  Магазин и авто':'Tab  Сменить бокс    N  Ноутбук')+'    G  Журнал    F  За руль    H  Регулировка    Esc  Меню';
- if(inHand05){
-  $('task').innerHTML='<small>ЗАКАЗ &nbsp; / &nbsp; '+styles05[inHand05.key].title.toUpperCase()+'</small><h3>'+label05(inHand05.key,inHand05.val)+'</h3>'+models[save.index];
-  $('keys').textContent='WASD  Шаг    ЛКМ  Обзор    E  Применить    Q  На склад    N  Ноутбук'
- }
-}else minimap();
-if(jobActive){$('task').innerHTML=task10();$('map').hidden=false;if(walking&&inBay())minimap()}
-if(truckMode)$('keys').textContent='W газ    S тормоз / назад    R на дорогу    C камера    X обзор';
-$('keys').textContent+=(walking?'    C  Камера':'')+(truckMode?'':'    O  Персонаж')+'    J  Работа'
+function ui(now){
+ if(!active)return;
+ // Из салона и в гараже карта не нужна, но с заказом она ведёт к цели всегда.
+ const map=$('map');map.hidden=!jobActive&&(walking?inBay():view===1);if(!map.hidden)minimap();
+ $('dot').hidden=!walking;if(!walking)$('hint').textContent='';
+ gameHud.draw(now)
 }
 let prev=0;
 // Winter driver, local wardrobe and articulated walking rig.
@@ -5120,7 +5099,7 @@ sx+=.90152*du-1.403*dv;sz+=.43273*du+2.921*dv;
 sun.position.set(sx+48,32,sz-100);sun.target.position.set(sx,0,sz);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 if(audio){let hear=(motor||cranking>0)&&active&&!walking,loud=gameMenu.motorVolume,t=audio.currentTime;gain.gain.setTargetAtTime(hear?.046*loud:0,t,.045);const six=save.index===flatSix&&!truckMode;engine.frequency.setTargetAtTime(cranking?18+Math.sin(now*.043)*4:rpm/(six?25:34),t,.06);filter.frequency.setTargetAtTime(six?190+rpm/6.5:130+rpm/10,t,.05);hiss.gain.setTargetAtTime(hear&&Math.abs(a.v)>4?Math.min(.062,angle*.0016)*loud:0,t,.06)}
-networking(now,dt);camera(dt,now/1000);if(now-lastUI>80){ui();lastUI=now}cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+networking(now,dt);camera(dt,now/1000);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -5140,4 +5119,4 @@ ren.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);requestAnimationFram
 spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
 }
-irisSwitch(save.index,other05());if(project)installKit();startInGarage();gameMenu.start();pause();requestAnimationFrame(animate);
+irisSwitch(save.index,other05());if(project)installKit();startInGarage();gameHud.start();gameMenu.start();pause();requestAnimationFrame(animate);

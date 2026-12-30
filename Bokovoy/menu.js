@@ -32,7 +32,7 @@ const ITEMS=[
  {id:'cog',name:'Настройки',meta:()=>'звук, мышь, графика'},
  {id:'exit',name:'Выход',meta:()=>''}
 ];
-const KEYS=[['W A S D','ехать, идти'],['Shift','бег, сцепление'],['Пробел','ручник'],['E','взять, поставить, войти'],['Q','вернуть на место'],['F','сесть, выйти'],['I','завести, заглушить'],['M','автомат, механика'],['Q  E','передача ниже, выше'],['1–5  0  6','передачи, нейтраль, задняя'],['C','камера'],['X','посмотреть назад'],['Z','сиденье, педали'],['ЛКМ','осмотреться'],['L','фары'],['U','подсветка днища'],['K','свет машины'],['P','дворники'],['V','капот'],['R','вернуться на дорогу'],['B','кольцо или посёлок'],['H','в гараж, регулировка'],['Tab','другой бокс'],['N','ноутбук'],['G','журнал сборки'],['T','подсказки сборки'],['J','работа'],['O','персонаж'],['F1','скрыть интерфейс'],['F2','графика'],['F3','счётчик кадров'],['F11','полный экран']];
+const KEYS=[['W A S D','ехать, идти'],['Shift','бег, сцепление'],['Пробел','ручник'],['E','взять, поставить, войти'],['Q','вернуть на место'],['F','сесть, выйти'],['I','завести, заглушить'],['M','автомат, механика'],['Q  E','передача ниже, выше'],['1–5  0  6','передачи, нейтраль, задняя'],['C','камера'],['X','посмотреть назад'],['Y','колёса прямо'],['Z','сиденье, педали'],['ЛКМ','осмотреться'],['L','фары'],['U','подсветка днища'],['K','свет машины'],['P','дворники'],['V','капот'],['R','вернуться на дорогу'],['B','кольцо или посёлок'],['H','в гараж, регулировка'],['Tab','другой бокс'],['N','ноутбук'],['G','журнал сборки'],['T','подсказки сборки'],['J','работа'],['O','персонаж'],['F1','скрыть интерфейс'],['F2','графика'],['F3','счётчик кадров'],['F11','полный экран']];
 
 // ---------- Поля разделов: откуда берётся значение и что делает новое ----------
 const param=(k,shape)=>({get:()=>cfg()[k],set:v=>{cfg()[k]=v;if(shape)rebuild();else persist()}});
@@ -45,7 +45,7 @@ const FIELD={
  eco:{get:()=>economy,set:v=>setEconomy(v)},
  motion:{get:()=>own.motion,set:v=>{own.motion=v;keep('bokMotion',v?'1':'0');still()}}
 };
-const still=()=>root.classList.toggle('still',!own.motion);
+const still=()=>document.body.classList.toggle('still',!own.motion);
 const fill=(v,a,b)=>'--p:'+100*(v-a)/(b-a)+'%';
 const slider=(k,name,min,max,step,unit='')=>{const v=FIELD[k].get();return '<label class="row"><span>'+name+'</span><input data-c data-k="'+k+'" data-u="'+unit+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'" style="'+fill(v,min,max)+'"><output>'+v+unit+'</output></label>'};
 const choice=(k,name,no,yes,title='')=>'<button class="row pick" data-c data-k="'+k+'" data-no="'+no+'" data-yes="'+yes+'" title="'+title+'"><span>'+name+'</span><b>'+(FIELD[k].get()?yes:no)+'</b></button>';
@@ -53,7 +53,7 @@ const PANEL={
  crew:()=>peer?'<p>'+(host?'Назови этот код друзьям и не выходи из игры до конца заезда.':'Ты в комнате друга. Нажми «Продолжить» и садись за руль.')+'</p><div class="code">'+room+'</div><button class="wide" data-c data-do="leave">Выйти из комнаты</button>'
   :'<p>Один создаёт комнату и называет код. Остальные вводят его здесь.</p><button class="wide hot" data-c data-do="host">Создать комнату</button><div class="join"><input data-c id="code" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Код из 8 символов" aria-label="Код комнаты"><button data-c data-do="join">Войти</button></div><p class="fine">Для связи нужен интернет: PeerJS Cloud и WebRTC. Участникам может быть виден твой IP-адрес, поэтому давай код только знакомым.</p>',
  tune:()=>slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
- cog:()=>slider('motor','Звук мотора',0,100,5,'%')+slider('ui','Звук меню',0,100,5,'%')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
+ cog:()=>slider('motor','Звук мотора',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
  keys:()=>'<dl>'+KEYS.map(([k,t])=>'<div><dt>'+k+'</dt><dd>'+t+'</dd></div>').join('')+'</dl>'
 };
 const TITLE={crew:'Друзья',tune:'Регулировка',cog:'Настройки',keys:'Клавиши'},PARENT={keys:'cog'};
@@ -83,7 +83,13 @@ function sound(kind){
   const t=ac.currentTime,tone=(type,f0,f1,at,len,vol)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t+at);o.frequency.exponentialRampToValueAtTime(f1,t+at+len);g.gain.setValueAtTime(vol*own.ui/70,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+at+len);o.connect(g).connect(ac.destination);o.start(t+at);o.stop(t+at+len)};
   if(kind==='move')tone('square',1500,900,0,.035,.03);
   if(kind==='open'){tone('sawtooth',140,420,0,.13,.05);tone('square',1900,1300,.02,.04,.03)}
-  if(kind==='back')tone('sawtooth',380,130,0,.12,.045)
+  if(kind==='back')tone('sawtooth',380,130,0,.12,.045);
+  // Экран езды: ступень заноса, деньги пришли, занос сорван, покупка, деталь встала на место
+  if(kind==='lamp'){tone('square',118,112,0,.09,.05);tone('square',2400,1800,0,.03,.02)}
+  if(kind==='award'){tone('triangle',520,540,0,.12,.12);tone('triangle',780,800,.1,.24,.12)}
+  if(kind==='fail')tone('sawtooth',210,70,0,.3,.06);
+  if(kind==='buy'){tone('triangle',660,640,0,.07,.1);tone('square',1300,1250,.07,.05,.03)}
+  if(kind==='fit'){tone('square',190,90,0,.07,.07);tone('square',1700,1100,.05,.04,.03)}
  }catch{}
 }
 
@@ -185,7 +191,7 @@ return{
  // Открыть меню; id сразу открывает раздел.
  open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;dusk();draw(true)},
  close(){$('menu').hidden=true;$('hud').hidden=clean;dusk();document.activeElement?.blur()},
- key,
+ key,sound,
  // Сеть сообщила новость: обновить раздел «Друзья», если он на экране.
  net(){if(!root||!shown()||open!=='crew')return;if(inRoom!==!!peer)draw();else say(netStatus)},
  // Угол камеры вокруг машины. Границы не пускают её за стеллажи.

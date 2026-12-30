@@ -1,24 +1,11 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>Боковой • Зимний сезон</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#172439;color:#f2f7ff;font:15px "Segoe UI",sans-serif;overflow:hidden;user-select:none}canvas{display:block}#hud,#menu{position:absolute;inset:0;pointer-events:none}#hud{background:radial-gradient(ellipse at center,transparent 58%,#1520394d)}
-.panel{position:absolute;background:#0b1528e8;border-radius:6px;padding:13px 18px;box-shadow:0 6px 24px #17211a22}#task{top:22px;left:22px;border-left:4px solid #ff643d}small{font:bold 12px Consolas,monospace;letter-spacing:1.6px;color:#ff8259}h3{margin:4px 0;font-size:21px}#status{right:22px;top:22px;text-align:right;font:bold 16px Consolas}#dot{position:absolute;top:50%;left:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:white;border-radius:50%;box-shadow:0 0 0 2px #15272566}#hint,#notice{bottom:83px;left:50%;transform:translateX(-50%);font-weight:bold;text-align:center}#notice{bottom:auto;top:16%;color:#ffce91}#keys{bottom:16px;left:50%;transform:translateX(-50%);font:14px Consolas;white-space:nowrap}#speed{bottom:35px;right:24px;font:bold italic 52px Arial;border-bottom:5px solid #ff643d}#menu{pointer-events:auto}p{line-height:1.5;color:#d0dfed}button,input,select{background:#1b2b42;color:#f4f8ff;font:bold 15px "Segoe UI";padding:10px 14px;border:1px solid #9ccdff30;border-radius:5px;cursor:pointer;margin:3px 4px 3px 0}button:hover,select:hover{background:#395575}#hint:empty,#notice:empty,[hidden]{display:none!important}label{display:flex;align-items:center;justify-content:space-between;margin:9px 0}input[type=range]{accent-color:#ff7753;padding:0;width:150px}input[type=color]{padding:1px;height:30px;width:80px}input[type=text]{cursor:text;width:100%}#map{bottom:24px;left:22px;border:2px solid #b2c7dc66;border-radius:50%;position:absolute}#score{position:absolute;left:50%;top:5%;transform:translateX(-50%);font:bold italic 36px Arial;color:#ffbf62;text-shadow:1px 3px 4px #0008}#rpm{height:5px;background:#67e7e5;margin-top:6px}
+*{box-sizing:border-box}body{margin:0;background:#172439;color:#f2f7ff;font:15px "Segoe UI",sans-serif;overflow:hidden;user-select:none}canvas{display:block}#hud,#menu{position:absolute;inset:0;pointer-events:none}
+small{font:bold 12px Consolas,monospace;letter-spacing:1.6px;color:#ff8259}h3{margin:4px 0;font-size:21px}#menu{pointer-events:auto}p{line-height:1.5;color:#d0dfed}button,input,select{background:#1b2b42;color:#f4f8ff;font:bold 15px "Segoe UI";padding:10px 14px;border:1px solid #9ccdff30;border-radius:5px;cursor:pointer;margin:3px 4px 3px 0}button:hover,select:hover{background:#395575}#hint:empty,#notice:empty,[hidden]{display:none!important}label{display:flex;align-items:center;justify-content:space-between;margin:9px 0}input[type=range]{accent-color:#ff7753;padding:0;width:150px}input[type=color]{padding:1px;height:30px;width:80px}input[type=text]{cursor:text;width:100%}
 @media(max-height:780px){label{margin:3px 0}button,select{padding:7px 10px}}
 
-#hud{background:radial-gradient(ellipse at 50% 45%,transparent 50%,#10192745 95%),linear-gradient(180deg,#07101f45,transparent 19%,transparent 78%,#08121c56)}
-#hud .panel{border:0;background:none;box-shadow:none;padding:0;text-shadow:0 2px 6px #0008}
-#hud small{color:#eaf3fb;font:600 12px 'Segoe UI';letter-spacing:1.55px}
-#task{top:4%;left:3%}#task h3{margin:3px 0;font:italic 800 24px Arial;letter-spacing:-.7px}
-#status{top:4%;right:3%;font:italic 800 24px Arial}#status small{font-size:11px}
-#speed{bottom:4%;right:3%;font:italic 900 68px/.97 Arial;letter-spacing:-4px;text-align:right}
-#speed i{display:inline-block;font:italic bold 26px/35px Arial;background:#fb5836;color:#fff;text-align:center;letter-spacing:0;width:36px;margin-right:15px;transform:translateY(-9px) skew(-7deg);border-radius:4px;text-shadow:none}
-#speed span{color:#fff5}#speed small{display:inline-block;margin-left:12px;font-style:italic;font-weight:800;letter-spacing:.5px}
-.tach{background:#ffffff42;height:5px;margin:0 2px 10px 0;transform:skewX(-18deg);mask-image:repeating-linear-gradient(90deg,black 0px,black 9px,transparent 9px,transparent 12px)}
-#rpm{height:100%;margin:0;background:linear-gradient(to right,#fff 0px,#fff 159px,#ff603f 160px)}
-#map{left:3%;bottom:4%;height:clamp(112px,18vh,172px);border:1px solid #fff6;background:#0b152a6b;box-shadow:0 3px 15px #10172024}
-#keys{bottom:3.9%;white-space:pre;font:600 12px "Segoe UI";color:#fff}
-#hint,#notice{font:600 17px 'Segoe UI';color:white}#score{color:white}
 @media(max-height:675px){button,select{padding:5px 8px}}
-@media(max-width:1120px){#keys{display:none}#speed{font-size:50px}}
+
 
 #book{position:absolute;inset:0;pointer-events:auto;background:linear-gradient(90deg,#0d141e9a,transparent 62%);color:#eaf2f8}
 #book aside{position:absolute;left:2.5vw;top:4%;bottom:4%;width:clamp(312px,28vw,440px);padding:24px;display:flex;flex-direction:column;overflow:auto;background:#182433f7;border:1px solid #fff2;box-shadow:0 12px 40px #0004}
@@ -34,10 +21,6 @@
 #label h2{font-size:24px}#label progress{margin:11px 0}#label button{width:100%;margin-right:0}
 #orbitTip{position:absolute;top:4vh;right:3vw;color:#e3eaf3;font:14px 'Segoe UI';text-shadow:0 2px 6px black}
 @media(max-height:780px){#book aside{padding:16px;top:2%;bottom:2%}#book nav{margin:5px 0}#book p{font-size:13px}#book button{padding:7px 10px}#label{bottom:2vh;padding:12px 16px}#label h2{font-size:21px}}
-#partAim{position:absolute;transform:translate(-50%,-100%);background:#131e2bed;border:1px solid #e6a759;color:#ffce86;padding:7px 12px;border-radius:4px;font:600 14px "Segoe UI";white-space:nowrap;box-shadow:0 6px 20px #0005}#partAim:after{content:'';position:absolute;top:100%;left:50%;margin-left:-5px;border:6px solid transparent;border-top-color:#e6a759}#hint:not(:empty){border-left:3px solid #ed823f}
-#hud #hint:not(:empty),#hud #notice:not(:empty){padding:8px 18px;background:#0e1726df;border-left:3px solid #ed823f} #hud #keys{background:#0b1528b8;border-radius:4px;padding:7px 12px}
-#pcHint{position:absolute;transform:translate(-50%,-100%);font:600 14px "Segoe UI";color:#fffce9;border-radius:4px;padding:7px 11px;background:#0e1929eb;box-shadow:0 6px 20px #0005;border:1px solid #fff4}
-#pcHint b{padding:1px 5px;background:#ff7144;color:#151c28;border-radius:3px;margin-right:5px}
 #notebook{position:fixed;inset:0;display:grid;grid-template-rows:74px 1fr;grid-template-columns:1fr clamp(378px,32vw,524px);z-index:20;color:#eff4fa}
 #notebook header{display:flex;align-items:center;background:#101722;padding:0 2.2vw;grid-column:span 2;gap:24px;border-bottom:1px solid #ffffff15}
 #notebook header strong{font:italic 1000 29px Arial;letter-spacing:-1.7px}
@@ -87,16 +70,15 @@
 #autos06 small{margin-top:5px;display:block;font:13px 'Segoe UI';color:#b4becb}
 #autos06 strong{font:700 16px 'Segoe UI';color:#ffd2af}
 @media(max-height:740px){#shelf05 #autos06 button{padding:10px 12px}#notebook #autos06{gap:7px}}
-#assist061{margin-top:9px;display:flex;align-items:center;gap:7px;background:#0d192ae6;color:#edf2f8;font:600 13px "Segoe UI";padding:5px 10px 5px 5px;width:max-content;border-radius:4px}
-#assist061 b,#book #guide061 b{font:800 13px "Segoe UI";color:#13202e;background:#d9e3ed;border-radius:3px;padding:1px 6px;text-shadow:none}
-#assist061.on b,#book #guide061[aria-pressed=true] b{background:#ff8956}
+#book #guide061 b{font:800 13px "Segoe UI";color:#13202e;background:#d9e3ed;border-radius:3px;padding:1px 6px;text-shadow:none}
+#book #guide061[aria-pressed=true] b{background:#ff8956}
 #book #guide061{display:flex;align-items:center;gap:9px;flex-shrink:0;text-align:left;background:#101b28;padding:8px 11px;margin:2px 0 11px;border-color:#404e5f}
 #book #guide061:hover{background:#263c52}
 #book #guide061 span{margin-left:auto;font-size:13px;font-weight:600;color:#b9c9d7}
 #book #guide061[aria-pressed=true] span{color:#ffad7f}
 #book #fitPart:disabled{background:#2b3747!important;color:#c5d0da;cursor:default}
 @media(max-height:700px){#book #guide061{margin:0 0 5px;padding:5px 9px}#book h2{margin:3px 0 6px}#book p{margin:5px 0}}
-</style><link rel="stylesheet" href="menu.css">
-<body><div id="hud" hidden><div id="task" class="panel"></div><div class="panel" id="status"></div><div id="dot"></div><div id="hint" class="panel"></div><div class="panel" id="notice"></div><div id="keys" class="panel"></div><div id="speed" class="panel"></div><div id="score"></div><canvas id="map" width="172" height="172"></canvas></div>
+</style><link rel="stylesheet" href="menu.css"><link rel="stylesheet" href="hud.css">
+<body><div id="hud" hidden><div id="ride"></div><div id="dot"></div><div id="hint"></div><div id="notice"></div><canvas id="map" width="172" height="172"></canvas></div>
 <div id="menu"></div>
-<script src="three.min.js"></script><script src="peerjs.min.js"></script><script src="iris-data.js"></script><script src="porsche-data.js"></script><script src="menu.js"></script><script src="game.js"></script></body></html>
+<script src="three.min.js"></script><script src="peerjs.min.js"></script><script src="iris-data.js"></script><script src="porsche-data.js"></script><script src="hud.js"></script><script src="menu.js"></script><script src="game.js"></script></body></html>

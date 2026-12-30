@@ -78,7 +78,7 @@
 
  &.intro .post{animation:menu-in .42s var(--out)}
  &:not(.intro) .panelbox,&:not(.intro) nav{animation:menu-in .24s var(--out)}
- &.still,&.still *{animation:none!important;transition:none!important}
+ .still &,.still & *{animation:none!important;transition:none!important}
 }
 @keyframes menu-in{from{transform:translateX(calc(var(--u)*-5)) skewX(12deg);opacity:0}}
 

@@ -1,0 +1,55 @@
+/* Экран езды «Указатель». Разметку создаёт hud.js, размеры и цвета общие с menu.css. */
+#ride{
+ position:absolute;inset:0;color:#eef4ff;font:600 max(13px,calc(var(--u)*.94))/1.35 "Segoe UI",sans-serif;
+ & b,& i,& em{font-style:normal}
+ & small{letter-spacing:0}
+
+ /* Щит: синий с заказом, белый без него */
+ & .place{position:absolute;left:50%;top:calc(var(--u)*3);translate:-50% 0;display:grid;grid-template-columns:auto auto auto;align-items:center;justify-content:center;column-gap:calc(var(--u)*1.1);padding:calc(var(--u)*.9) calc(var(--u)*1.6);border-radius:calc(var(--u)*.8);white-space:nowrap;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 calc(var(--u)*.14) var(--bone),inset 0 0 0 calc(var(--u)*.3) var(--ink)}
+ & .place b,& .place em{font:400 calc(var(--u)*1.75)/1.1 Russo,sans-serif}
+ & .place b{text-align:center}
+ & .sub{grid-column:1/-1;justify-self:center;color:#3a4252}
+ & .dir{width:calc(var(--u)*2.3);height:calc(var(--u)*2.3);& svg{display:block;width:100%;height:100%;fill:#fff}}
+ &:not(.job) .place{display:block;& .dir,& em{display:none}& b,& .sub{display:block;text-align:center}}
+ &.job .place{background:var(--sign);color:#fff;box-shadow:inset 0 0 0 calc(var(--u)*.14) var(--sign),inset 0 0 0 calc(var(--u)*.32) var(--line);& .sub{color:#d5e2ff}}
+
+ /* Спидометр */
+ & .spd{position:absolute;right:calc(var(--u)*3);bottom:calc(var(--u)*3)}
+ & .disc{width:calc(var(--u)*14);aspect-ratio:1;border-radius:50%;display:grid;place-content:center;justify-items:center;background:radial-gradient(#0b1020 58.500%,#0000 59.500%),conic-gradient(#ff4a22 var(--rpm,0deg),#e9edf2 0)}
+ & .disc b{font:400 calc(var(--u)*5.4)/.9 Russo,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+ & .disc small{font:600 max(12px,calc(var(--u)*.86))/1.4 "Segoe UI";color:#c9d3e6}
+ & .spd i{position:absolute;left:calc(var(--u)*-1.6);bottom:0;font:400 calc(var(--u)*2)/1 Russo,sans-serif;padding:.32em .5em;border-radius:.24em;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 .07em var(--bone),inset 0 0 0 .15em var(--ink)}
+ &.walk .spd,&.cab .spd{visibility:hidden}
+
+ /* Занос. Табличка растёт пятью ступенями, а не каждый кадр. */
+ --size:calc(var(--u)*3.6);
+ &[data-heat="1"]{--size:calc(var(--u)*3.9)}&[data-heat="2"]{--size:calc(var(--u)*4.2)}&[data-heat="3"]{--size:calc(var(--u)*4.5)}&[data-heat="4"]{--size:calc(var(--u)*4.8)}
+ & .drift{position:absolute;left:50%;top:calc(var(--u)*9.8);translate:-50% 0;display:grid;justify-items:center;visibility:hidden;opacity:0;transition:opacity .2s,visibility 0s .2s}
+ &:is(.sliding,.won,.lost) .drift{visibility:visible;opacity:1;transition-delay:0s}
+ & .tri{width:calc(var(--u)*7.6);will-change:rotate;& svg{display:block}}
+ & .drift b{margin-top:calc(var(--u)*.3);font:400 var(--size)/1 Russo,sans-serif;font-variant-numeric:tabular-nums;padding:.14em .4em;border-radius:.16em;color:#1c0b02;background:linear-gradient(100deg,var(--hot2),#ff8a2e);box-shadow:inset 0 0 0 .04em #ff9d2e,inset 0 0 0 .08em #1c0b02}
+ & .drift span{margin-top:.4em;padding:.2em .8em;border-radius:.25em;background:var(--bone);color:var(--ink)}
+ &.won .drift b{color:#03182b;background:linear-gradient(100deg,var(--cold2),var(--cold));box-shadow:inset 0 0 0 .04em var(--cold2),inset 0 0 0 .08em #03182b;animation:hud-punch .24s var(--out)}
+ &.lost .drift b{color:var(--ink);background:#c6ccd6;box-shadow:inset 0 0 0 .04em #c6ccd6,inset 0 0 0 .08em var(--ink)}
+
+ /* Клавиши, деньги, счётчик кадров */
+ & .keys{position:absolute;left:50%;bottom:calc(var(--u)*3);translate:-50% 0;display:flex;gap:1.3em;white-space:nowrap;padding:.55em 1.1em;border-radius:.4em;background:#0d2f78f2;box-shadow:inset 0 0 0 2px var(--line);& span{display:flex;align-items:center;gap:.5em}}
+ & .keys:empty,& .fps:empty{display:none}
+ & kbd{font:700 .95em/1 "Segoe UI";min-width:1.05em;text-align:center;padding:.36em .5em;border-radius:.25em;background:#eef4ff;color:#0b1120}
+ & .cash{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*3);display:flex;align-items:baseline;gap:.7em;white-space:nowrap;padding:.5em .9em;border-radius:.35em;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 2px var(--bone),inset 0 0 0 4px var(--ink);opacity:0;translate:1.5em 0;transition:opacity .2s,translate .2s var(--out);& b{font:400 calc(var(--u)*1.6)/1 Russo,sans-serif}& em{font-weight:700;color:#a8360a}}
+ & .cash i,& .drift i{font:700 .92em/1 "Segoe UI",sans-serif}
+ &.money .cash{opacity:1;translate:0 0}
+ & .fps{position:absolute;left:calc(var(--u)*3);top:calc(var(--u)*3);padding:.3em .8em;border-radius:.3em;background:#080c18e0}
+}
+@keyframes hud-punch{from{transform:scale(1.4) skewX(-14deg)}}
+
+#dot{position:absolute;top:50%;left:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:#fff;border-radius:50%;box-shadow:0 0 0 2px #15272566}
+#map{position:absolute;left:calc(var(--u)*3);bottom:calc(var(--u)*3);height:calc(var(--u)*10.4);border-radius:50%;border:calc(var(--u)*.3) solid var(--line);background:#0a2460d9}
+#hint,#notice{position:absolute;left:50%;transform:translateX(-50%);padding:.55em 1.1em;border-radius:4px;text-align:center;background:#080c18e8;color:#eef4ff;font:600 max(15px,calc(var(--u)*1.1)) "Segoe UI",sans-serif}
+#hint{bottom:calc(var(--u)*8.6)}
+#notice{bottom:calc(var(--u)*12)}
+/* Метки прямо в гараже: следующая деталь и ноутбук */
+#partAim,#pcHint{position:absolute;transform:translate(-50%,-100%);padding:.45em .8em;border-radius:.3em;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 2px var(--bone),inset 0 0 0 3.5px var(--ink);font:600 max(13px,calc(var(--u)*.94)) "Segoe UI",sans-serif;white-space:nowrap}
+#partAim:after{content:'';position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--bone)}
+#pcHint b{padding:.05em .4em;margin-right:.35em;border-radius:.2em;background:var(--hot);color:#1a0a03}
+.still #hud *{animation:none!important;transition:none!important}
