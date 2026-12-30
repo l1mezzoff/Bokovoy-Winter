@@ -2461,23 +2461,32 @@ function truck10(){
 }
 truck10();freight10.traverse(m=>{if(m.isMesh)m.castShadow=true});
 let truckMode=false,stage10=0,stops10=[],parcel10=[],wait10=0;
-const jobs10=document.createElement('div');
-jobs10.hidden=true;document.body.appendChild(jobs10);
-jobs10.style.cssText='position:fixed;z-index:140;left:50%;top:46%;transform:translate(-50%,-50%);background:#101b28f7;color:white;width:min(410px,84vw);padding:24px;border-radius:17px;border:1px solid #6c8499;font:15px Segoe UI;box-shadow:0 12px 65px #0007';
-function board10(show){
- held={};drag=false;jobs10.hidden=!show;if(!show)return;
+const jobs10=document.createElement('section');
+jobs10.id='jobs';jobs10.className='ui';jobs10.hidden=true;document.body.appendChild(jobs10);
+const work10=[
+ ['Дальнобойщик','5 000','Рабочий грузовик, круг через лес и обратно. После разгрузки вернёшься в гараж.','M1 4h13v11.500H1ZM15.2 7.500h4.300L23 11.600v3.900h-7.800ZM5.5 14.500a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.400ZM18 14.500a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.400Z'],
+ ['Курьер','1 500','Забери посылку у кассы и отнеси в другой магазин. Можно пешком или на своей машине.','M12 1.5 21 5.6 12 9.7 3 5.600ZM2 7.300l9.2 4.200v11L2 18.300ZM22 7.300v11l-9.2 4.200v-11Z']
+];
+function board10(show,tone=show?'open':'back'){
+ held={};drag=false;if(show===jobs10.hidden)gameMenu.sound(tone);
+ jobs10.hidden=!show;if(!show)return;
  document.exitPointerLock?.();lighting.hidden=true;
- jobs10.innerHTML='<small style="letter-spacing:3px;color:#ffaf62">БЕРЁЗОВКА &nbsp; / &nbsp; ДИСПЕТЧЕР</small><h2 style="margin:10px 0 16px">'+(jobActive?'Заказ в работе':'Выбери работу')+'</h2>';
- function option(n,label,tip,fn){
- let btn=document.createElement('button');btn.style.cssText='display:block;width:100%;margin:8px 0;background:#233348;color:white;text-align:left;padding:14px;border:1px solid #425570;border-radius:9px;white-space:normal;cursor:pointer;font:bold 16px Segoe UI';
- btn.innerHTML='<b style="color:#ffb869">'+n+'　</b>'+label+'<div style="font:14px Segoe UI;color:#bdcfe1;margin-top:6px">'+tip+'</div>';btn.onclick=()=>{board10(false);fn()};btn.dataset.n=n;jobs10.appendChild(btn)
- }
- if(!jobActive){
- option('1','Дальнобойщик　·　5 000 ₽','Рабочий грузовик · круг через лес и обратно. После разгрузки вернёшься в гараж.',()=>start10(true));
- option('2','Курьер　·　1 500 ₽','Забери посылку у кассы и отнеси в другой магазин. Можно пешком или на своей машине.',()=>start10(false))
- }else option('0','Отказаться от заказа','Без оплаты'+(truckMode?' · вернуться в гараж':''),()=>end10(false));
- option('J','Закрыть','Вернуться в игру',()=>{})
+ const name=([title,pay,,icon])=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icon+'"/></svg><b>'+title+'</b><span class="plate">'+pay+' <i>₽</i></span>';
+ let html;
+ if(jobActive){
+  const [from,to]=parcel10,last=stage10===stops10.length-1;
+  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[truckMode?0:1])+'<p>'
+   +(truckMode?last?'Осталось разгрузиться у гаража.':'Едешь к метке '+(stage10+1)+' из '+stops10.length+'.':stage10?'Посылка у тебя. Отнеси её в магазин «'+to.name+'».':'Забери посылку в магазине «'+from.name+'» и отнеси в магазин «'+to.name+'».')
+   +'</p></div><div class="acts"><button class="btn hot" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Продолжить заказ</button><button class="btn" data-n="0"><kbd>0</kbd>Отказаться</button></div><small>Если откажешься, оплаты не будет'+(truckMode?' и ты вернёшься в гараж':'')+'.</small>'
+ }else html='<header><h2>Выбери работу</h2><button class="btn" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Закрыть</button></header><div class="offers">'
+  +work10.map((w,i)=>'<button class="pickable" data-n="'+(i+1)+'">'+name(w)+'<small>'+w[2]+'</small><kbd>'+(i+1)+'</kbd></button>').join('')+'</div>';
+ jobs10.innerHTML='<div class="shield">'+html+'</div>'
 }
+jobs10.onclick=e=>{
+ const n=e.target.closest('[data-n]')?.dataset.n;if(!n)return;
+ board10(false,n>0?'open':'back');
+ if(n==='0')end10(false);else if(n>0)start10(n==='1')
+};
 function aim10(){
  const b=parcel10[stage10];
  spots[5]=truckMode?stops10[stage10]:[b.x,b.front-b.side*5.7,b.name];
@@ -4536,11 +4545,24 @@ function ui(now){
 let prev=0;
 // Winter driver, local wardrobe and articulated walking rig.
 const wardrobe13=new T.Scene(),lens13=new T.PerspectiveCamera(33,1,.04,20);
-wardrobe13.background=new T.Color(0x1b2b40);
-wardrobe13.add(new T.HemisphereLight(0xfff7ee,0x829dc6,1.85));
+// Ночной гараж, как в меню: тёмные ворота, слева оранжевая лампа, справа голубая.
+wardrobe13.background=new T.Color(0x070b18);
+wardrobe13.add(new T.HemisphereLight(0xfff7ee,0x829dc6,1.7));
 for(let [x,z,c] of [[-3,4,0xffe6ca],[3,-2,0xa9d9ff]]){
  const l=new T.DirectionalLight(c,2.4);l.position.set(x,3,z);wardrobe13.add(l)
 }
+{
+ const steel=new T.MeshStandardMaterial({color:0x0b1020,roughness:.62});
+ box(wardrobe13,steel,0,-.05,0,16,.1,9);
+ for(let y=0;y<8;y++)box(wardrobe13,steel,0,.24+y*.46,-2.6,16,.43,.1);
+ for(let [x,c] of [[-.2,0xff5a24],[2.85,0x25caff]]){
+  box(wardrobe13,lit(c),x,1.75,-2.45,.05,3.5,.05);
+  const l=new T.PointLight(c,16,7,1.35);l.position.set(x,1.5,-1.9);wardrobe13.add(l)
+ }
+}
+// Мягкая тень под ногами
+const shade13=new T.Mesh(new T.PlaneGeometry(1.1,.8),new T.MeshBasicMaterial({transparent:true,map:tex(128,128,g=>{const r=g.createRadialGradient(64,64,8,64,64,62);r.addColorStop(0,'#000d');r.addColorStop(1,'#0000');g.fillStyle=r;g.fillRect(0,0,128,128)})}));
+shade13.rotation.x=-pi/2;wardrobe13.add(shade13);
 const coat13=new T.MeshStandardMaterial({roughness:.72}),pants13=new T.MeshStandardMaterial({roughness:.82}),trim13=new T.MeshStandardMaterial({roughness:.48}),skin13=new T.MeshLambertMaterial(),hair13=new T.MeshLambertMaterial();
 const base13={hands:0,iris:'#597969',shoes:0,neck:0,scarf:'#303748',coat:'#ca4927',pants:'#243145',trim:'#f9e3b2',skin:'#bd8162',hair:'#392521',jeanColor:'#69696c',curls18:true,fit:0,cut:0,hat:0,glasses:0,style:0};
 if(save.outfit13?.jeanColor==='#6282ac')save.outfit13.jeanColor='#69696c';
@@ -4960,37 +4982,47 @@ function pose13(v,seat=false){
  }
 }
 const closet13=document.createElement('section');
-closet13.hidden=true;document.body.appendChild(closet13);
-closet13.style.cssText='position:fixed;z-index:210;top:50%;left:4%;transform:translateY(-50%);width:min(355px,42vw);max-height:96vh;overflow:auto;scrollbar-color:#50687e #101e2d;scrollbar-width:thin;background:#0d1623ed;border:1px solid #53677d;border-radius:20px;padding:20px;color:#f1f5fb;font:15px Segoe UI;box-sizing:border-box';
-closet13.innerHTML='<small style="letter-spacing:3px;color:#ffad6a">БОКОВОЙ　 /　 ГАРАЖ</small><h2 style="margin:4px 0 8px">Мой персонаж</h2>';
-for(let [k,name,values] of [['cut','Причёска',cuts14],['hat','Головной убор',['Без шапки','Шапка','Кепка']],['glasses','Очки',['Без очков','Спортивные']],['iris','Цвет глаз'],['neck','На шею',['Без аксессуара','Снуд','Шарф']],['scarf','Цвет шарфа / снуда'],['style','Верх',['Куртка с полосами','Куртка','Лонгслив','Худи','Бомбер']],['fit','Низ',['Карго','Джинсы клёш']],['hands','Руки',['Варежки','Без перчаток','Спортивные']],['shoes','Обувь',['Ботинки','Белые NB']],['coat','Цвет верха'],['pants','Цвет карго'],['jeanColor','Деним'],['trim','Акценты'],['hair','Цвет волос'],['skin','Тон кожи']]){
- const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;justify-content:space-between;margin:4px 0;gap:4px';row.textContent=name;
- const field=document.createElement(values?'select':'input');field.dataset.part=k;field.style.cssText='background:#25364a;border:1px solid #475970;color:white;border-radius:7px;margin:0;padding:0 3px;width:47%;height:clamp(23px,3.3vh,31px);font:14px Segoe UI';
- if(values)values.forEach((v,i)=>field.add(new Option(v,i)));else field.type='color';
- field.oninput=()=>{outfit13[k]=values?+field.value:field.value;if(k==='cut'){outfit13.hat=0;closet13.querySelector('[data-part=hat]').value='0'}if(['cut','hair','hat','glasses','skin','iris','neck','scarf'].includes(k))focus14(true);else focus14(false);dress13()};row.appendChild(field);closet13.appendChild(row)
+closet13.id='closet';closet13.className='ui';closet13.hidden=true;document.body.appendChild(closet13);
+closet13.innerHTML='<div class="shield"><h2>Мой персонаж</h2><div class="rows"></div><div class="acts"><label>Поворот<input type="range" min="-180" max="180"></label><button class="btn"></button><button class="btn hot"><kbd>O</kbd>Сохранить</button><button class="btn"><kbd>Esc</kbd>Отмена</button></div></div>';
+const rows13=closet13.querySelector('.rows'),turn13=closet13.querySelector('input'),[zoomBtn14,saveBtn13,undoBtn13]=closet13.querySelectorAll('button');
+for(let [title,fields] of [
+ ['Лицо и волосы',[['cut','Причёска',cuts14],['glasses','Очки',['Без очков','Спортивные']],['hair','Волосы'],['iris','Глаза'],['skin','Кожа']]],
+ ['Одежда',[['hat','Головной убор',['Без шапки','Шапка','Кепка']],['neck','На шею',['Без аксессуара','Снуд','Шарф']],['style','Верх',['Куртка с полосами','Куртка','Лонгслив','Худи','Бомбер']],['fit','Низ',['Карго','Джинсы клёш']],['hands','Руки',['Варежки','Без перчаток','Спортивные']],['shoes','Обувь',['Ботинки','Белые NB']]]],
+ ['Цвета одежды',[['coat','Верх'],['pants','Карго'],['jeanColor','Джинсы'],['trim','Акценты'],['scarf','Шарф, снуд']]]
+]){
+ const head=document.createElement('h3'),tints=document.createElement('div');head.textContent=title;tints.className='tints';rows13.append(head);
+ for(let [k,name,values] of fields){
+  const row=document.createElement('label'),field=document.createElement(values?'select':'input');row.append(name,field);field.dataset.part=k;
+  if(values)values.forEach((v,i)=>field.add(new Option(v,i)));else field.type='color';
+  field.oninput=()=>{
+   outfit13[k]=values?+field.value:field.value;
+   if(values)gameMenu.sound('move');
+   if(k==='cut'){outfit13.hat=0;closet13.querySelector('[data-part=hat]').value='0'}
+   focus14(['cut','hair','hat','glasses','skin','iris','neck','scarf'].includes(k));dress13()
+  };
+  (values?rows13:tints).append(row)
+ }
+ if(tints.firstChild)rows13.append(tints)
 }
-dress13();const zoomBtn14=document.createElement('button');zoomBtn14.style.cssText='display:block;width:100%;margin:7px 0;background:#314962;color:white;font:14px Segoe UI;border-radius:8px;padding:7px';closet13.appendChild(zoomBtn14);
+dress13();
 function focus14(v){zoom14=v;zoomBtn14.textContent=v?'Показать в полный рост':'Приблизить лицо'}
 zoomBtn14.onclick=()=>focus14(!zoom14);
-const turn13=document.createElement('input');turn13.type='range';turn13.min=-180;turn13.max=180;turn13.style.cssText='width:100%;accent-color:#ff9754';turn13.oninput=()=>spin13=pi+turn13.value*pi/180;
-closet13.append('↻  Повернуть модель',turn13);
+turn13.oninput=()=>{spin13=pi+turn13.value*pi/180;turn13.style.setProperty('--p',(+turn13.value+180)/3.6+'%')};
+saveBtn13.onclick=()=>close13(true);undoBtn13.onclick=()=>close13(false);
 function close13(ok){
  if(ok){save.outfit13={...outfit13};persist()}else{outfit13={...base13,...save.outfit13};dress13()}
- editing13=false;closet13.hidden=true;scene.add(man13);$('hud').hidden=clean;held={};lastUI=0
-}
-for(let ok of [true,false]){
- const btn=document.createElement('button');btn.textContent=ok?'Сохранить':'Отмена';btn.style.cssText='width:47%;margin:12px 3% 0 0;padding:10px 0;border-radius:9px;font:bold 14px Segoe UI;background:'+(ok?'#ff9b59;color:#172131':'#263649;color:white');btn.onclick=()=>close13(ok);closet13.appendChild(btn)
+ gameMenu.sound(ok?'open':'back');editing13=false;closet13.hidden=true;scene.add(man13);$('hud').hidden=clean;held={};lastUI=0
 }
 function open13(){
  if(!walking&&Math.hypot(state.v,state.side)>.5)return notice('Сначала остановись');
- document.exitPointerLock?.();drag=false;held={};lighting.hidden=true;editing13=true;closet13.hidden=false;$('hud').hidden=true;
+ document.exitPointerLock?.();drag=false;held={};lighting.hidden=true;gameMenu.sound('open');editing13=true;closet13.hidden=false;rows13.scrollTop=0;$('hud').hidden=true;
  for(let el of closet13.querySelectorAll('[data-part]'))el.value=outfit13[el.dataset.part];
  for(let m of [coat13,pants13,trim13,skin13,fabric18,raglan18,denim18])m.emissive.set(0);
  focus14(true);turn13.value=-16;turn13.oninput();wardrobe13.add(man13);man13.scale.setScalar(1);man13.visible=true;for(let m of limbs13)m.leg.visible=true;pose13(0);
 }
 function render13(){
  lens13.aspect=innerWidth/innerHeight;lens13.position.set(0,zoom14?1.64:1.02,zoom14?1.21:3.55);lens13.lookAt(0,zoom14?1.624:.92,0);lens13.updateProjectionMatrix();
- man13.rotation.y=spin13;man13.position.set(Math.min(.97,lens13.aspect*.46)*(zoom14?.326:1),0,0);ren.render(wardrobe13,lens13)
+ man13.rotation.y=spin13;man13.position.set(Math.min(.97,lens13.aspect*.46)*(zoom14?.326:1),0,0);shade13.position.set(man13.position.x,.004,0);ren.render(wardrobe13,lens13)
 }
 let follow13=false,reach13=1.12,near13=0;
 // Взгляд всегда совпадает с наклоном мыши. Стены, пол и потолок меняют только расстояние до персонажа.
