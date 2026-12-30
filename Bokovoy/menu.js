@@ -32,12 +32,12 @@ const ITEMS=[
  {id:'cog',name:'Настройки',meta:()=>'звук, мышь, графика'},
  {id:'exit',name:'Выход',meta:()=>''}
 ];
-const KEYS=[['W A S D','ехать, идти'],['Shift','бег, сцепление'],['Пробел','ручник'],['E','взять, поставить, войти'],['Q','вернуть на место'],['F','сесть, выйти'],['I','завести, заглушить'],['M','автомат, механика'],['Q  E','передача ниже, выше'],['1–5  0  6','передачи, нейтраль, задняя'],['C','камера'],['X','посмотреть назад'],['Y','колёса прямо'],['Z','сиденье, педали'],['ЛКМ','осмотреться'],['L','фары'],['U','подсветка днища'],['K','свет машины'],['P','дворники'],['V','капот'],['R','вернуться на дорогу'],['B','кольцо или посёлок'],['H','в гараж, регулировка'],['Tab','другой бокс'],['N','ноутбук'],['G','журнал сборки'],['T','подсказки сборки'],['J','работа'],['O','персонаж'],['F1','скрыть интерфейс'],['F2','графика'],['F3','счётчик кадров'],['F11','полный экран']];
+const KEYS=[['W A S D','ехать, идти'],['Shift','бег, сцепление'],['Пробел','ручник и дрифт'],['T','антикрыло 720S за рулём'],['E','взять, поставить, войти'],['Q','вернуть на место'],['F','сесть, выйти'],['I','завести, заглушить'],['M','автомат, механика'],['Q  E','передача ниже, выше'],['1–5  0  6','передачи, нейтраль, задняя'],['C','камера'],['X','посмотреть назад'],['Y','колёса прямо'],['Z','сиденье, педали'],['ЛКМ','осмотреться'],['L','фары'],['U','подсветка днища'],['K','свет машины'],['P','дворники'],['V','капот'],['R','вернуться на дорогу'],['B','кольцо или посёлок'],['H','в гараж, регулировка'],['Tab','другой бокс'],['N','ноутбук'],['G','журнал сборки'],['T','подсказки сборки'],['J','работа'],['O','персонаж'],['F1','скрыть интерфейс'],['F2','графика'],['F3','счётчик кадров'],['F11','полный экран']];
 
 // ---------- Поля разделов: откуда берётся значение и что делает новое ----------
 const param=(k,shape)=>({get:()=>cfg()[k],set:v=>{cfg()[k]=v;if(shape)rebuild();else persist()}});
 const FIELD={
- lower:param('lower',true),grip:param('grip'),gear:param('gear'),right:param('right',true),kit:param('kit',true),
+ lower:param('lower',true),studs:param('studs',true),grip:param('grip'),gear:param('gear'),right:param('right',true),kit:param('kit',true),
  motor:{get:()=>own.motor,set:v=>keep('bokMotor',own.motor=v)},
  ui:{get:()=>own.ui,set:v=>keep('bokUi',own.ui=v)},
  mouse:{get:()=>mouseSense,set:v=>keep('bokMouse',mouseSense=v)},
@@ -52,7 +52,7 @@ const choice=(k,name,no,yes,title='')=>'<button class="row pick" data-c data-k="
 const PANEL={
  crew:()=>peer?'<p>'+(host?'Назови этот код друзьям и не выходи из игры до конца заезда.':'Ты в комнате друга. Нажми «Продолжить» и садись за руль.')+'</p><div class="code">'+room+'</div><button class="wide" data-c data-do="leave">Выйти из комнаты</button>'
   :'<p>Один создаёт комнату и называет код. Остальные вводят его здесь.</p><button class="wide hot" data-c data-do="host">Создать комнату</button><div class="join"><input data-c id="code" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Код из 8 символов" aria-label="Код комнаты"><button data-c data-do="join">Войти</button></div><p class="fine">Для связи нужен интернет: PeerJS Cloud и WebRTC. Участникам может быть виден твой IP-адрес, поэтому давай код только знакомым.</p>',
- tune:()=>slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
+ tune:()=>slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('studs','Шины','Обычные','Шипы','На шипах для заноса удерживай пробел')+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
  cog:()=>slider('motor','Звук мотора',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
  keys:()=>'<dl>'+KEYS.map(([k,t])=>'<div><dt>'+k+'</dt><dd>'+t+'</dd></div>').join('')+'</dl>'
 };
@@ -105,8 +105,8 @@ const DO={
  back,
  keys:()=>show('keys'),
  light:()=>{sound('open');toggleLights()},
- drift:()=>preset({grip:35,gear:4.4,lower:7,kit:true}),
- stock:()=>preset({grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
+ drift:()=>preset({studs:false,grip:35,gear:4.4,lower:7,kit:true}),
+ stock:()=>preset({studs:save.index===mcID,grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
  host:()=>{sound('open');connect('')},
  leave:()=>{sound('back');leave()},
  join(){

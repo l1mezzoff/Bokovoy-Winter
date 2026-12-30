@@ -42,7 +42,7 @@ function hints(){
  }
  const home=jobActive?['J','Заказ']:['H','В гараж'];
  if(walking)return [['Shift','Бег'],home,['Esc','Меню']];
- if(!motor)return [...cranking?[]:[['I','Завести']],['F','Выйти'],['Esc','Меню']];
+ if(!motor)return [...cranking?[]:[['I',save.index===mcID?'Ключ':'Завести']],['F','Выйти'],['Esc','Меню']];
  if(manual&&chosen===0)return [['1','Первая'],['M','Автомат'],['F','Выйти']];
  if(Math.abs(state.v)<1.5)return [['W','Газ'],['C','Камера'],home,['F','Выйти']];
  return view===1?[['Пробел','Ручник'],['C','Камера'],['X','Назад']]:[['Пробел','Ручник'],['C','Камера']]

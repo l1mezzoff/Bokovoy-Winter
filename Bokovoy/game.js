@@ -85,14 +85,7 @@ function mcAero(o,dt){
   const h=.063+t*.139+.131*Math.tan(angle);rod.position.y=.805+h/2;rod.scale.y=h
  }
 }
-function mcDrive(o,brake,dt){
- if(o===auto){
-  const speed=Math.abs(state.v)*3.6;
-  o.automatic=speed>=80||(speed>60&&o.automatic);
-  o.wingMode=brake&&speed>75?2:(o.manualWing||o.automatic?1:0)
- }
- mcAero(o,dt)
-}
+
 
 function mcBuild(){
  const side=s=>s<0?'Л':'П',both=[-1,1];
@@ -2125,9 +2118,10 @@ function flatCar(c,bare){
  return {root,body,wheels,tail,lamp:ms.lamp,hood,lid,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,2.17,c),headlights:lights,lift:+lights}
 }
 
-const models=['Mark II • JZX100','Chaser • JZX100','Silvia • S13','ВАЗ-2107 • Жигули','Porsche 911 • 991','McLaren • 720S'],colors=['#f4f3ef','#bbc5ce','#7638ab','#eff1f1','#c1121c','#090b0f'],fresh=i=>({color:colors[i],turbo:i===flatSix||i===mcID?0:1,gear:3.9,grip:62,lower:4,rim:0,wing:0,kit:i!==flatSix&&i!==mcID&&i!==3,right:i!==flatSix&&i!==mcID&&i!==3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{},cans:{}});
+const models=['Mark II • JZX100','Chaser • JZX100','Silvia • S13','ВАЗ-2107 • Жигули','Porsche 911 • 991','McLaren • 720S'],colors=['#f4f3ef','#bbc5ce','#7638ab','#eff1f1','#c1121c','#090b0f'],fresh=i=>({color:colors[i],studs:i===mcID,turbo:i===flatSix||i===mcID?0:1,gear:3.9,grip:62,lower:4,rim:0,wing:0,kit:i!==flatSix&&i!==mcID&&i!==3,right:i!==flatSix&&i!==mcID&&i!==3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{},cans:{}});
 let save={index:0,cars:models.map((_,i)=>fresh(i)),cash:10000,best:0,jobs:0};
 try{let q=JSON.parse(localStorage.bok3);if(q&&q.cars.length>=3&&q.cars.length<=models.length){if(q.cars.length===3)q.index=0;while(q.cars.length<models.length)q.cars.push(fresh(q.cars.length));save=q}}catch{}
+for(const [i,c] of save.cars.entries())c.studs??=i===mcID;
 if(!save.series04){
  if(save.cars[0].color==='#872b45')save.cars[0].color=colors[0];save.series04=1;save.index=0;
 }
@@ -2350,7 +2344,19 @@ function sedanCar(i,c,bare){
  const lights=c.lightsOn??(i!==0);
  return {root,body,wheels,tail,lamp:ms.lamp,hood,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,Math.max(-spec.ends[0],spec.ends[1])-.06,c),headlights:lights,lift:+lights}
 }
-function car(i,c,bare=false){return i===mcID?mcCar(c,bare):i===2?irisCar(c,bare):i===flatSix?flatCar(c,bare):sedanCar(i,c,bare)}
+function car(i,c,bare=false){
+ const obj=i===mcID?mcCar(c,bare):i===2?irisCar(c,bare):i===flatSix?flatCar(c,bare):sedanCar(i,c,bare);
+ if(!bare&&c.studs)for(const t of obj.wheels){
+  const r=(t.radius33||t.mount.position.y)/Math.max(.01,Math.abs(t.mount.scale.y*t.wheel.scale.y));
+  const dots=new T.InstancedMesh(new T.CylinderGeometry(.0048,.006,.009,6),mat(0xb9c3cf),96),pose=new T.Object3D();
+  for(let j=0;j<96;j++){
+   const k=j%4,q=2*pi*(Math.floor(j/4)+(k%2)*.5)/24;
+   pose.position.set((k-1.5)*.043,r*Math.cos(q),r*Math.sin(q));pose.rotation.x=q;pose.updateMatrix();dots.setMatrixAt(j,pose.matrix)
+  }
+  t.wheel.add(dots)
+ }
+ return obj
+}
 // Projected light pools follow the vehicle, including remote players.
 function groundLights(parent,length,c){
  const head=new T.Color(c.headColor??0xfff1d2),neon=new T.Color(c.neon??0x25caff);
@@ -2395,10 +2401,10 @@ let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},v
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
 const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;document.exitPointerLock?.()};
 function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
-function disposeCar(obj){obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
+function disposeCar(obj){obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
 function display(o,x,z,yaw,steer,roll,brake,dt){
- if(o.wingMode!==undefined)mcDrive(o,brake,dt);
+ if(o.wingMode!==undefined)mcAero(o,dt);
  o.driver.visible=o!==auto||!walking;
  const to=o.headlights&&!(o===auto&&hoodUp())?1:0;
  o.lift=clamp(o.lift+clamp(to-o.lift,-dt*2.7,dt*2.7),0,1);
@@ -2546,6 +2552,9 @@ function control(cmd){
  if(cmd==='KeyY'&&!walking&&!truckMode){state.steer=0;notice('Колёса прямо');return}
  if(!active||walking)return;
  if(cmd==='KeyI')turnKey()
+ if(cmd==='KeyT'&&save.index===mcID&&!truckMode&&project){
+  auto.wingMode=auto.wingMode?0:1;notice(auto.wingMode?'Антикрыло поднято':'Антикрыло опущено')
+ }
  if(cmd==='KeyM'){manual=!manual;chosen=manual?gear:0;notice(manual?'МКПП   ·   Q / E   или   1–5, 0, 6':'Автоматическая коробка')}
  if(cmd==='KeyQ'||cmd==='KeyE')selectGear(clamp((manual?chosen:gear)+(cmd==='KeyQ'?-1:1),-1,5));
  if(/^Digit[0-6]$/.test(cmd))selectGear(cmd==='Digit6'?-1:+cmd.slice(-1));
@@ -2596,7 +2605,7 @@ rimDash(graphite04,0,-.369,-.685,1.682,.239,.253,.039);
 rimDash(0x17191f,-.351,-.274,-.708,.625,.257,.311,.071);
 rimDash(edge04,-.351,-.175,-.69,.648,.042,.306,.022);
 rimDash(rim04,-.351,-.284,-.587,.603,.211,.116,.039);
-inst(panel,new T.MeshBasicMaterial({map:faceTex}),-.351,-.277,-.526,.538,.185);
+const screen45=inst(panel,new T.MeshBasicMaterial({map:faceTex}),-.351,-.277,-.526,.538,.185);
 rimDash(steel,.409,-.404,-.551,.799,.009,.009);
 rimDash(0x1a2026,.461,-.49,-.632,.632,.149,.136,.021);
 rimDash(edge04,.43,-.455,-.552,.129,.023,.022);
@@ -2859,6 +2868,104 @@ function ambientKit(parent,iris){
  g.visible=false;return {g,led,spill}
 }
 const stdGlow=ambientKit(cabinRoot05,false);
+// 720S • flat-bottom steering wheel, ignition barrel and centre stack.
+const dash45={hits:[]};
+function cockpit45(g,labels){
+ const graphite=0x141820,orange=0xff681b,edge=0x565c65;
+ const panel=(p,c,x,y,z,w,h,d,r=.006)=>curvedBox(p,c,x,y,z,w,h,d,r);
+ function label(p,name,x,y,z,w,h,col='#ff9742'){
+  const o=sticker(p,name,x,y,z,w,h,'#10151b',col);labels.push(o);return o
+ }
+ function button(m,cmd){m.userData.cmd=cmd;dash45.hits.push(m);return m}
+ function disc(p,c,x,y,z,r,d){
+  const m=tube(p,c,x,y,z,r,d,disk);m.rotation.x=pi/2;return m
+ }
+ function pipe(p,c,points,r){
+  const line=new T.CatmullRomCurve3(points.map(([x,y,z=0])=>V(x,y,z)));
+  p.add(new T.Mesh(new T.TubeGeometry(line,32,r,8),mat(c)))
+ }
+ panel(g,graphite,-.351,-.204,-.518,.404,.15,.024,.009);
+ panel(g,orange,-.351,-.134,-.504,.364,.003,.003,.001);
+ const wheel=dash45.wheel=group(g,-.351,-.297,-.394);
+ wheel.rotation.x=-.099;
+ const loop45=[];
+ for(let i=0;i<=80;i++){
+  const a=pi*2*i/80;
+  loop45.push([Math.cos(a)*.201,Math.max(-.165,.197*Math.sin(a)),.009*Math.cos(2*a)])
+ }
+ pipe(wheel,0x151619,loop45,.017);
+ for(const s of [-1,1]){
+  const h=group(wheel);h.scale.x=s;
+  pipe(h,graphite,[[.039,0],[.118,-.022],[.178,.002],[.199,.035]],.018);
+  pipe(h,edge,[[.042,-.018],[.107,-.045],[.172,-.021]],.005);
+  pipe(h,graphite,[[.025,-.03],[.041,-.093],[.074,-.163]],.013);
+  pipe(h,orange,[[.036,-.049,.011],[.052,-.11,.011],[.078,-.16,.011]],.003);
+  panel(h,0x22242a,.188,.027,.014,.038,.09,.024,.011).rotation.z=.22;
+  const paddle=panel(h,edge,.155,.037,-.037,.041,.164,.015);
+  button(paddle,s<0?'KeyQ':'KeyE');
+  label(wheel,s<0?'−':'+',s*.153,.095,-.027,.023,.024,'#ffffff')
+ }
+ disc(wheel,edge,0,0,.002,.071,.036);disc(wheel,graphite,0,0,.023,.066,.016);
+ label(wheel,'720 S',0,0,.033,.086,.025,'#fff6e8');
+ panel(wheel,lit(orange),0,.197,-.009,.015,.037,.039);
+ const stack=group(g,.143,-.352,-.451);stack.rotation.x=-.13;
+ panel(stack,edge,0,0,0,.32,.342,.071,.027);
+ panel(stack,graphite,0,.001,.031,.308,.332,.033,.018);
+ label(stack,'M c L A R E N',0,.142,.051,.23,.03,'#e9edf4');
+ for(const s of [-1,1]){
+  panel(stack,orange,s*.145,0,.051,.004,.279,.003,.001);
+  for(let i=0;i<5;i++)panel(stack,edge,s*.057,.074+.011*i,.052,.095,.004,.008,.001)
+ }
+ for(const [cmd,name,x,y] of [['KeyT','AERO   T',0,.025],['KeyL','LIGHTS',-.065,-.034],['KeyM','A / M',.065,-.034],['KeyP','WIPER',-.065,-.09],['KeyU','NEON',.065,-.09]]){
+  const w=cmd==='KeyT'?.236:.109;
+  panel(stack,edge,x,y,.055,w+.007,.048,.012);
+  button(label(stack,name,x,y,.063,w,.042,cmd==='KeyT'?'#ff8b38':'#c6d6e0'),cmd)
+ }
+ const barrel=group(g,-.056,-.164,-.425);
+ panel(barrel,graphite,0,-.015,-.065,.128,.156,.152,.021);
+ disc(barrel,edge,0,0,.012,.046,.023);
+ dash45.lamp=lit(orange);disc(barrel,dash45.lamp,0,0,.026,.038,.005);
+ disc(barrel,graphite,0,0,.031,.033,.008);
+ const key=dash45.key=group(barrel);
+ panel(key,steel,0,0,.042,.016,.006,.052,.002);
+ panel(key,lit(0x9aabb7),0,0,.071,.061,.03,.031,.009);
+ panel(key,lit(0x26303c),0,0,.085,.056,.025,.008,.003);
+ panel(key,lit(orange),.018,0,.09,.007,.021,.004,.001);
+ button(disc(barrel,new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,0,.094,.049,.004),'KeyI');
+ button(label(barrel,'KEY  I',0,-.066,.022,.097,.027),'KeyI');
+ for(const s of [-1,1]){
+  pipe(g,orange,[[.306*s,-.239,-.536],[.566*s,-.232,-.543],[.751*s,-.263,-.43],[.764*s,-.312,.241]],.0024)
+ }
+ label(g,'720S',.58,-.29,-.5,.143,.044);
+}
+function dashFrame45(dt){
+ const on=save.index===mcID;
+ wheelHouse.visible=shiftLever.visible=!on;
+ screen45.position.set(-.351,on?-.204:-.277,on?-.503:-.526);
+ screen45.scale.setScalar(on?.695:1);
+ if(!on)return;
+ dash45.wheel.rotation.z=cabinRoot05.scale.x*state.steer*2.35;
+ dash45.key.rotation.z=mix(dash45.key.rotation.z,cranking?-1.42:motor?-.83:0,1-Math.exp(-dt*17));
+ dash45.lamp.color.setHex(cranking?0xffbe32:motor?0x62ffc4:0xff6226)
+}
+function gauge45(c){
+ const live=motor||cranking>0,accent='#ff7923',p=clamp(rpm/8500,0,1);
+ c.save();c.fillStyle='#070a10';c.fillRect(0,0,1024,352);
+ c.textAlign='center';c.textBaseline='middle';
+ function print(t,x,y,size,color='#f4f7fb'){c.fillStyle=color;c.font='italic 700 '+size+'px Arial';c.fillText(t,x,y)}
+ for(let i=0;i<48;i++){
+  const x=43+i*19.6,y=58+Math.pow((i-24)/24,2)*45;
+  c.fillStyle=live&&i/48<p?(i>=38?'#ff3041':accent):'#283341';
+  c.fillRect(x,y,15,32);
+  if(i%6===0)print(i/6,x,y-21,23,'#9babbc')
+ }
+ print('720S',198,168,60,accent);print(cfg().studs?'STUDDED':'ROAD',204,236,36);
+ print(live?Math.round(Math.hypot(state.v,state.side)*3.6):'–',504,183,148);print('KM/H',508,270,24,'#b1bdcb');
+ print(motor?gearName():'N',797,170,89);print(auto.wingMode?'AERO  ↑':'AERO  ↓',798,240,34,accent);
+ print(cranking?'STARTING':motor?Math.round(rpm)+'  RPM':'I   /   IGNITION',510,316,26,accent);
+ c.restore();faceTex.needsUpdate=true
+}
+
 const themes09=[['#c9ffe1','#214439','#509079'],['#dcf6ff','#152d46','#3278ac'],null,['#ffdc97','#442719','#915029'],['#f1f4f6','#15181c','#3a4046'],['#ffa857','#191b20','#80360d']];
 const cabins09=themes09.map((theme,i)=>{
  if(!theme)return null;
@@ -2895,11 +3002,7 @@ const cabins09=themes09.map((theme,i)=>{
   for(let j=0;j<12;j++)box(g,j<3?0xcf3438:0x495563,.45+.013*j,-.376,-.528,.007,.023,.002).rotation.z=-.42;
   badge('CHASER',.692,-.376,-.527,.125,.024)
  }else if(i===mcID){
-  part(0x171b21,.12,-.385,-.58,.184,.302,.058,.018).rotation.x=.24;
-  part(accent,.565,-.334,-.541,.589,.006,.009);
-  badge('720S',.678,-.365,-.52,.118,.031);
-  badge('ACTIVE  /  AERO',.12,-.323,-.526,.154,.027);
-  for(let j=0;j<3;j++)part(accent,.069+j*.051,-.479,-.512,.032,.009,.023)
+  cockpit45(g,labels);
  }else if(i===flatSix){
   // Clock on the dash, brushed strip and the rising centre console.
   part(trim,.03,-.183,-.7,.13,.05,.12,.02);dial(.03,-.146,-.652,.043,true);
@@ -3062,7 +3165,7 @@ function driverPose(a,r,dt){
 }
 let dashTime=-100;
 function drawGauge(ms){
- let c=faceTex.image.getContext('2d');if(save.index===flatSix)return gauge911(c);c.fillStyle='#0c1015';c.fillRect(0,0,1024,352);
+ let c=faceTex.image.getContext('2d');if(save.index===mcID)return gauge45(c);if(save.index===flatSix)return gauge911(c);c.fillStyle='#0c1015';c.fillRect(0,0,1024,352);
  c.textAlign='center';c.textBaseline='middle';
  function meter(x,v,end,step,div,label){
  c.save();c.translate(x,164);c.scale(.848,.848);
@@ -3116,7 +3219,7 @@ function gauge911(c){
  faceTex.needsUpdate=true
 }
 function inside(ms,dt){
- cabin09();bonnetColor.color.copy(auto.paint.color);
+ cabin09();dashFrame45(dt);bonnetColor.color.copy(auto.paint.color);
  cockpitBonnet.rotation.x=auto.hood.rotation.x;
  cockpitBonnet.scale.z=[1,.98,.916,.872,1,.91][save.index];
  nose911.visible=save.index===flatSix;nose05.visible=!nose911.visible;
@@ -3132,7 +3235,7 @@ function inside(ms,dt){
 function touchCab(e){
  if(!active||view!==1||walking||held.KeyX)return false;
  if(auto.iris)return irisClick(e);ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),eye);
- const hit=ray.intersectObjects(buttons,false)[0];if(hit){control(hit.object.userData.cmd);return true}
+ const hit=ray.intersectObjects(save.index===mcID?dash45.hits:buttons,false)[0];if(hit){control(hit.object.userData.cmd);return true}
  return false
 }
 // The project has its own persistent inventory, independent of the four road cars.
@@ -4406,20 +4509,23 @@ snowForces(a,dt,street);
  v=powertrain(dt,a,c,u,b,e,ratio);
  v=Math.sign(v)*Math.max(0,Math.abs(v)-dt*snowDrag);
 v*=Math.exp(-dt*((street?.035:.56)+(e?.8:0)));v=truckMode?clamp(v,-6,25):clamp(v,-10,66/ratio);if(!u&&!b)v=Math.sign(v)*Math.max(0,Math.abs(v)-dt*.85);
-let slide=e?1:clamp((abs*.033+Math.abs(a.side)*.053+u*.16*power-.5)*Math.abs(a.steer),0,1);
+const lockedGrip=c.studs&&!truckMode&&!e;
+let slide=lockedGrip?0:e?1:clamp((abs*.033+Math.abs(a.side)*.053+u*.16*power-.5)*Math.abs(a.steer),0,1);
 if(truckMode)a.steer=mix(a.steer,s,1-Math.exp(-dt*6.8));
 else if(held.KeyY||((held.KeyA||held.ArrowLeft)&&(held.KeyD||held.ArrowRight)))a.steer=0;
+else if(lockedGrip)a.steer=mix(a.steer,s,1-Math.exp(-dt*(s?6:11)));
 else if(s)a.steer=clamp(a.steer+s*dt*3.35,-1,1);
 let target=a.steer*clamp(v/6,-1,1)*(1.46/(1+.023*abs)+slide*.68)*(1+c.lower*.008);
-a.spin=mix(a.spin,target*(truckMode?.57:1)*(.78+.22*snowGrip)+snowYaw*Math.min(1,abs/4),1-Math.exp(-dt*(e?3.7:5.7)));
+if(lockedGrip)a.spin=mix(a.spin,clamp(target,-11/Math.max(1,abs),11/Math.max(1,abs)),1-Math.exp(-dt*10));
+else a.spin=mix(a.spin,target*(truckMode?.57:1)*(.78+.22*snowGrip)+snowYaw*Math.min(1,abs/4),1-Math.exp(-dt*(e?3.7:5.7)));
 let d=a.spin*dt,sv=a.side;
-a.side=(sv*Math.cos(d)+v*Math.sin(d))*Math.exp(-dt*(street?snowGrip*(e?.54:(1.35+c.grip*.043)*(1-.69*slide)):3.35));
+a.side=(sv*Math.cos(d)+v*Math.sin(d))*Math.exp(-dt*(lockedGrip?16:street?snowGrip*(e?.54:(1.35+c.grip*.043)*(1-.69*slide)):3.35));
 a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;
 let X=a.x+dt*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side),Z2=a.z+dt*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side);
 let hit=bump(X,Z2,a.yaw);
 if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)gameHud.lost();chain=0}else{a.x=X;a.z=Z2}
 angle=Math.atan2(Math.abs(a.side),Math.max(.5,abs))*180/pi;
-if(!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
+if(!lockedGrip&&!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
 chain+=dt*abs*angle*.32;grace=1.35;
 }else{grace-=dt;if(grace<0)payDrift()}
 
@@ -4497,7 +4603,7 @@ onkeydown=e=>{
   if(truckMode&&!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyX','F1','F2','F3','F11'].includes(e.code))return;
   if(e.code==='KeyE'&&mcNear()){e.preventDefault();if(!e.repeat)mcBuy();return}
   if(e.code==='KeyT'&&!walking&&!truckMode&&save.index===mcID&&project){
-   if(!e.repeat){auto.manualWing=!auto.manualWing;notice(auto.manualWing?'Антикрыло поднято':'Антикрыло  ·  Авто')}
+   if(!e.repeat)control('KeyT');
    return
   }
   if(walking&&e.code==='KeyE'&&use10(false)){if(!e.repeat)use10(true);return}
