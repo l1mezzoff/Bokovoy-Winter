@@ -1778,7 +1778,7 @@ for(const mesh of [...world.children]){
  blocks36.get(key).add(mesh)
 }
 for(const b of chunks46.values()){
- const geo=geometry(b);geo.deleteAttribute('color');scene.add(new T.Mesh(geo,roadMat))
+ const geo=geometry(b);geo.deleteAttribute('color');geo.computeVertexNormals();scene.add(new T.Mesh(geo,roadMat))
 }
 chunks46.clear();
 bake(world);
