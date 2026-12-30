@@ -16,7 +16,7 @@ function clock12(now){
  const date=new Date(),hour=date.getHours(),min=date.getMinutes(),h=hour+(min+date.getSeconds()/60)/60;
  hourText12=String(hour).padStart(2,'0')+':'+String(min).padStart(2,'0');
  const smooth=(x,a,b)=>{let f=clamp((x-a)/(b-a),0,1);return f*f*(3-2*f)};
- const d=gameMenu.night?0:smooth(h,7,9)*(1-smooth(h,14.5,16.33)),gold=4*d*(1-d);
+ const d=smooth(h,7,9)*(1-smooth(h,14.5,16.33)),gold=4*d*(1-d);
  day12.value=d;gold12.value=gold;
  fog12.value.set(.092+.672*d+.226*gold,.144+.674*d+.096*gold,.237+.646*d-.017*gold);
  const f=fog12.value;scene.fog.color.setRGB(f.x,f.y,f.z,T.SRGBColorSpace);scene.background.copy(scene.fog.color);
@@ -28,6 +28,7 @@ function clock12(now){
  for(let m of [barkMat,twigMat,farMat])m.color.setRGB(.026+.974*d,.059+.941*d,.136+.864*d);
  shopGlow36.opacity=.53-.47*d;
  for(let b of bulbs12){b.material.opacity=.93-.65*d;b.scale.setScalar(6.7-3*d)}
+ paneLight.color.setHex(0x16213f).lerp(new T.Color(0x86a7ba),d).lerp(new T.Color(0xd08a5c),gold*.5);
  sunIn.intensity=.19+1.12*d;dash12.intensity=.47+1.43*d;
 }
 
@@ -100,6 +101,20 @@ function castSoft(p,x,y,z,w,d,a=.9){
 function sign(p,str,x,y,z,w,h,bg='#152139',fg='#ffd596',ry=0){
 let map=tex(512,128,(a,W,H)=>{a.fillStyle=bg;a.fillRect(0,0,W,H);a.textAlign='center';a.textBaseline='middle';a.font='bold 82px Arial';a.fillStyle=fg;a.fillText(str,256,69,485)});
 let m=shape(p,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map}),x,y,z,w,h,1);m.rotation.y=ry;return m}
+// Вывески гаража: синий щит указателя или белая табличка. Пока шрифт грузится, стоит запасной, потом текст рисуется заново.
+const russo=document.fonts.load('40px Russo','Я1').catch(()=>{});
+function plaque(g,str,x,y,w,h,white){
+ const [back,line,ink]=white?['#eef1ee','#12151c','#12151c']:['#0d2f78','#eef3fb','#fff'],e=h*.07,font=n=>g.font=n+'px Russo,"Arial Black",sans-serif';
+ g.fillStyle=back;g.beginPath();g.roundRect(x,y,w,h,h*.18);g.fill();
+ g.strokeStyle=line;g.lineWidth=h*.055;g.beginPath();g.roundRect(x+e,y+e,w-2*e,h-2*e,h*.13);g.stroke();
+ font(h*.56);font(h*.56*Math.min(1,(w-h*.6)/g.measureText(str).width));
+ g.fillStyle=ink;g.textAlign='center';g.fillText(str,x+w/2,y+h/2+g.measureText('Н').actualBoundingBoxAscent/2)
+}
+function roadSign(p,x,y,z,w,h,ry,draw){
+ const W=1024,H=Math.round(W*h/w),paint=g=>{g.clearRect(0,0,W,H);draw(g,W,H)},map=tex(W,H,paint);map.anisotropy=8;
+ russo.then(()=>{paint(map.image.getContext('2d'));map.needsUpdate=true});
+ const m=shape(p,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,alphaTest:.5}),x,y,z,w,h,1);m.rotation.y=ry;return m
+}
 const glowTex=tex(96,96,a=>{let g=a.createRadialGradient(48,48,1,48,48,48);g.addColorStop(0,'white');g.addColorStop(.24,'#ffffff6a');g.addColorStop(1,'#ffffff00');a.fillStyle=g;a.fillRect(0,0,96,96)});
 function glow(p,x,y,z,w,color){let s=new T.Sprite(new T.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}));s.position.set(x,y,z);s.scale.set(w,w,1);p.add(s);return s}
 function bake(p){p.updateMatrixWorld(true);let data=new Map(),kill=[];p.traverse(m=>{if(!m.isMesh||m.material.map)return;
@@ -1198,7 +1213,34 @@ for(const [m,transforms] of wallBatch){
 const shopDisk=new T.CylinderGeometry(1,1,1,24);const bayRoom=group(scene),garageCarX=-5.41,garageZ=30.55,jigX=1.69,jigZ=30.74,jigHeight=.45;
 const isShopPoint=(x,z)=>x>-11&&x<7&&z>23.26&&z<37.5;
 const inBay=()=>isShopPoint(walking?walk.x:state.x,walking?walk.z:state.z);
-const baySteel=0x303e48,bayMetal=0x74828a,brick=0x8e5146,slate=0x26373e,coral=0xcf4427,straw=0xe9952b,stripLight=lit(0xfff5dc);
+const baySteel=0x303e48,bayMetal=0x4f7a8c,brick=0x8e5146,slate=0x26373e,coral=0xa83a22,straw=0xe9952b,stripLight=lit(0xfff1d0),paneLight=lit(0xb4ccd6);
+// Внутри стен светят лампы, подсветка полок и неоновые трубки, снаружи солнце и небо. Свет выбирается в шейдере
+// по месту точки, поэтому гараж одинаков в любое время суток, из меню и с улицы, а машина в воротах темнеет постепенно.
+{
+ const chunk=T.ShaderChunk;
+ chunk.lights_pars_begin+=`
+vec3 shopLamp(vec3 p,vec3 n,float x){
+ vec3 l=vec3(clamp(p.x,x-1.5,x+1.5),4.1,mix(p.z,30.4,.45))-p;float d=dot(l,l);
+ return vec3(1.,.72,.44)*max(0.,.66*dot(n,l)*inversesqrt(d)+.34)/(1.+.3*d);
+}
+vec3 shopTube(vec3 n,vec3 l,vec3 c){float d=dot(l,l);return c*max(0.,.6*dot(n,l)*inversesqrt(d+.01)+.4)/(1.2+d);}
+vec3 shopLight(vec3 p,vec3 n){
+ float shelf=max(max(smoothstep(35.1,35.4,p.z),smoothstep(5.,5.3,p.x)),smoothstep(-8.9,-9.1,p.x));
+ shelf=max(shelf*smoothstep(2.8,2.3,p.y),step(abs(p.x-.51),2.2)*step(abs(p.z-27.29),.36)*step(abs(p.y-.7),.6));
+ vec3 room=normalize(vec3(-2.-p.x,3.2,30.4-p.z));
+ return vec3(.11,.16,.32)*(1.+.35*n.y)+6.4*(shopLamp(p,n,-6.4)+shopLamp(p,n,2.4))
+  +shopTube(n,vec3(-10.45-p.x,3.95-p.y,0.),vec3(.2,3.4,5.4))+shopTube(n,vec3(6.45-p.x,3.95-p.y,0.),vec3(6.2,1.7,.4))
+  +shopTube(n,vec3(clamp(p.x,-3.2,-.5),3.4,36.9)-p,vec3(6.4,1.8,.8))
+  +vec3(2.7,2.4,2.)*shelf*(.6+.4*dot(n,room));
+}`;
+ chunk.lights_fragment_begin=chunk.lights_fragment_begin.replace('IncidentLight directLight;',`$&
+ vec3 shopP=cameraPosition-vViewPosition*mat3(viewMatrix);
+ float shopIn=step(abs(shopP.x+2.),9.)*step(shopP.z,37.5)*step(shopP.y,4.9),shopK=shopIn*smoothstep(23.3,26.5,shopP.z);`)
+  .replace('getDirectionalLightInfo( directionalLight, directLight );','$&directLight.color*=1.-shopK;');
+ chunk.lights_fragment_maps=chunk.lights_fragment_maps.replace('#if defined( RE_IndirectDiffuse )','$&\nif(shopK>0.)irradiance=irradiance*(1.-shopK)+shopLight(shopP,normal*mat3(viewMatrix))*smoothstep(23.3,24.8,shopP.z);');
+ // Отражения на краске сняты под дневным небом, под крышей они слабее.
+ chunk.lights_fragment_end=chunk.lights_fragment_end.replace('#if defined( RE_IndirectSpecular )','$&\niblIrradiance*=1.-.6*shopK;radiance*=1.-.35*shopK;clearcoatRadiance*=1.-.35*shopK;')
+}
 const floorArt=tex(1024,1024,(ctx,w,h)=>{
  ctx.fillStyle='#717778';ctx.fillRect(0,0,w,h);let s=419,roll=()=>((s=Math.imul(s,16807)>>>0)/4294967296);
  for(let i=0;i<98000;i++){ctx.fillStyle=i%2?'#171a2326':'#f1f1ec16';let a=roll()*2.2;ctx.fillRect(roll()*w,roll()*h,a,a)}
@@ -1214,9 +1256,15 @@ function wall(x,z,w,d){
  bayBox(straw,x,1.712,z,w+.032,.068,d+.032);bayBox(slate,x,.128,z,w+.038,.25,d+.038)
 }
 wall(-11,30.45,.26,14.14);wall(7,30.45,.26,14.14);wall(-2,37.5,18.1,.24);
-for(let [x,w] of [[-9.83,2.34],[-1.95,.8],[5.98,2.04]])wall(x,23.42,w,.28);
+for(let [x,w] of [[-9.83,2.34],[-1.95,.8],[5.98,2.04]]){wall(x,23.42,w,.28);lining(x,23.59,w,.02)}
+// Тёмная обшивка изнутри. Снаружи стены остаются светлыми.
+function lining(x,z,w,d){
+ bayBox(0x434e68,x,3.23,z,w,2.98,d);bayBox(0x1c4356,x,.96,z,w,1.44,d);
+ bayBox(straw,x,1.712,z,w+.012,.068,d+.012);bayBox(slate,x,.128,z,w+.012,.25,d+.012)
+}
+lining(-10.84,30.45,.02,13.8);lining(6.84,30.45,.02,13.8);lining(-2,37.34,17.7,.02);
 bayBox(slate,-2,4.324,23.43,18.06,1.07,.31);bayBox(baySteel,-2,4.92,30.4,18.78,.24,14.84);
-bayBox(snow,-2,5.15,30.4,18.78,.24,14.84);bayBox(0xced0ce,-2,4.776,30.4,18,.07,14);
+bayBox(snow,-2,5.15,30.4,18.78,.24,14.84);bayBox(0x353d52,-2,4.776,30.4,18,.07,14);
 sign(bayRoom,'БОКОВОЙ    /    07',-1.95,4.318,23.213,5.1,.85,'#182630','#fff3db',pi);
 for(let x of [-14,10]){
  solid(x,28,5.91,9);bayBox(brick,x,2.1,28,5.98,4.2,9);
@@ -1229,7 +1277,7 @@ for(let x of [-10.65,6.65])for(let n=0;n<5;n++){
  if(n<4){
  let y=3.07;
  bayBox(0x30414d,x,y,z+1.53,.1,1.46,2.54);
- for(let j=0;j<4;j++)for(let k=0;k<2;k++)bayBox(lit(0xb4ccd6),x,y-.342+k*.686,z+.598+j*.619,.114,.63,.567)
+ for(let j=0;j<4;j++)for(let k=0;k<2;k++)bayBox(paneLight,x,y-.342+k*.686,z+.598+j*.619,.114,.63,.567)
  }}
 for(let z of [24,27.18,30.36,33.54,36.72]){
  bayBox(baySteel,-2,4.54,z,17.74,.22,.134);bayBox(0x48515a,-2,4.393,z,17.74,.043,.19);
@@ -1238,14 +1286,20 @@ for(let z of [24,27.18,30.36,33.54,36.72]){
  for(let u of [-.106,.106])bayBox(stripLight,x,4.127,z+u,3.18,.05,.083);
  for(let s of [-1,1])bayBox(bayMetal,x+1.25*s,4.46,z,.028,.53,.028)
  }}
-for(let [X,name] of [[garageCarX,'02   /   СБОРКА'],[jigX,'01   /   СБОРКА']]){
+for(let X of [garageCarX,jigX]){
  for(let s of [-1,1]){
  bayBox(0xe4c069,X+s*1.72,.021,garageZ,.086,.006,6.61);
  bayBox(0xe4c069,X, .022,garageZ+s*3.26,3.43,.006,.081);
  }
- sign(bayRoom,name,X,3.576,37.29,4.97,.59,'#14283a','#ffe2ab',pi);
- for(let i=-1;i<=1;i++)bayBox(0x394147,X+i*1.872,3.845,37.15,.053,.76,.06)
 }
+for(const [x,c] of [[-10.45,0x25caff],[6.45,0xff5a24]])bayBox(lit(c),x,4.05,30.4,.05,.05,12.6);
+// Неоновая вывеска между боксами. Меню перевешивает её, если там её закрыл бы щит.
+const neon07=new T.Mesh(new T.PlaneGeometry(4.6,1.44),new T.MeshBasicMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false,map:tex(1024,320,(g,w)=>{
+ g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+ const neon=(s,y,font,col,lw)=>{g.font=font;for(const [blur,a,k] of [[46,.9,1],[18,1,1],[0,1,.5]]){g.shadowColor=col;g.shadowBlur=blur;g.globalAlpha=a;g.strokeStyle=k===1?col:'#fff';g.lineWidth=lw*k;g.strokeText(s,w/2,y)}};
+ neon('БОКОВОЙ',118,'italic 900 150px Arial','#ff5a24',9);neon('БЕРЁЗОВКА',252,'700 62px Arial','#25caff',6)
+})}));
+neon07.rotation.y=pi;scene.add(neon07);
 castSoft(bayRoom,jigX,.029,jigZ,4.9,8.7,.96);
 castSoft(bayRoom,garageCarX,.026,garageZ,4.5,8.4,.85);
 
@@ -1255,7 +1309,8 @@ for(let [x,z,r] of [[-5.31,35.87,0],[1.68,35.87,0],[5.68,30.21,pi/2]]){
  for(let xx of [-3.23,-1.62,0,1.62,3.23]){box(g,coral,xx,1.255,0,.063,2.51,.75);
  box(g,0x151f28,xx,.092,0,.121,.18,.79)}
  for(let y of [.22,.77,1.32,1.87,2.421]){
- box(g,bayMetal,0,y,0,6.54,.063,.78);box(g,slate,0,y-.043,-.387,6.53,.056,.031)
+ box(g,bayMetal,0,y,0,6.54,.063,.78);box(g,slate,0,y-.043,-.387,6.53,.056,.031);
+ if(y>.3)box(g,stripLight,0,y-.045,-.35,6.4,.02,.03)
  }
  g.rotation.y=r;
  castSoft(bayRoom,x,.023,z,r?2.8:9.51,r?9.51:2.8,.85)
@@ -1264,7 +1319,7 @@ castSoft(bayRoom,-9.65,.025,30.06,2.77,10.43,.8);
 for(let s of [0,1])for(let j=0;j<4;j++){
  tube(bayRoom,rubber,-9.6,.144+j*.219,34.87+s*.864,.368,.206,shopDisk);
  tube(bayRoom,0x0d1116,-9.6,.248+j*.219,34.87+s*.864,.237,.008,shopDisk)}
-for(let i=0;i<6;i++)bayBox(0xd0cec5,-2,4.15,24.3+i*.497,16,.049,.446);
+for(let i=0;i<6;i++)bayBox(0x7f868f,-2,4.15,24.3+i*.497,16,.049,.446);
 bake(bayRoom);poolBay();
 function poolBay(){bayRoom.updateMatrixWorld(true);bayRoom.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})}
 for(let [x,z,name] of spots.slice(1)){for(let j=0;j<10;j++){let a=j*.628;let X=x+Math.sin(a)*6,Z=z+Math.cos(a)*6;tube(world,0xef562b,X,.34,Z,.32,.72,cone);tube(world,snow,X,.33,Z,.19,.12)}}
@@ -3135,7 +3190,7 @@ for(let y of [.301,.872]){
  box(plinth,bayMetal,trayX,y,trayZ,4.27,.064,.651);
  box(plinth,slate,trayX,y-.029,trayZ-.323,4.27,.094,.035)
 }
-sign(plinth,'ОСНОВА   /   ЛОНЖЕРОНЫ',trayX,.838,trayZ-.346,1.18,.179,'#131e2e','#ffd795',pi);
+roadSign(plinth,trayX,.838,trayZ-.346,1.62,.2,pi,(g,w,h)=>plaque(g,'ОСНОВА / ЛОНЖЕРОНЫ',0,0,w,h));
 castSoft(plinth,trayX,.027,trayZ,6,2.2);bake(plinth);poolMeshes(plinth);
 const panelShelf06=group(racks),rackX06=-9.65;
 for(let j=0;j<=6;j++){
@@ -3144,10 +3199,11 @@ for(let j=0;j<=6;j++){
 for(let j=0;j<4;j++){
  let y=.208+j*.765;
  box(panelShelf06,bayMetal,rackX06,y,30.06,1.015,.057,8.19);
- box(panelShelf06,slate,rackX06+.5,y-.029,30.06,.04,.097,8.19)
+ box(panelShelf06,slate,rackX06+.5,y-.029,30.06,.04,.097,8.19);
+ if(j)box(panelShelf06,stripLight,rackX06+.44,y-.045,30.06,.03,.02,8.1)
 }
 solid(rackX06,30.06,1.033,8.22);
-sign(panelShelf06,'КУЗОВ   /   ОПТИКА',rackX06+.53,2.736,30.06,2.421,.453,'#111a2b','#ffe3bd',pi/2);
+roadSign(panelShelf06,rackX06+.53,2.76,30.06,2.9,.5,pi/2,(g,w,h)=>plaque(g,'КУЗОВ / ОПТИКА',0,0,w,h));
 bake(panelShelf06);poolMeshes(panelShelf06);
 function shelve(list){
  const stock=[],lift=[];
@@ -3171,7 +3227,7 @@ function shelve(list){
 [stock,liftParts]=shelve(parts);
 const [flatStock,flatLift]=shelve(flatParts);
 let carry=-1,liveID=0,liveTurn=0,liveTime=0;
-const highlightMat=new T.MeshBasicMaterial({color:0xffae44,transparent:true,opacity:.67,depthWrite:false,depthTest:false});
+const highlightMat=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.67,depthWrite:false,depthTest:false});
 const activePiece=group(scene),handPiece=group(scene);
 const marker=document.createElement('div');marker.id='partAim';$('hud').appendChild(marker);
 let garageComplete=()=>countDone()===parts.length;
@@ -3224,13 +3280,13 @@ for(let lift of jacks05){
 }
 // Cache each generated body until its vehicle or paint changes. Clones share mesh data.
 let bare05=null,stationary05=null,lastStation05='',lastPark05='';
-const bayLabels06=[group(scene,jigX,3.588,37.185),group(scene,garageCarX,3.588,37.185)];
+const bayLabels06=[group(scene,2.3,3.33,37.2),group(scene,-6.45,3.33,37.2)];
 function writeBay06(j,i){
- let node=bayLabels06[j],name=i==null?'СВОБОДНО   /   N   АВТО':models[i].replace(' • ','    ');
+ let node=bayLabels06[j],name=i==null?'СВОБОДНО · N АВТО':models[i].replace(' • ',' ');
  if(node.name===name)return;
  for(let old of node.children){old.geometry.dispose();old.material.map.dispose();old.material.dispose()}
  node.clear();node.name=name;
- sign(node,name,0,-.479,0,4.332,.435,'#14283a',i==null?'#a1bbce':'#f8f6df',pi)
+ roadSign(node,0,0,0,3.1,.96,pi,(g,w,h)=>{plaque(g,'0'+(j+1)+' / СБОРКА',0,0,w,h*.55);plaque(g,name,0,h*.59,w,h*.41,i!=null)})
 }
 // The shared chassis parts are 1.476 m wide and 2.474 m long between the wheels. Stretch them to each body.
 // Low bonnets squeeze the shared parts [scale, offset]. Shorter noses pull the radiator back,
@@ -3427,7 +3483,7 @@ function tickInstall(dt){
  }}
 function garageFrame(t){
  let vis=cam.position.z>6&&cam.position.z<54&&Math.abs(cam.position.x)<29;
- bayRoom.visible=cam.position.z>-176&&Math.abs(cam.position.x)<205;
+ bayRoom.visible=neon07.visible=cam.position.z>-176&&Math.abs(cam.position.x)<205;
  racks.visible=vis;plinth.visible=vis&&active&&walking;onLift.visible=vis&&active&&!project;
  parked05.visible=vis;for(let m of bayLabels06)m.visible=vis;
  for(let j=0;j<2;j++){
@@ -3518,7 +3574,7 @@ const deskNear=()=>walking&&Math.hypot(walk.x-deskX,walk.z-deskZ)<1.72&&((walk.x
   tube(d,0xced1d2,x,1.061,z,.062,.019)
  }
  curvedBox(d,0x13181f,-.49,1.054,-.082,.082,.065,.141,.029);
- let plate=sign(d,'N   /   НОУТБУК',0,.66,-.369,1.017,.226,'#101a23','#ffe6ab',pi);
+ roadSign(d,0,.66,-.369,1.017,.226,pi,(g,w,h)=>plaque(g,'N / НОУТБУК',0,0,w,h));
  bake(desk);poolMeshes(desk);
 }
 const consoleHUD=document.createElement('div');consoleHUD.id='pcHint';$('hud').appendChild(consoleHUD);
@@ -4671,9 +4727,8 @@ networking(now,dt);camera(dt,now/1000);if(now-lastUI>80){ui(now);lastUI=now}if(a
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
-const inGarage12=isShopPoint(cam.position.x,cam.position.z);
-room12.intensity=(1-day12.value)*(shopInside?12:inGarage12?22:0);
-room12.position.set(cam.position.x,shopInside?3.15:4.7,cam.position.z);
+room12.intensity=(1-day12.value)*(shopInside?12:0);
+room12.position.set(cam.position.x,3.15,cam.position.z);
 snowfall.visible=crystals.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
 if(!jobs10.hidden)$('hint').textContent='';
