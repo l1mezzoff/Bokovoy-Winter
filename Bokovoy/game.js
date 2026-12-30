@@ -2048,12 +2048,6 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  o.lift=clamp(o.lift+clamp(to-o.lift,-dt*2.7,dt*2.7),0,1);
  for(let h of o.halos)h.visible=o.lift>.76;
  illuminate(o);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
-let engine,audio,gain,filter,hiss;
-function startSound(){
-if(audio){audio.resume();return}audio=new AudioContext();engine=audio.createOscillator();engine.type='sawtooth';gain=audio.createGain();gain.gain.value=0;filter=audio.createBiquadFilter();filter.frequency.value=270;
-engine.connect(filter).connect(gain).connect(audio.destination);engine.start();
-let src=audio.createBufferSource(),buf=audio.createBuffer(1,audio.sampleRate,audio.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-src.buffer=buf;src.loop=true;hiss=audio.createGain();hiss.gain.value=0;let hi=audio.createBiquadFilter();hi.type='highpass';hi.frequency.value=2400;src.connect(hi).connect(hiss).connect(audio.destination);src.start()}
 function collision(x,z,r){if(Math.max(Math.abs(x),Math.abs(z))>176)return projectRoad(x,z).dist>6.36-r*.7;return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
 const freight10=group(scene),tires10=[],coal10=0x202935;
 function truck10(){
@@ -2375,7 +2369,7 @@ function turnKey(){
  if(!project||walking||!active)return;
  if(motor||cranking){motor=false;cranking=0;notice('Зажигание выключено');return}
  if(manual&&chosen!==0&&!held.ShiftLeft){notice('Выжми сцепление • Shift или выбери нейтраль • 0');return}
- startSound();cranking=.69;crankCar=auto;notice('Стартер…')
+ gameSound.start();cranking=.69;crankCar=auto;notice('Стартер…')
 }
 function irisTick(dt){
  if(cranking){
@@ -3171,7 +3165,6 @@ function openBook(){
  if(shop)return;
  putAway05();carry=-1;liveTurn=0;shop=true;active=false;held={};document.exitPointerLock?.();drag=false;
  $('hud').hidden=true;book.hidden=false;gameMenu.sound('open');
- if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
  choose(guided061()?firstOpen():pick)
 }
 function closeBook(){
@@ -3575,7 +3568,7 @@ function garageFrame(t){
  marker.textContent=(u<=.123?'◀  ':'')+(carry<0?p.name:'Подъёмник '+bayID05())+(u>=.87?'  ▶':'')
 }
 function parkCar(){
- putAway05();carry=-1;liveTurn=0;spawn(true);state.x=stationX();state.z=stationZ();state.yaw=0;hoodOpen=false;drag=false;
+ putAway05();carry=-1;liveTurn=0;spawn(true);motor=false;state.x=stationX();state.z=stationZ();state.yaw=0;hoodOpen=false;drag=false;
 }
 function enterGarage(){
  parkCar();walking=true;walk.set(-2.01,1.646,24.51);heading=pi;pitch=-.128;msgTime=0;liveTurn=0;carry=-1;
@@ -3839,7 +3832,6 @@ function openPC05(key='color'){
  putAway05();carry=-1;liveTurn=0;refreshBay();drag=false;held={};
  lighting.hidden=true;notebook=true;active=false;document.exitPointerLock?.();$('notice').textContent='';
  $('hud').hidden=true;catalog.hidden=false;category05(key);gameMenu.sound('open');
- if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
 }
 function closePC05(){
  if(!notebook)return;
@@ -4105,7 +4097,7 @@ const engineEnd=()=>save.index===flatSix?-1:1;
 function outside(){let {x,z,yaw}=state,exitSign=cfg().right?-1:1;walk.set(x-exitSign*1.8*Math.cos(yaw),1.63,z+exitSign*1.8*Math.sin(yaw));heading=yaw-exitSign*pi/2;pitch=-.24;walking=true;
  for(let [s,b] of [[1.8,0],[-1.8,0],[0,3.4],[0,-3.4]]){let X=-exitSign*s*Math.cos(yaw)+b*Math.sin(yaw),Z=exitSign*s*Math.sin(yaw)+b*Math.cos(yaw);if([.3,.55,.8,1].every(k=>!collision(x+X*k,z+Z*k,.25))){walk.x=x+X;walk.z=z+Z;break}}}
 function play(){
- startSound();active=true;gameMenu.close();held={};look=0;
+ gameSound.start();active=true;gameMenu.close();held={};look=0;
  if(!project&&!walking)enterGarage();else if(!walking){msgTime=0;$('notice').textContent=''}
 }
 // Открыть меню. part — раздел, который показать сразу: 'tune' для регулировки.
@@ -4132,7 +4124,7 @@ onkeydown=e=>{
 
 if(e.code==='F11'){e.preventDefault();window.chrome?.webview?.postMessage('full');return}
 if(e.code==='Escape'&&active){pause();return}
-if(!active){gameMenu.key(e);return}if(!audio||audio.state==='suspended')startSound();e.preventDefault();held[e.code]=1;if(e.repeat)return;control(e.code);
+if(!active){gameMenu.key(e);return}gameSound.start();e.preventDefault();held[e.code]=1;if(e.repeat)return;control(e.code);
 if(e.code==='KeyT'&&walking&&inBay()){toggle061();return}
 if(e.code==='Tab'&&walking&&inBay()){if(other05()===null)notice('Бокс 02 свободен   ·   N → Авто');else changeBay05(other05());return}
  if(!project&&!truckMode&&['KeyB','KeyR','KeyF','KeyJ','KeyV'].includes(e.code)){needBuild05();return}
@@ -4859,7 +4851,9 @@ function actor13(dt){
 }
 function animate(now){
 framesShown++;if(now-lastFPS>750){fps=Math.round(framesShown*1000/(now-lastFPS));lastFPS=now;framesShown=0}
-let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
+let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);
+if(editing13||notebook||shop)gameSound.frame(dt,now);
+if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
@@ -4875,7 +4869,6 @@ const du=Math.round(lightU/texel11)*texel11-lightU,dv=Math.round(lightV/texel11)
 sx+=.90152*du-1.403*dv;sz+=.43273*du+2.921*dv;
 sun.position.set(sx+48,32,sz-100);sun.target.position.set(sx,0,sz);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-if(audio){let hear=(motor||cranking>0)&&active&&!walking,loud=gameMenu.motorVolume,t=audio.currentTime;gain.gain.setTargetAtTime(hear?.046*loud:0,t,.045);const six=save.index===flatSix&&!truckMode;engine.frequency.setTargetAtTime(cranking?18+Math.sin(now*.043)*4:rpm/(six?25:34),t,.06);filter.frequency.setTargetAtTime(six?190+rpm/6.5:130+rpm/10,t,.05);hiss.gain.setTargetAtTime(hear&&Math.abs(a.v)>4?Math.min(.062,angle*.0016)*loud:0,t,.06)}
 gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
