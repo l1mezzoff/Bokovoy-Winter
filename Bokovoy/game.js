@@ -17,49 +17,35 @@ function clock12(now){
  if(now<next12)return;next12=now+800;
  const h=mskHour(),hour=Math.floor(h),min=Math.floor(h%1*60);
  hourText12=String(hour).padStart(2,'0')+':'+String(min).padStart(2,'0');
- const smooth=(x,a,b)=>{let f=clamp((x-a)/(b-a),0,1);return f*f*(3-2*f)};
- const d=smooth(h,7,9)*(1-smooth(h,14.5,16.33)),gold=4*d*(1-d);
- day12.value=d;gold12.value=gold;
- fog12.value.set(.092+.672*d+.226*gold,.144+.674*d+.096*gold,.237+.646*d-.017*gold);
- const f=fog12.value;scene.fog.color.setRGB(f.x,f.y,f.z,T.SRGBColorSpace);scene.background.copy(scene.fog.color);
- scene.fog.density=.0096-.0014*d;
- ambient12.intensity=.235+1.16*d;
- ambient12.color.setHex(0x87acfa).lerp(new T.Color(0xdce9ff),d);
- sun.intensity=.23+2.18*d;
- sun.color.setHex(0x789bea).lerp(new T.Color(0xffdeb4),d).lerp(new T.Color(0xff8e47),gold*.83);
- for(let m of [barkMat,twigMat,farMat])m.color.setRGB(.026+.974*d,.059+.941*d,.136+.864*d);
- shopGlow36.opacity=.53-.47*d;
- for(let b of bulbs12){b.material.opacity=.93-.65*d;b.scale.setScalar(6.7-3*d)}
- paneLight.color.setHex(0x16213f).lerp(new T.Color(0x86a7ba),d).lerp(new T.Color(0xd08a5c),gold*.5);
- sunIn.intensity=.19+1.12*d;dash12.intensity=.47+1.43*d;
+ // Цвета и свет по этому часу считает air.js.
+ air.clock(h)
 }
 
 const fogRGB=0xc2ccda;
 scene.background=new T.Color(fogRGB);scene.fog=new T.FogExp2(fogRGB,.0082);
-const sky=new T.Mesh(new T.SphereGeometry(380,30,18),new T.ShaderMaterial({uniforms:{day:day12,gold:gold12,haze:fog12},side:T.BackSide,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
-uniform float day,gold;uniform vec3 haze;
+const sky=new T.Mesh(new T.SphereGeometry(380,30,18),new T.ShaderMaterial({uniforms:{airG:{value:air.G},...air.sky},side:T.BackSide,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:air.glsl+air.out+`
+uniform vec3 top,mid,cloudC,sunAt,sunC;uniform float clear,dark;
 varying vec3 v;
 float h(vec2 p){return fract(sin(dot(mod(p,300.),vec2(34.15,59.23)))*3498.73);}
 float n(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(h(i),h(i+vec2(1.,0.)),u.x),mix(h(i+vec2(0.,1.)),h(i+1.),u.x),u.y);}
 void main(){
 vec3 d=normalize(v);float a=smoothstep(-.02,.58,d.y);
 vec2 p=3.*d.xz/(.25+abs(d.y));float f=.54*n(p)+.31*n(2.4*p)+.15*n(6.6*p);
-vec3 sun=normalize(vec3(.48,.32,-1.));
-float halo=max(0.,dot(d,sun)),r=length(d-sun);
-float cloud=smoothstep(.35,.76,f+.054*n(p*14.));
-vec3 c=mix(vec3(.76,.80,.855),vec3(.245,.46,.686),pow(a,.68));
-c=mix(c,mix(vec3(.99,.859,.76),vec3(.883,.916,.961),a),cloud*a*.83);
-c+=vec3(.31,.168,.044)*pow(halo,6.)+vec3(.59,.43,.24)*exp(-r*13.)+vec3(.89,.84,.71)*(1.-smoothstep(.013,.023,r));
-vec3 night=mix(haze,vec3(.019,.035,.092)+cloud*.071,a);
+float halo=max(0.,dot(d,sunAt)),r=length(d-sunAt);
+float cloud=mix(1.,smoothstep(.35,.76,f+.054*n(p*14.)),clear);
+vec3 c=mix(mid,top,smoothstep(.12,.6,d.y));
+c=mix(c,mix(cloudC,airG[1].rgb,.7*pow(halo,3.)),cloud*(.25+.75*a)*.83);
+float cirrus=smoothstep(.41,.78,n(p*vec2(1.7,8.))+f*.25);
+c=mix(c,cloudC,cirrus*a*.12);
  float moon=length(d-normalize(vec3(-.44,.36,-1.)));
- night+=vec3(.68,.81,1.)*(.23*exp(-moon*10.)+.87*(1.-smoothstep(.017,.021,moon)))*(1.-cloud*.68);
+ c+=dark*vec3(.75,.84,1.)*(.23*exp(-moon*10.)+.87*(1.-smoothstep(.017,.021,moon)))*(1.-cloud*.68);
  vec2 star=d.xz/(.36+max(d.y,0.))*270.;
- night+=smoothstep(.996,1.,h(floor(star)))*(1.-smoothstep(.0,.28,length(fract(star)-.5)))*a*(1.-cloud)*.67;
- float cirrus=smoothstep(.41,.78,n(p*vec2(1.7,8.))+f*.25);
- c=mix(c,vec3(.97,.949,.94),cirrus*a*.12);
- night+=vec3(.124,.058,.024)*exp(-a*7.)*(.44+cloud*.56);
- c=mix(night,c,day)+vec3(.43,.139,-.04)*gold*pow(1.-a,1.4)*(.65+.45*halo);
- gl_FragColor=vec4(c,1.);}`}));
+ c+=dark*smoothstep(.996,1.,h(floor(star)))*(1.-smoothstep(.0,.28,length(fract(star)-.5)))*a*(1.-cloud)*.67;
+ // У горизонта небо того же цвета, что и воздух перед землёй и лесом, поэтому линии между ними нет.
+ c=airTown(d,mix(airHaze(d),c,smoothstep(.0,.24,d.y)));
+ c+=sunC*(.5*pow(halo,24.)*.4+.6*exp(-r*13.)+1.-smoothstep(.013,.023,r))*smoothstep(-.03,.03,d.y);
+ c+=(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.;
+ gl_FragColor=vec4(airOut(c),1.);}`}));
 sky.renderOrder=90;scene.add(sky);
 const ambient12=new T.HemisphereLight(0xdce9ff,0x929ab2,1.43),room12=new T.PointLight(0xffe6be,0,13,1.4);scene.add(ambient12,room12);const sun=new T.DirectionalLight(0xffdeb4,2.38);sun.position.set(45,55,-65);scene.add(sun);scene.add(sun.target);
 ren.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;
@@ -118,7 +104,7 @@ function roadSign(p,x,y,z,w,h,ry,draw){
  const m=shape(p,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,alphaTest:.5}),x,y,z,w,h,1);m.rotation.y=ry;return m
 }
 const glowTex=tex(96,96,a=>{let g=a.createRadialGradient(48,48,1,48,48,48);g.addColorStop(0,'white');g.addColorStop(.24,'#ffffff6a');g.addColorStop(1,'#ffffff00');a.fillStyle=g;a.fillRect(0,0,96,96)});
-function glow(p,x,y,z,w,color){let s=new T.Sprite(new T.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}));s.position.set(x,y,z);s.scale.set(w,w,1);p.add(s);return s}
+function glow(p,x,y,z,w,color){let s=new T.Sprite(new T.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}));s.material.defines={AIR_ADD:''};s.position.set(x,y,z);s.scale.set(w,w,1);p.add(s);return s}
 function bake(p){p.updateMatrixWorld(true);let data=new Map(),kill=[];p.traverse(m=>{if(!m.isMesh||m.material.map)return;
 let a=data.get(m.material);if(!a){a={p:[],n:[],i:[]};data.set(m.material,a)}
 let g=m.geometry,v=V(),N=new T.Matrix3().getNormalMatrix(m.matrixWorld),offset=a.p.length/3;
@@ -251,17 +237,17 @@ for(let m of [barkMat,twigMat,farMat]){
  m.customProgramCacheKey=()=>far?'atlas':'near';
  m.onBeforeCompile=shader=>{
   shader.uniforms.treeEdge=treeFade;
-  shader.vertexShader='uniform float treeEdge; varying float treeWeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-  ${far?'':`
+  shader.vertexShader='uniform vec4 airG[16];uniform float treeEdge; varying float treeWeight;varying vec3 treeLight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  ${far?'treeLight=airG[5].rgb*.95+airG[6].rgb*.8;':`
   vec3 branch11=mat3(instanceMatrix)*position;
-  float side11=dot(branch11.xz,vec2(.433,-.902));
+  float side11=dot(branch11.xz,normalize(airG[2].xz));
   float lit11=smoothstep(-1.6,2.4,side11);
   float frost11=smoothstep(.06,.68,color.r);
-  vColor.rgb*=mix(vec3(.64,.78,.97),vec3(1.53,1.31,1.12),lit11)*(.83+.31*frost11);
+  treeLight=(airG[5].rgb*mix(vec3(.75,.87,1.),vec3(.95),lit11)+airG[6].rgb*2.25*lit11)*(.83+.31*frost11);
   vColor.rgb+=vec3(.035,.027,.014)*frost11*lit11;
   `}
   treeWeight=smoothstep(treeEdge-9.,treeEdge+8.,distance(instanceMatrix[3].xz,cameraPosition.xz));`);
-  shader.fragmentShader='varying float treeWeight;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+  shader.fragmentShader='varying float treeWeight;varying vec3 treeLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=treeLight;\n#include <opaque_fragment>').replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
   float pixel=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   if(${far?'pixel>=treeWeight':'pixel<treeWeight'}) discard;`)
  }
@@ -293,7 +279,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  let dx=x-t.x,dz=z-t.z,d=dx*dx+dz*dz,h=t.height;
  if(d>(economy?24500:44900)||d<5)continue;
  ball.center.set(t.x,h*.5,t.z);ball.radius=h*.62;
- if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550||dx*.48-dz>12))continue;
+ if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550||dx*air.dir.x+dz*air.dir.z>11))continue;
  let radius=treeFade.value+8;
  if(d<9100&&treeShade.count<620){
  tempM.makeScale(h*.675,1,h*.675);tempM.setPosition(t.x,-.032,t.z);
@@ -449,14 +435,14 @@ function tiledRoad(data,N,mat){
  let rows=Math.min(chunk,data.p.length/3/N-1-r);
  let d=buffer(),o=r*N;d.p=data.p.slice(o*3,(o+(rows+1)*N)*3);d.uv=data.uv.slice(o*2,(o+(rows+1)*N)*2);
  for(let y=1;y<=rows;y++)for(let x=1;x<N;x++){let k=y*N+x;d.idx.push(k-N-1,k-N,k,k,k-1,k-N-1)}
- let g=geometry(d);g.deleteAttribute('color');let m=new T.Mesh(g,mat);m.renderOrder=12;
+ let g=geometry(d);g.deleteAttribute('color');g.setAttribute('normal',new T.Float32BufferAttribute(data.n.slice(o*3,(o+(rows+1)*N)*3),3));let m=new T.Mesh(g,mat);m.renderOrder=12;
  scene.add(m);let mid=g.boundingSphere.center;
  snowPatches.push({m,g,rows,N,mid,detail:null})
  }}
 const subdivisionCache=new Map();
 function fineRoad({g,N,rows}){
  const n=economy?15:24,div=economy?34:58,cols=N+4*(div-1),lines=rows*n+1;
- let mesh=new T.BufferGeometry(),used=lines*cols,ps=new Float32Array(used*3),uv=new Float32Array(used*2);
+ let mesh=new T.BufferGeometry(),used=lines*cols,ps=new Float32Array(used*3),ns=new Float32Array(used*3),uv=new Float32Array(used*2);
  let key=cols*10000+lines,idx=subdivisionCache.get(key);
  if(!idx){
  let next=0;idx=new (lines*cols>65535?Uint32Array:Uint16Array)((cols-1)*(lines-1)*6);
@@ -465,7 +451,7 @@ function fineRoad({g,N,rows}){
  }
  subdivisionCache.set(key,idx)
  }
- let P=g.attributes.position.array,U=g.attributes.uv.array,p=0,q=0;
+ let P=g.attributes.position.array,U=g.attributes.uv.array,M=g.attributes.normal.array,p=0,q=0;
  function fill(A,B,stride,source,target,du,dv){
  let l=source*stride,h=l+(source%N===N-1?0:stride),r=stride*N;
  for(let j=0;j<stride;j++)B[target+j]=mix(mix(A[l+j],A[h+j],du),mix(A[l+r+j],A[h+r+j],du),dv)
@@ -475,9 +461,9 @@ function fineRoad({g,N,rows}){
  for(let k=0;k<N;k++){
  let pieces=k>=N/2-2.5&&k<N/2+1.5?div:1;
  for(let i=0;i<pieces;i++){
- fill(P,ps,3,a*N+k,p,i/pieces,v);fill(U,uv,2,a*N+k,q,i/pieces,v);p+=3;q+=2
+ fill(P,ps,3,a*N+k,p,i/pieces,v);fill(M,ns,3,a*N+k,p,i/pieces,v);fill(U,uv,2,a*N+k,q,i/pieces,v);p+=3;q+=2
  }}}
- mesh.setIndex(new T.BufferAttribute(idx,1));mesh.setAttribute('position',new T.BufferAttribute(ps,3));mesh.setAttribute('uv',new T.BufferAttribute(uv,2));mesh.boundingSphere=g.boundingSphere;return mesh
+ mesh.setIndex(new T.BufferAttribute(idx,1));mesh.setAttribute('position',new T.BufferAttribute(ps,3));mesh.setAttribute('uv',new T.BufferAttribute(uv,2));mesh.setAttribute('normal',new T.BufferAttribute(ns,3));mesh.boundingSphere=g.boundingSphere;return mesh
 }
 let patchFrame=0;
 function updatePatches(now){
@@ -501,7 +487,7 @@ function ground(x,z,w,d,c,y){box(world,c,x,y-.06,z,w,.12,d)}
 const noiseBytes=new Uint8Array(512*512*4);for(let i=0;i<noiseBytes.length;i++)noiseBytes[i]=rand()*256;
 const grain=new T.DataTexture(noiseBytes,512,512,T.RGBAFormat);
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-const snowU={day:day12,gold:gold12,haze:fog12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)}};
+const snowU={airG:{value:air.G},...air.ground,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)}};
 const roadMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:snowU,vertexShader:`
 
 uniform vec4 loc; uniform sampler2D pressed;
@@ -511,9 +497,9 @@ float wheel(vec2 xz){
  vec2 f=abs(p-.5);
  return texture2D(pressed,clamp(p,.0,1.)).r*(1.-smoothstep(.42,.50,max(f.x,f.y)));
 }
-varying vec3 worldPos;varying vec2 lane;varying float depth;
+varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 void main(){
- vec4 world=modelMatrix*vec4(position,1.);
+ vec4 world=modelMatrix*vec4(position,1.);plain=world.xyz;smoothN=normal;
  vec2 q=world.xz;
  float soft=1.-smoothstep(5.1,7.2,abs(uv.x));
  
@@ -531,7 +517,7 @@ void main(){
  world.y+=high*soft*((.002*mound+.031*ridge)*(1.-busy)*(1.-d)-max(cover-.012,0.)*max(d,busy*.93));}
  worldPos=world.xyz;lane=uv;
  vec4 v=viewMatrix*world;depth=-v.z;gl_Position=projectionMatrix*v;
-}`,fragmentShader:`
+}`,fragmentShader:'#define AIR_PAIR\n'+air.glsl+air.out+`
 uniform sampler2D t;
 uniform vec4 loc;
 
@@ -542,13 +528,13 @@ float wheel(vec2 xz){
  vec2 f=abs(p-.5);
  return texture2D(pressed,clamp(p,.0,1.)).r*(1.-smoothstep(.42,.50,max(f.x,f.y)));
 }
-uniform float day,gold;uniform vec3 haze;uniform sampler2D sunMap;
+uniform float day,tail;uniform vec3 lit,dim;uniform sampler2D sunMap;
 uniform mat4 shadowMx;
 uniform float detailed;
 float shadow11(vec3 p){
  if(detailed<.5)return 0.;
  vec3 proj=(shadowMx*vec4(p,1.)).xyz;
- float edge=max(abs(proj.x-.5),abs(proj.y-.5));
+ float edge=max(max(abs(proj.x-.5),abs(proj.y-.5)),abs(proj.z-.5));
  if(edge>.498)return 0.;
  float v=0.;
  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
@@ -557,14 +543,15 @@ float shadow11(vec3 p){
  }
  return v*(1.-smoothstep(.39,.496,edge))/9.;
 }
-uniform float braking,beam;uniform vec3 headTint, underTint;
-varying vec3 worldPos;varying vec2 lane;varying float depth;
+uniform vec3 underTint;
+varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 float n(vec2 p){return texture2D(t,p/512.).r-.5;}
 float bell(float f){return exp(-f*f);}
 void main(){
  vec2 p=worldPos.xz;
- if(depth>152.){
- gl_FragColor=vec4(haze,1.);return;}
+ vec3 ray=worldPos-cameraPosition;
+ if(depth>330.){
+ gl_FragColor=vec4(airOut(airColor(normalize(ray))),1.);return;}
  float macro=n(p*.36)+n(p*.74)*.53+n(p*2.7)*.34+n(p*6.4)*.23;
  float fine=n(p*25.)+n(p*57.)*.76;
  float x=lane.x+.12*macro+.075*n(p*.22);
@@ -585,57 +572,59 @@ void main(){
  col-=.152*smoothstep(7.,11.,u)*(1.-rim*.66);
  col+=vec3(.102,.118,.123)*icy*smoothstep(.04,.53,macro+seam*.33)*smoothstep(1.,9.,depth);
  vec2 d=p-loc.xy;
- float lat=dot(d,vec2(loc.w,-loc.z)),lng=dot(d,loc.zw);
+ float lat=dot(d,vec2(loc.w,-loc.z)),lng=dot(d,loc.zw),gloss=0.;
  if(max(abs(p.x-gridMin.x-20.),abs(p.y-gridMin.y-20.))<20.){float pressedDepth=smoothstep(.015,.87,wheel(p));
  float slope=wheel(p+vec2(.061,.053))-wheel(p-vec2(.061,.053));
  vec3 normal=cross(dFdx(worldPos),dFdy(worldPos)); normal*=inversesqrt(max(1.e-13,dot(normal,normal)));
  normal*=sign(normal.y);
  vec2 st=(p-gridMin)/40.;
+ gloss=texture2D(pressed,st).b*(1.-smoothstep(.42,.5,max(abs(st.x-.5),abs(st.y-.5))));
  float berm=texture2D(pressed,st).g*(1.-smoothstep(.42,.5,max(abs(st.x-.5),abs(st.y-.5))));
  col+=vec3(.86,.95,1.)*(dot(normal.xz,vec2(.17,.13))+.08*berm+.066*smoothstep(.077,.16,worldPos.y)*(1.-pressedDepth)+slope*.086-pressedDepth*(.116+.032*fine));}
  vec3 eye=normalize(cameraPosition-worldPos);
- vec3 light=normalize(vec3(.48,.32,-1.));
- float shade=shadow11(worldPos);
+ vec3 light=airG[2].xyz;
+ float shade=shadow11(worldPos)*airG[2].w*airG[13].w;
  vec3 bankNormal=normalize(cross(dFdx(worldPos),dFdy(worldPos)));
  bankNormal*=sign(bankNormal.y);
+ // Плоскую грань ленты меняем на плавную нормаль, мелкий рельеф снега остаётся.
+ vec3 facet=normalize(cross(dFdx(plain),dFdy(plain)));
+ bankNormal=normalize(bankNormal-facet*sign(facet.y)+normalize(smoothN));
  float relief11=dot(bankNormal,light)-light.y;
  col+=edge*(relief11*.152-.054+.036*macro+.018*fine);
+ // Накат: отполированный колёсами снег темнее и блестит.
+ col*=1.-gloss*vec3(.27,.23,.19);
  float facing=dot(eye.xz,-light.xz);
  float fres=pow(max(0.,1.-max(0.,eye.y)),4.);
- float slick=clamp(icy*(.28+tracks*.54+.24*seam),0.,1.);
+ float slick=clamp(max(icy*(.28+tracks*.54+.24*seam),gloss),0.,1.);
  float sunpath=pow(max(0.,facing+.016*seam),25.);
- col*=mix(vec3(1.075,1.027,.968),vec3(.658,.773,.921),shade);
- col+=vec3(.123,.164,.211)*fres*slick;
  float crust36=smoothstep(.17,.61,macro+.16*seam+.09*fine);
  col+=vec3(.074,.077,.081)*crust36*icy*(1.-shade*.6);
- col+=vec3(.13,.144,.158)*slick*smoothstep(.38,.94,fres+.16*seam)*(.52+.3*macro);
- col+=vec3(1.,.724,.4)*sunpath*(.57+macro*.57)*(.1+slick*.8)*(1.-shade);
+ vec3 albedo=max(col,0.);
+ // Склон, отвёрнутый от солнца или луны, лежит в собственной тени.
+ float sunlit=(1.-shade)*mix(1.,smoothstep(-.3,light.y*.75,dot(bankNormal,light)),.8*airG[2].w);
+ col*=mix(dim,lit,sunlit*(1.+max(0.,relief11)*.3*airG[2].w));
+ col+=airColor(reflect(-eye,vec3(0.,1.,0.)))*fres*slick*(.20+.17*smoothstep(.38,.94,fres+.16*seam)*(.52+.3*macro)+.3*gloss);
+ col+=airG[1].rgb*sunpath*(.57+macro*.57)*(.1+slick*.8)*sunlit*airG[2].w;
+ float glint=0.;
  if(detailed>.5&&depth<32.){
   vec4 flake=texture2D(t,p*.14);
-  float glint=smoothstep(.785,.957,flake.g)*smoothstep(.35,.86,flake.b+eye.x*.17+eye.z*.19);
-  col+=vec3(1.,.95,.81)*glint*(1.-shade)*.62;
-  col+=vec3(.056,.067,.088)*(flake.a-.5)*(1.-smoothstep(3.,16.,depth));
+  glint=smoothstep(.785,.957,flake.g)*smoothstep(.35,.86,flake.b+eye.x*.17+eye.z*.19);
+  col+=lit*glint*sunlit*.5*airG[2].w;
+  col*=1.+.08*(flake.a-.5)*(1.-smoothstep(3.,16.,depth));
  }
  float ao=bell(pow(abs(lat)*.846,2.))*bell(pow(abs(lng)*.396,2.));
  col*=1.-.83*ao;col*=1.-.5*bell((abs(lat)-.83)*4.3)*bell((abs(lng)-1.316)*2.8);
- col*=mix(vec3(.155,.233,.357),vec3(1.),day)+gold*vec3(.23,.05,-.045);
- if(day<.997&&max(abs(p.x),abs(p.y))<155.){
-   vec2 k=clamp(floor(p/30.+.5),-3.,3.);
-   vec2 pole=clamp(floor((p-vec2(10.,-10.))/120.+.5),-1.,1.)*120.+vec2(10.,-10.);
-   vec2 a=p-vec2(pole.x,k.y*30.),b=p-vec2(k.x*30.+(abs(k.x)==2.?4.:0.),pole.y);
-   float lum=exp(-dot(a,a)*.015)*abs(sign(k.y))+exp(-dot(b,b)*.015)*abs(sign(k.x));
-   col+=vec3(.58,.368,.163)*lum*(1.-day);
- }
+ // Фары, фонари и стопы складываются в линейном свете, а квадрат и корень заменяют перевод из цвета экрана.
+ vec3 glow=airLight(worldPos,normalize(bankNormal+vec3(fine,0.,seam)*.12))*(1.+.35*seam+.3*fine)*(1.+gloss*(.4+fres)+glint*4.);
  float edgeGlow=exp(-3.9*pow(max(abs(lat)-.79,0.),2.)-3.1*pow(max(abs(lng)-1.96,0.),2.));
- col+=.68*sqrt(underTint)*edgeGlow;
- float tail=lng-2.;
- float shine=bell((abs(lat)-.59+.098*macro)/(.36+abs(tail)*.32))*exp(-abs(tail)*.41);
- col+=vec3(1.,-.092,-.088)*(.32+braking*.57)*shine*smoothstep(-.4,.51,tail)*(.9+.56*macro+.24*seam);
- float front=max(-lng-1.6,0.);
- col+=beam*(.305+.48*(1.-day))*sqrt(headTint)*bell((abs(lat)-.69)/(.41+front*.285))*exp(-front*(.047+.031*day))*smoothstep(.0,1.8,front);
- vec3 top11=max(col-.83,vec3(0.));
- col= min(col,vec3(.83))+top11/(1.+top11*4.85);
- gl_FragColor=vec4(mix(col,haze,1.-exp(-mix(.00009216,.00006724,day)*depth*depth)),1.);
+ glow+=.6*underTint*edgeGlow*edgeGlow;
+ float back=lng-2.;
+ float shine=bell((abs(lat)-.59+.098*macro)/(.36+abs(back)*.32))*exp(-abs(back)*.41)*smoothstep(-.4,.51,back)*(.9+.56*macro+.24*seam);
+ glow+=vec3(1.,.035,.02)*tail*shine;
+ col=sqrt(col*col+glow*albedo*albedo);
+ vec3 top11=max(col-.88,vec3(0.));
+ col=min(col,vec3(.88))+top11/(1.+top11*5.);
+ gl_FragColor=vec4(airOut(mix(col,airColor(normalize(ray)),airAmount(ray))),1.);
 }`});
 roadMat.onBeforeRender=()=>{
  snowU.sunMap.value=sun.shadow.map?.texture||null;
@@ -704,6 +693,8 @@ function strip(points,closed){
  data.p.push(x+ortho.x*off,h,z+ortho.z*off);data.uv.push(q,s);
  if(i&&j){let k=i*N+j;data.idx.push(k-N-1,k-N,k,k,k-1,k-N-1)}
  }}
+ // Нормали считаются по всей ленте сразу, иначе на валах видны треугольники и швы.
+ const whole=geometry(data);whole.computeVertexNormals();data.n=[...whole.attributes.normal.array];whole.dispose();
  tiledRoad(data,N,roadMat)
 }
 strip(loop,true);strip(access,false);
@@ -731,12 +722,12 @@ function warning(root,turn){
  c.lineWidth=19;c.strokeStyle='#1b1b1e';c.beginPath();c.moveTo(98,194);c.lineTo(98,158);c.quadraticCurveTo(98,114,148,114);c.stroke();
  c.fillStyle=c.strokeStyle;c.beginPath();c.moveTo(171,114);c.lineTo(137,86);c.lineTo(137,142);c.fill()
  });
- shape(root,new T.PlaneGeometry(1.17,1.17),new T.MeshBasicMaterial({map:plate,alphaTest:.55,side:T.DoubleSide}),0,2.72,.05,1,1,1)
+ shape(root,new T.PlaneGeometry(1.17,1.17),air.lit(new T.MeshBasicMaterial({map:plate,alphaTest:.55,side:T.DoubleSide}),2.5),0,2.72,.05,1,1,1)
 }
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
  let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d)
 }
-const cableMat=new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8});
+const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
 let sections=[];
 for(let pts of [loop,access]){
  let poles=[],side=pts===loop?1:-1;
@@ -800,6 +791,7 @@ const bread36=new T.MeshBasicMaterial({map:tex(768,384,(c,w,h)=>{
  }
 })});
 const shopGlow36=new T.MeshBasicMaterial({map:glowTex,color:0xffa550,transparent:true,blending:T.AdditiveBlending,opacity:.36,depthWrite:false});
+shopGlow36.defines={AIR_ADD:''};
 const retailMats36=new Map();
 function retail36(c){
  if(c.isMaterial)return c;
@@ -1014,15 +1006,14 @@ function cladding08(cols,levels,paint,cabin,shop){
  fill('#20273753',0,0,w,5);fill('#222d3a26',0,h-8,w,8)
  });
  map.anisotropy=4;
- const m=new T.MeshBasicMaterial({map,color:0xe1e6f4});m.onBeforeCompile=shader=>{
+ const m=air.lit(new T.MeshBasicMaterial({map,color:0xe1e6f4}));m.onBeforeCompile=shader=>{
  shader.uniforms.day12=day12;
  shader.fragmentShader='uniform float day12;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
  vec2 pane=fract(vMapUv*vec2(${cols}.0,${levels}.0));
  float win=step(.251,pane.x)*step(pane.x,.749)*step(.29,pane.y)*step(pane.y,.748);
  float light=win*smoothstep(.14,.28,diffuseColor.r-diffuseColor.b);
- diffuseColor.rgb*=mix(vec3(.034,.061,.118),vec3(1.),day12);
- diffuseColor.rgb+=vec3(1.12,.62,.24)*clamp(diffuseColor.r*25.,.19,1.)*(1.-day12)*light;
- `)
+ vec3 lamps=vec3(1.12,.62,.24)*clamp(diffuseColor.r*.85,.19,1.)*(1.-day12)*light;
+ `).replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.rgb+=lamps;')
  };m.customProgramCacheKey=()=>cols+'-'+levels;wallMaps.set(key,m);return m
 }
 const shopColors=[0x9f4335,0x176659,0x254972,0xbb5c2a,0x543a61,0x31535a];
@@ -1354,7 +1345,7 @@ if(x<0&&z>0)continue; // здесь стена гаража
 box(world,0x738999,x,1.4,z,.08,2.8,.08);
 let b=tube(world,0xbd2820,x,2.72,z,.57,.07,cyl);b.rotation.x=pi/2;
 let a=tube(world,snow,x,2.72,z,.475,.09,cyl);a.rotation.x=pi/2;
-sign(world,'40',x,2.72,z-k*.055,.64,.48,'#ecf0fa','#122032',k===1?pi:0)
+air.lit(sign(world,'40',x,2.72,z-k*.055,.64,.48,'#ecf0fa','#122032',k===1?pi:0).material,2.5)
 }}
 // Group static opaque architecture by district; keep storefront glass and emissive surfaces separate.
 const blocks36=new Map(),paint36=new T.MeshLambertMaterial({vertexColors:true});
@@ -1389,10 +1380,10 @@ world.traverse(m=>{if(m.isMesh&&!m.material.map){m.castShadow=true;m.receiveShad
 const particles=new T.BufferGeometry(),flakeArray=new Float32Array(13500*3);
 for(let i=0;i<flakeArray.length;i++)flakeArray[i]=rand()*40;
 particles.setAttribute('position',new T.BufferAttribute(flakeArray,3));
-const snowTime={day:day12,tm:{value:0},screenH:{value:768}};
-const snowfall=new T.Points(particles,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:`
- uniform float tm,screenH,day;
- varying float alpha;varying float slope;
+const snowTime={airG:{value:air.G},flake:air.flake,day:day12,tm:{value:0},screenH:{value:768}};
+const snowfall=new T.Points(particles,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:air.glsl+`
+ uniform float tm,screenH;uniform vec3 flake;
+ varying float alpha;varying float slope;varying vec3 tint;
  void main(){
   float g=fract(position.x*.27+position.y);
   vec3 p=position+vec3(1.08+g*.7,-.76-g*1.48,.24+sin(tm*.67+position.z)*.18)*tm;
@@ -1401,26 +1392,28 @@ const snowfall=new T.Points(particles,new T.ShaderMaterial({uniforms:snowTime,tr
   vec4 v=viewMatrix*vec4(p+cameraPosition,1.);
   gl_Position=projectionMatrix*v;
   gl_PointSize=clamp(screenH*(.025+.076*g*g)/max(1.,-v.z),1.,35.);
-  alpha=(.45+.55*day)*(.61+.36*g)*smoothstep(.85,3.8,-v.z)*(1.-smoothstep(12.,20.,length(p)))*smoothstep(0.,.26,p.y+cameraPosition.y);
-  vec3 wp=p+cameraPosition;if(wp.x>-11.&&wp.x<7.&&wp.z>23.4&&wp.z<37.5&&wp.y<5.)alpha=0.;slope=viewMatrix[0].x*(.09+g*.31);
- }`, fragmentShader:`
- varying float alpha;varying float slope;
+  alpha=(.61+.36*g)*smoothstep(.85,3.8,-v.z)*(1.-smoothstep(12.,20.,length(p)))*smoothstep(0.,.26,p.y+cameraPosition.y);
+  vec3 wp=p+cameraPosition;if(wp.x>-11.&&wp.x<7.&&wp.z>23.4&&wp.z<37.5&&wp.y<5.)alpha=0.;
+  // Хлопок светлеет в луче фар и под фонарём, в темноте почти гаснет.
+  tint=sqrt(flake*flake+airLight(wp,vec3(0.))*2.2);alpha*=min(1.,.22+.85*max(tint.r,tint.b));tint=min(tint,1.);slope=viewMatrix[0].x*(.09+g*.31);
+ }`, fragmentShader:air.glsl+air.out+`
+ varying float alpha;varying float slope;varying vec3 tint;
  void main(){
   vec2 p=gl_PointCoord-.5;
   float a=length(vec2((p.x-p.y*slope)*1.31,p.y));
-  gl_FragColor=vec4(1.,.987,.961,alpha*(1.-smoothstep(.093,.5,a)));
+  gl_FragColor=vec4(airOut(tint),alpha*(1.-smoothstep(.093,.5,a)));
  }`}));
 snowfall.frustumCulled=false;snowfall.renderOrder=8;scene.add(snowfall);
 const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),dust=Array.from({length:dustN},()=>({ttl:0}));
 cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));
-const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:`
- attribute float life;varying float a;uniform float screenH;
+const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:air.glsl+`
+ attribute float life;varying float a;varying vec3 tint;uniform float screenH;uniform vec3 flake;
  void main(){
  vec4 v=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;
  gl_PointSize=clamp(screenH*(1.54-life)/max(.4,-v.z),1.,195.);
- a=life*.36*smoothstep(1.,3.,-v.z);
- }`,fragmentShader:`varying float a;void main(){float v=length(gl_PointCoord-.5);
- gl_FragColor=vec4(.845,.884,.934,a*(1.-smoothstep(.0,.5,v)));}`}));
+ a=life*.36*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
+ }`,fragmentShader:air.glsl+air.out+`varying float a;varying vec3 tint;void main(){float v=length(gl_PointCoord-.5);
+ gl_FragColor=vec4(airOut(tint),a*(1.-smoothstep(.0,.5,v)));}`}));
 plume.frustumCulled=false;plume.renderOrder=6;scene.add(plume);
 let dustCursor=0,sprayClock=0;
 // Fast faceted crystals pin depth close to the camera. Distant flakes use streaks.
@@ -2000,10 +1993,10 @@ function car(i,c,bare=false){return i===2?irisCar(c,bare):i===flatSix?flatCar(c,
 function groundLights(parent,length,c){
  const head=new T.Color(c.headColor??0xfff1d2),neon=new T.Color(c.neon??0x25caff);
  const mat=new T.ShaderMaterial({
-  uniforms:{paintLight:{value:neon},headShade:{value:head},power:{value:0},beamOn:{value:0},extent:{value:length}},
+  uniforms:{airG:{value:air.G},paintLight:{value:neon},headShade:{value:head},power:{value:0},beamOn:{value:0},extent:{value:length}},
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
   vertexShader:'varying vec2 p;void main(){p=vec2(position.x,-position.y-1.6);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 p; uniform vec3 paintLight,headShade; uniform float power,beamOn,extent;
+  fragmentShader:air.glsl+air.out+`varying vec2 p; uniform vec3 paintLight,headShade; uniform float power,beamOn,extent;
    void main(){
     vec2 d=abs(p)-vec2(.79,extent-.18);
     float r=length(max(d,vec2(0.)));
@@ -2011,7 +2004,7 @@ function groundLights(parent,length,c){
     float f=-p.y-extent;
     float q=(abs(p.x)-.59)/(.36+max(f,0.)*.29);
     float cone=smoothstep(-.31,.1,f)*exp(-q*q)*exp(-abs(f)*.57)*(1.-smoothstep(2.4,4.,f));
-    gl_FragColor=vec4(sqrt(paintLight)*power*halo+sqrt(headShade)*beamOn*cone*.45,1.);
+    gl_FragColor=vec4(airOut(sqrt(paintLight)*power*halo+sqrt(headShade)*beamOn*cone*.45),1.);
    }`});
  let mesh=shape(parent,new T.PlaneGeometry(5.8,10.22),mat,0,.063,-1.6,1,1,1);
  mesh.rotation.x=-pi/2;mesh.renderOrder=2;
@@ -2049,7 +2042,7 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  for(let h of o.halos)h.visible=o.lift>.76;
  illuminate(o);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
 function collision(x,z,r){if(Math.max(Math.abs(x),Math.abs(z))>176)return projectRoad(x,z).dist>6.36-r*.7;return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
-const freight10=group(scene),tires10=[],coal10=0x202935;
+const freight10=group(scene),tires10=[],lamps10=[],coal10=0x202935;
 function truck10(){
  let b=(...a)=>box(freight10,...a),red=0xb83829;
  b(coal10,0,.68,0,2.25,.4,7.27);
@@ -2063,7 +2056,7 @@ function truck10(){
  b(0x151e2a,0,.55,3.79,2.46,.17,.22);
  b(0x151e2a,0,.57,-3.63,2.44,.27,.25);
  for(let s of [-1,1]){
-  b(0xf6f2de,s*.98,1.19,-3.724,.36,.25,.06);
+  b(0xf6f2de,s*.98,1.19,-3.724,.36,.25,.06);lamps10.push(glow(freight10,s*.98,1.19,-3.8,1.2,0xffefd6));
   b(coal10,s*1.35,2.44,-3.38,.38,.062,.07);b(coal10,s*1.5,2.21,-3.39,.14,.48,.21);
   b(red,s*1.19,2.12,-3.58,.08,1.15,.095);
   b(0x374963,s*1.25,2.07,1.19,.03,1.06,5.24);
@@ -2082,7 +2075,7 @@ function truck10(){
  for(let s of [-1,1])sign(freight10,'СЕВЕР',s*1.278,2.05,1.21,3.3,.855,'#324760','#fff6df',s*pi/2);
  freight10.visible=false
 }
-truck10();freight10.traverse(m=>{if(m.isMesh)m.castShadow=true});
+truck10();freight10.traverse(m=>{if(m.isMesh){m.castShadow=true;if(m.material.map)air.lit(m.material)}});
 let truckMode=false,stage10=0,stops10=[],parcel10=[],wait10=0;
 const jobs10=document.createElement('section');
 jobs10.id='jobs';jobs10.className='ui';jobs10.hidden=true;document.body.appendChild(jobs10);
@@ -2350,7 +2343,7 @@ for(let x of [.018,.661]){
 bake(panel);poolMeshes(panel);bake(wheelHouse);poolMeshes(wheelHouse);wheelHouse.position.set(-.351,-.297,-.394);wheelHouse.scale.setScalar(.853);
 const mirrors04=[];
 for(let s of [0,-1,1]){
- let target=new T.WebGLRenderTarget(s?192:448,s?112:112);
+ let target=new T.WebGLRenderTarget(s?192:448,s?112:112,{type:T.HalfFloatType});
  let mirror=group(interior,s?s*.922:.037,s?-.107:.189,s?(s===1?-.896:-.811):-.743);
  mirror.rotation.y=-s*.51;
  if(!s){beam(mirror,0x15191e,V(0,.026,0),V(0,.078,.139),.027,.023);curvedBox(mirror,0x171b22,0,.08,.137,.073,.043,.071,.009)}
@@ -4863,11 +4856,7 @@ auto.body.rotation.x=clamp(a.ride.pitch,-.045,.045)*tilt;
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
-let sx=center11.x,sz=center11.z;
-const lightU=(sx+.48*sz)/1.109234,lightV=(-.13352*sx+.27799*sz),texel11=92/2048;
-const du=Math.round(lightU/texel11)*texel11-lightU,dv=Math.round(lightV/texel11)*texel11-lightV;
-sx+=.90152*du-1.403*dv;sz+=.43273*du+2.921*dv;
-sun.position.set(sx+48,32,sz-100);sun.target.position.set(sx,0,sz);ren.shadowMap.enabled=!economy;
+air.aim(center11.x,center11.z);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
@@ -4880,10 +4869,11 @@ if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;
 if(truckMode){
- snowU.underTint.value.set(0);snowU.beam.value=1;snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;freight10.position.set(a.x,snowH,a.z);freight10.rotation.set(a.ride.pitch,a.yaw,a.ride.roll,'YXZ');
+ snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;freight10.position.set(a.x,snowH,a.z);freight10.rotation.set(a.ride.pitch,a.yaw,a.ride.roll,'YXZ');
+ for(let h of lamps10)h.visible=auto.lift>.5;
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
-actor13(dt);if(cockpit)irisMirrors(now);gameMenu.light();
+actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);requestAnimationFrame(animate)}
 village.build();spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
