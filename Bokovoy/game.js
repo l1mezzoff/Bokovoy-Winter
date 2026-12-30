@@ -1335,6 +1335,7 @@ for(let n of [-1,1])box(world,black,i*12+n,7.74,j,.023,.023,14);
 }
 for(let k of [-1,1]){
 let x=i*11,z=k*24;
+if(x<0&&z>0)continue; // здесь стена гаража
 box(world,0x738999,x,1.4,z,.08,2.8,.08);
 let b=tube(world,0xbd2820,x,2.72,z,.57,.07,cyl);b.rotation.x=pi/2;
 let a=tube(world,snow,x,2.72,z,.475,.09,cyl);a.rotation.x=pi/2;
@@ -3281,7 +3282,7 @@ function shelve(list){
 [stock,liftParts]=shelve(parts);
 const [flatStock,flatLift]=shelve(flatParts);
 let carry=-1,liveID=0,liveTurn=0,liveTime=0;
-const highlightMat=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.67,depthWrite:false,depthTest:false});
+const highlightMat=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.7,depthWrite:false,depthTest:false});
 const activePiece=group(scene),handPiece=group(scene);
 const marker=document.createElement('div');marker.id='partAim';$('hud').appendChild(marker);
 let garageComplete=()=>countDone()===parts.length;
@@ -3571,7 +3572,7 @@ function garageFrame(t){
   $('hint').textContent=d<(liveID<2?4.05:2.55)?'E   Взять   •   '+p.name:nextToCar?'G  •  Сборка '+carName05():'Деталь на полке   •   '+d.toFixed(1)+' м'
  }
  if(!guided||clean)return;
- highlightMat.opacity=.47+Math.sin(t*4)*.21;
+ highlightMat.opacity=.7+Math.sin(t*4)*.22;
  let v=stock[liveID].position;
  let target=carry<0?v.clone().add(V(liveID<2?-.77:0,liveID<2?.14:.27,0)):V(stationX(),2.13,stationZ()),where=target.project(cam);
  let behind=where.z>1||where.z<0;
@@ -4197,7 +4198,7 @@ let a=state,r=a.yaw;cam.rotation.order='YXZ';
 if(!active){
  // В гараже угол ограничен, чтобы камера не заходила за стеллажи. На узком экране расширяется обзор, а не отход.
  const shopView=isShopPoint(a.x,a.z),wide=Math.max(1,1.72/cam.aspect);
- const q=r+(!shopView?gameMenu.angle(t,.66):save.index===3?gameMenu.angle(t,2.84,2.6,5.4):gameMenu.angle(t,2.5,.8,3.7));
+ const q=r+(!shopView?gameMenu.angle(t,.66):save.index===3?gameMenu.angle(t,2.84,2.6,5.4):gameMenu.angle(t,2.57,.8,3.7));
  const dist=shopView?5.6:(save.index<2?6.96:6.42)*wide;
  cam.position.set(a.x+Math.sin(q)*dist,shopView?1.5:1.67,a.z+Math.cos(q)*dist);cam.lookAt(a.x,shopView?.8:.83,a.z);cam.rotateY((shopView?.25:Math.min(.233,cam.aspect*.128))-(lighting.hidden?0:.14));
  cam.fov=shopView?2*Math.atan(Math.tan(26*pi/180)*wide)*180/pi:43
