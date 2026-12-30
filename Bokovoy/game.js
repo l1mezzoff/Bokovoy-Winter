@@ -11,6 +11,8 @@ function setEconomy(on){economy=on;try{localStorage.bokLight=on?'1':'0'}catch{}s
 // Winter sky and snow material. Packed noise keeps the surface to a single pass.
 const day12={value:1},gold12={value:0},fog12={value:V(.76,.8,.855)},bulbs12=[],lamps12=[];
 let hourText12='',next12=-1;
+// Время в игре московское на любом компьютере: у друзей в одной комнате одно и то же время суток.
+function mskHour(){const m=new Date(Date.now()+108e5);return m.getUTCHours()+m.getUTCMinutes()/60+m.getUTCSeconds()/3600}
 function clock12(now){
  if(now<next12)return;next12=now+800;
  const date=new Date(),hour=date.getHours(),min=date.getMinutes(),h=hour+(min+date.getSeconds()/60)/60;
