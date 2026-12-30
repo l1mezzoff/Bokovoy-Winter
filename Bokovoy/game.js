@@ -487,7 +487,7 @@ function ground(x,z,w,d,c,y){box(world,c,x,y-.06,z,w,.12,d)}
 const noiseBytes=new Uint8Array(512*512*4);for(let i=0;i<noiseBytes.length;i++)noiseBytes[i]=rand()*256;
 const grain=new T.DataTexture(noiseBytes,512,512,T.RGBAFormat);
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-const snowU={airG:{value:air.G},...air.ground,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)}};
+const snowU={airG:{value:air.G},...air.ground,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},crest:{value:5},headTint:{value:new T.Color(0xffefd0)}};
 const roadMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:snowU,vertexShader:`
 
 uniform vec4 loc; uniform sampler2D pressed;
@@ -543,7 +543,7 @@ float shadow11(vec3 p){
  }
  return v*(1.-smoothstep(.39,.496,edge))/9.;
 }
-uniform vec3 underTint;
+uniform vec3 underTint;uniform float crest;
 varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 float n(vec2 p){return texture2D(t,p/512.).r-.5;}
 float bell(float f){return exp(-f*f);}
@@ -622,8 +622,9 @@ void main(){
  float shine=bell((abs(lat)-.59+.098*macro)/(.36+abs(back)*.32))*exp(-abs(back)*.41)*smoothstep(-.4,.51,back)*(.9+.56*macro+.24*seam);
  glow+=vec3(1.,.035,.02)*tail*shine;
  col=sqrt(col*col+glow*albedo*albedo);
+ // Яркий верх сжимается здесь, а при рисовании через буфер (crest=0) это делает post.js.
  vec3 top11=max(col-.88,vec3(0.));
- col=min(col,vec3(.88))+top11/(1.+top11*5.);
+ col=min(col,vec3(.88))+top11/(1.+top11*crest);
  gl_FragColor=vec4(airOut(mix(col,airColor(normalize(ray)),airAmount(ray))),1.);
 }`});
 roadMat.onBeforeRender=()=>{
