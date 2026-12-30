@@ -3986,9 +3986,19 @@ function roll33(o,travel,lateral,turn,angle,locked){
 }
 // Выплата за серию заноса: когда занос закончился или игрок вышел из машины.
 function payDrift(){if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
+// Один шаг езды: силы меняют скорости, потом машина сдвигается и ударяется, потом считаются очки.
 function drive(dt){
-if(!project&&!truckMode){enterGarage();return}if(held.KeyW||held.ArrowUp)hoodOpen=false;let a=state,c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
-let street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
+ if(!project&&!truckMode){enterGarage();return}
+ if(held.KeyW||held.ArrowUp)hoodOpen=false;
+ const a=state,speed=Math.abs(a.v);
+ const street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
+ const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);
+ scoreDrift(dt,a,speed,street,hit);
+ if(!truckMode)roll33(auto,hit?0:dt*a.v,hit?0:dt*a.side,turn,a.steer*.53,!!held.Space)
+}
+// Руль, газ, шины и снег. Меняет v, side, spin, yaw и возвращает поворот за шаг.
+function carForces(dt,a,street){
+let c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
 let power=motor?hp(save.index,c)/305:0;
 snowForces(a,dt,street);
  v=powertrain(dt,a,c,u,b,e,ratio);
@@ -4002,16 +4012,21 @@ let target=a.steer*clamp(v/6,-1,1)*(1.46/(1+.023*abs)+slide*.68)*(1+c.lower*.008
 a.spin=mix(a.spin,target*(truckMode?.57:1)*(.78+.22*snowGrip)+snowYaw*Math.min(1,abs/4),1-Math.exp(-dt*(e?3.7:5.7)));
 let d=a.spin*dt,sv=a.side;
 a.side=(sv*Math.cos(d)+v*Math.sin(d))*Math.exp(-dt*(street?snowGrip*(e?.54:(1.35+c.grip*.043)*(1-.69*slide)):3.35));
-a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;
+a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;return d
+}
+// Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
+function moveCar(dt,a,d){
 let X=a.x+dt*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side),Z2=a.z+dt*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side);
 let hit=bump(X,Z2,a.yaw);
 if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)gameHud.lost();chain=0}else{a.x=X;a.z=Z2}
+return hit
+}
+// Угол и очки за занос.
+function scoreDrift(dt,a,abs,street,hit){
 angle=Math.atan2(Math.abs(a.side),Math.max(.5,abs))*180/pi;
 if(!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
 chain+=dt*abs*angle*.32;grace=1.35;
 }else{grace-=dt;if(grace<0)payDrift()}
-
-if(!truckMode)roll33(auto,hit?0:dt*a.v,hit?0:dt*a.side,d,a.steer*.53,e)
 }
 let peer=null,links=new Set(),guests=new Map(),host=false,room='',sendAt=0,netStatus='',connecting=0;
 function info(s){netStatus=s;gameMenu.net()}
@@ -4820,7 +4835,7 @@ function actor13(dt){
 }
 function animate(now){
 framesShown++;if(now-lastFPS>750){fps=Math.round(framesShown*1000/(now-lastFPS));lastFPS=now;framesShown=0}
-let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();clock12(now);thaw13(now);if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
+let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
@@ -4836,7 +4851,7 @@ sx+=.90152*du-1.403*dv;sz+=.43273*du+2.921*dv;
 sun.position.set(sx+48,32,sz-100);sun.target.position.set(sx,0,sz);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 if(audio){let hear=(motor||cranking>0)&&active&&!walking,loud=gameMenu.motorVolume,t=audio.currentTime;gain.gain.setTargetAtTime(hear?.046*loud:0,t,.045);const six=save.index===flatSix&&!truckMode;engine.frequency.setTargetAtTime(cranking?18+Math.sin(now*.043)*4:rpm/(six?25:34),t,.06);filter.frequency.setTargetAtTime(six?190+rpm/6.5:130+rpm/10,t,.05);hiss.gain.setTargetAtTime(hear&&Math.abs(a.v)>4?Math.min(.062,angle*.0016)*loud:0,t,.06)}
-networking(now,dt);camera(dt,now/1000);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -4851,8 +4866,8 @@ if(truckMode){
  for(let t of tires10){t.mount.rotation.y=t.mount.position.z<0?a.steer*.44:0;t.wheel.rotation.x-=a.v*dt/.5}
 }
 actor13(dt);if(cockpit)irisMirrors(now);gameMenu.light();
-ren.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);requestAnimationFrame(animate)}
-spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
+post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);requestAnimationFrame(animate)}
+village.build();spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
 }
 irisSwitch(save.index,other05());if(project)installKit();startInGarage();gameHud.start();gameMenu.start();pause();requestAnimationFrame(animate);

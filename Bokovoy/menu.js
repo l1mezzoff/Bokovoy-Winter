@@ -6,7 +6,8 @@ const gameMenu=(()=>{
 const stored=(key,def,a,b)=>{try{const v=localStorage[key];return v===undefined||!Number.isFinite(+v)?def:Math.max(a,Math.min(b,+v))}catch{return def}};
 const keep=(key,v)=>{try{localStorage[key]=v}catch{}};
 // Громкость в процентах. Анимации по умолчанию следуют настройке Windows.
-const own={motor:stored('bokMotor',100,0,100),ui:stored('bokUi',70,0,100),motion:!!stored('bokMotion',matchMedia('(prefers-reduced-motion: reduce)').matches?0:1,0,1)};
+// Помощь в заносе в процентах. Время и погода — номер в списке, 0 значит «само».
+const own={help:stored('bokHelp',100,0,100),place:stored('bokPlace',70,0,100),radio:!!stored('bokRadio',0,0,1),time:stored('bokTime',0,0,4)|0,sky:stored('bokSky',0,0,4)|0,motor:stored('bokMotor',100,0,100),ui:stored('bokUi',70,0,100),motion:!!stored('bokMotion',matchMedia('(prefers-reduced-motion: reduce)').matches?0:1,0,1)};
 
 // ---------- Иконки: сплошная заливка, сетка 24×24, наклон задаёт CSS ----------
 const cog=(()=>{let p='';for(let i=0;i<8;i++)for(const [da,r] of [[-.27,7.6],[-.17,10.6],[.17,10.6],[.27,7.6]]){const a=i*Math.PI/4+da;p+=(p?'L':'M')+(12+r*Math.cos(a)).toFixed(2)+' '+(12+r*Math.sin(a)).toFixed(2)}return p+'ZM12 8.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2Z'})();
@@ -40,6 +41,11 @@ const FIELD={
  lower:param('lower',true),grip:param('grip'),gear:param('gear'),right:param('right',true),kit:param('kit',true),
  motor:{get:()=>own.motor,set:v=>keep('bokMotor',own.motor=v)},
  ui:{get:()=>own.ui,set:v=>keep('bokUi',own.ui=v)},
+ help:{get:()=>own.help,set:v=>keep('bokHelp',own.help=v)},
+ place:{get:()=>own.place,set:v=>keep('bokPlace',own.place=v)},
+ radio:{get:()=>own.radio,set:v=>{own.radio=v;keep('bokRadio',v?'1':'0')}},
+ time:{list:['По часам','День','Закат','Синий час','Ночь'],get:()=>own.time,set:v=>{keep('bokTime',own.time=v);next12=-1}},
+ sky:{list:['Меняется сама','Мороз','Тихий снег','Позёмка','Метель'],get:()=>own.sky,set:v=>keep('bokSky',own.sky=v)},
  mouse:{get:()=>mouseSense,set:v=>keep('bokMouse',mouseSense=v)},
  grab:{get:()=>grab40,set:v=>{grab40=v;keep('bokGrab',v?'1':'0')}},
  eco:{get:()=>economy,set:v=>setEconomy(v)},
@@ -49,14 +55,17 @@ const still=()=>document.body.classList.toggle('still',!own.motion);
 const fill=(v,a,b)=>'--p:'+100*(v-a)/(b-a)+'%';
 const slider=(k,name,min,max,step,unit='')=>{const v=FIELD[k].get();return '<label class="row"><span>'+name+'</span><input data-c data-k="'+k+'" data-u="'+unit+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'" style="'+fill(v,min,max)+'"><output>'+v+unit+'</output></label>'};
 const choice=(k,name,no,yes,title='')=>'<button class="row pick" data-c data-k="'+k+'" data-no="'+no+'" data-yes="'+yes+'" title="'+title+'"><span>'+name+'</span><b>'+(FIELD[k].get()?yes:no)+'</b></button>';
+// Выбор из списка по кругу.
+const cycle=(k,name)=>'<button class="row pick" data-c data-k="'+k+'"><span>'+name+'</span><b>'+FIELD[k].list[FIELD[k].get()]+'</b></button>';
 const PANEL={
  crew:()=>peer?'<p>'+(host?'Назови этот код друзьям и не выходи из игры до конца заезда.':'Ты в комнате друга. Нажми «Продолжить» и садись за руль.')+'</p><div class="code">'+room+'</div><button class="wide" data-c data-do="leave">Выйти из комнаты</button>'
   :'<p>Один создаёт комнату и называет код. Остальные вводят его здесь.</p><button class="wide hot" data-c data-do="host">Создать комнату</button><div class="join"><input data-c id="code" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Код из 8 символов" aria-label="Код комнаты"><button data-c data-do="join">Войти</button></div><p class="fine">Для связи нужен интернет: PeerJS Cloud и WebRTC. Участникам может быть виден твой IP-адрес, поэтому давай код только знакомым.</p>',
  tune:()=>slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
- cog:()=>slider('motor','Звук мотора',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
+ world:()=>cycle('time','Время')+cycle('sky','Погода')+slider('place','Звук улицы',0,100,5,'%')+choice('radio','Радио в машине','Выключено','Включено'),
+ cog:()=>slider('help','Помощь в заносе',0,100,10,'%')+slider('motor','Звук мотора',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<div class="two"><button data-c data-do="world">Время и погода</button><button data-c data-do="keys">Клавиши</button></div>',
  keys:()=>'<dl>'+KEYS.map(([k,t])=>'<div><dt>'+k+'</dt><dd>'+t+'</dd></div>').join('')+'</dl>'
 };
-const TITLE={crew:'Друзья',tune:'Регулировка',cog:'Настройки',keys:'Клавиши'},PARENT={keys:'cog'};
+const TITLE={crew:'Друзья',tune:'Регулировка',cog:'Настройки',keys:'Клавиши',world:'Время и погода'},PARENT={keys:'cog',world:'cog'};
 
 // ---------- Отрисовка ----------
 let root=null,sel=0,open='',inRoom=false;
@@ -104,6 +113,7 @@ function back(){open=PARENT[open]||'';sound('back');draw()}
 const DO={
  back,
  keys:()=>show('keys'),
+ world:()=>show('world'),
  light:()=>{sound('open');toggleLights()},
  drift:()=>preset({grip:35,gear:4.4,lower:7,kit:true}),
  stock:()=>preset({grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
@@ -121,7 +131,7 @@ function enter(i){
  else if(id==='exit'){leave();window.chrome?.webview?.postMessage('quit')}
  else show(id)
 }
-function flip(b){const f=FIELD[b.dataset.k],v=!f.get();f.set(v);b.querySelector('b').textContent=v?b.dataset.yes:b.dataset.no;sound('move')}
+function flip(b,by=1){const f=FIELD[b.dataset.k];if(f.list){const v=(f.get()+by+f.list.length)%f.list.length;f.set(v);b.querySelector('b').textContent=f.list[v];sound('move');return}const v=!f.get();f.set(v);b.querySelector('b').textContent=v?b.dataset.yes:b.dataset.no;sound('move')}
 
 // ---------- Мышь и клавиши ----------
 // orbit — насколько игрок повернул камеру вокруг машины; пока не трогал, она слегка покачивается.
@@ -147,7 +157,7 @@ function key(e){
   if(c==='ArrowDown'||c==='ArrowUp'){
    stop();const all=[...root.querySelectorAll('[data-c]')],at=all.indexOf(now),n=all.length;if(!n)return;
    all[at<0?0:(at+(c==='ArrowDown'?1:n-1))%n].focus();sound('move')
-  }else if((c==='ArrowLeft'||c==='ArrowRight')&&now.matches?.('.pick')){stop();if(!e.repeat)flip(now)}
+  }else if((c==='ArrowLeft'||c==='ArrowRight')&&now.matches?.('.pick')){stop();if(!e.repeat)flip(now,c==='ArrowLeft'?-1:1)}
   return
  }
  const n=ITEMS.length;
@@ -170,6 +180,8 @@ function stage(){
 
 return{
  get motorVolume(){return own.motor/100},
+ // Доли от 0 до 1 и номера из списков «Время» и «Погода».
+ get help(){return own.help/100},get placeVolume(){return own.place/100},get radio(){return own.radio},get time(){return own.time},get sky(){return own.sky},
  start(){root=document.createElement('section');$('menu').appendChild(root);build();listen();still()},
  // Открыть меню; id сразу открывает раздел.
  open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;stage();draw(true)},
