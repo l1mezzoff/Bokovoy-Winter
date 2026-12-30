@@ -3540,7 +3540,7 @@ consoleHUD.innerHTML='<b>N</b> Ноутбук';
 function markDesk(){
  consoleHUD.hidden=true;
  if(clean||!walking||!active||!inBay()||inHand05||carry>=0)return;
- if(deskNear())$('hint').textContent='E   /   Ноутбук     ·     Авто и тюнинг';
+ if(deskNear())$('hint').textContent='E   /   Ноутбук     ·     Машины и тюнинг';
  let pos=V(deskX,1.684,deskZ).project(cam);
  if(pos.z>1||pos.z<0||Math.abs(pos.x)>.86||Math.abs(pos.y)>.73)return;
  consoleHUD.hidden=false;consoleHUD.style.left=(pos.x*.5+.5)*100+'%';consoleHUD.style.top=(.5-pos.y*.5)*100+'%'
