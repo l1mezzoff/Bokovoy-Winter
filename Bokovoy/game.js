@@ -2702,11 +2702,20 @@ function touchCab(e){
 }
 // The project has its own persistent inventory, independent of the four road cars.
 const shopScene=new T.Scene(),shopCam=new T.PerspectiveCamera(38,1,.015,40),rack=group(shopScene);let modules=[],parts=[];
-shopScene.background=new T.Color(0x121c27);shopScene.add(new T.HemisphereLight(0xf0f6ff,0xaabbd2,1.96));
-for(let [x,z,c] of [[4,4,0xffeee0],[-4,-3,0x9ac4ff]]){
- let l=new T.DirectionalLight(c,1.75);l.position.set(x,5,z);shopScene.add(l)
+// Журнал сборки: ночной гараж. Свет закреплён на камере, чтобы и чёрные детали читались с любой стороны.
+shopScene.background=tex(1024,576,(a,w,h)=>{let g=a.createRadialGradient(w*.63,h*.46,0,w*.63,h*.46,w*.62);g.addColorStop(0,'#586684');g.addColorStop(.4,'#273049');g.addColorStop(1,'#080a13');a.fillStyle=g;a.fillRect(0,0,w,h)});
+shopScene.add(new T.HemisphereLight(0xf0f4ff,0x9fb0d6,2.4),shopCam);
+for(let [x,y,z,c,k] of [[1,2.2,3,0xfff0da,1.8],[-4,1.5,-3,0x25caff,2.4],[4,1,-3,0xff6a2b,2.2]]){
+ let l=new T.DirectionalLight(c,k);l.position.set(x,y,z);shopCam.add(l,l.target)
 }
-let grid=new T.GridHelper(16,80,0x667587,0x33404d);grid.position.y=-.065;shopScene.add(grid);
+// Плитка пола тает к краям. По бокам разметка бокса и отсвет неона.
+{
+ let at=[],tone=[];
+ for(let i=-10;i<=10;i++)for(let j=-10;j<10;j++)for(let k of [j,j+1])at.push(i*.5,0,k*.5),tone.push(.62,.68,.8,.3*Math.max(0,1-Math.hypot(i,k)/10)**1.4);
+ let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(at,3));g.setAttribute('color',new T.Float32BufferAttribute(tone,4));
+ for(let turn of [0,pi/2]){let m=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}));m.position.y=-.065;m.rotation.y=turn;shopScene.add(m)}
+ for(let [x,c] of [[-1.5,0xff6a2b],[1.5,0x25caff]]){box(shopScene,lit(0x7d5f2a),x,-.068,0,.05,.004,4.6);castSoft(shopScene,x,-.062,0,2.4,7,.5).material.color.setHex(c)}
+}
 const alloy=0x9aabba,iron=0x424e5b,graphite=0x232934,verm=0xc44126,bronze=0xb88a59,blue=0x41788f;
 let chapter;
 function moduleOf(name,tip,cam,depends=[]){
@@ -2729,7 +2738,7 @@ function bend(n,points,r,c,f=2){
  let path=new T.CatmullRomCurve3(points.map(([X,Y,Z])=>V(X-x,Y-y,Z-z)));
  g.add(new T.Mesh(new T.TubeGeometry(path,24,r,8),mat(c)))
  })}
-let chassis=moduleOf('Основа','Начни с лонжеронов. Золотой контур показывает посадочное место. Нажми E для установки, затем удерживай E до конца затяжки.',[3,.56,6.45]);
+let chassis=moduleOf('Основа','Начни с лонжеронов. Голубой силуэт показывает, куда их ставить. Нажми E для установки, затем удерживай E до конца затяжки.',[3,.56,6.45]);
 for(let s of [-1,1])block(s<0?'Левый лонжерон':'Правый лонжерон',s*.463,.3,0,iron,.105,.121,3.98,4);
 for(let [z,n] of [[-1.88,'Балка радиатора'],[-1.21,'Передний подрамник'],[-.53,'Поперечина коробки'],[1.23,'Задний подрамник'],[1.89,'Усилитель бампера']])block(n,0,.264,z,alloy,1.224,.106,.13,4);
 for(let s of [-1,1])block('Подушка ДВС '+(s<0?'Л':'П'),s*.214,.353,-1.233,graphite,.132,.093,.162);
@@ -2839,7 +2848,7 @@ let prevIris=irisElectric;
 const irisCounts={};
 for(let r of irisList){
  let [k,[ch,name],m,[x,y,z],w]=r;
- if(ch!==prevIris.name)prevIris=moduleOf(ch,'S13 • Следующая деталь взамен установленной поступит на тот же стеллаж у стены. T включает подсказки.',[x<0?-1.97:1.97,.41,3.8],[prevIris]);
+ if(ch!==prevIris.name)prevIris=moduleOf(ch,'Детали лежат на длинном стеллаже у стены. Поставишь одну, и на её место поступит следующая.',[x<0?-1.97:1.97,.41,3.8],[prevIris]);
  let copies=irisList.filter(a=>a[1][1]===name);
  if(copies.length>1){
   let base=name+(w?' '+(z<0?'перед.':'задн.'):'')+(Math.abs(x)>.04?(x<0?' Л':' П'):'');
@@ -2955,7 +2964,6 @@ const setList=i=>{parts=i===2?irisParts:i===flatSix?flatParts:normalParts;module
 const listFor=i=>i===2?irisParts:i===flatSix?flatParts:normalParts;
 
 
-const book=document.createElement('div');book.id='book';book.hidden=true;document.body.appendChild(book);
 let shop=false,project=false,hoodOpen=false,projectKit=null;
 // The first bay keeps the original build. The second takes the selected sedan or coupe.
 // Separate save slots keep the original parts lists available in case of a rollback.
@@ -2982,33 +2990,62 @@ const done05=i=>completed05(i)===listFor(i).length;
 project=done05(save.index);
 const countDone=()=>parts.reduce((sum,p)=>sum+Number(!!ready[p.id]),0),needed=p=>p.deps.find(id=>!ready[id]);
 const guided061=()=>cfg().tutorial061===true;
-const ghost=new T.MeshBasicMaterial({color:0xff9f40,transparent:true,opacity:.76,depthWrite:false,depthTest:false});
+const ghost=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.76,depthWrite:false,depthTest:false});
 let guide=new T.Group();shopScene.add(guide);
 const boltIcons=group(shopScene);
-let outLine=new T.Box3Helper(new T.Box3(),0xff9a41);shopScene.add(outLine);
+let outLine=new T.Box3Helper(new T.Box3(),0x9cf0ff);outLine.material.depthTest=false;shopScene.add(outLine);
+// Выбранная деталь подкрашена и видна сквозь остальные.
+const picked42=group(shopScene),tint42=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.36,depthWrite:false,depthTest:false});
+function copy42(p,to,material){let copy=p.g.clone();copy.visible=true;copy.traverse(m=>{if(m.isMesh){m.material=material;m.renderOrder=10}});to.add(copy)}
+// Значки в списке: стоит, можно ставить, пока нет опоры.
+const marks42=Object.fromEntries([
+ ['done','Стоит','M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.7 4.3L6.9 9.1 4.5 6.7 2.9 8.3l4 4 6.4-6.4Z'],
+ ['open','Можно ставить','M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm0 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM7 4.5h2V7h2.5v2H9v2.5H7V9H4.5V7H7Z'],
+ ['wait','Пока нет опоры','M3.9 7V5a4.1 4.1 0 0 1 8.2 0v2h1.4v8.5h-11V7ZM6 7h4V5a2 2 0 0 0-4 0Z']
+].map(([k,name,d])=>[k,'<svg viewBox="0 0 16 16" role="img" aria-label="'+name+'"><path fill-rule="evenodd" d="'+d+'"/></svg>']));
+// Клавиши в уроках пишутся в квадратных скобках.
 const lessons=[
- ['Работа в гараже','В свободной сборке наведи точку на деталь и нажми E. У подъёмника своего бокса удерживай E. Клавиша T включает подсветку следующей детали и места установки. Клавиша Q возвращает деталь на место. Начни с ВАЗ-2107. Поставь 160 деталей и нажми F. Заработай на дрифте или доставках по J. Другие машины заказываются по N во вкладке «Авто». Tab переключает занятые боксы. Пока машина разобрана, её готовый вид можно посмотреть в магазине по N.'],
- ['Первая сборка','Выбери главу и деталь. С выключенными подсказками можно рассмотреть её отдельно. Включи T, чтобы увидеть оранжевый силуэт в месте установки. Нажми E или щёлкни по силуэту, затем удерживай E для крепежа. Кнопка «К следующей» найдёт доступную деталь. Q отменяет установку или снимает деталь без зависимых узлов.'],
- ['Осмотр и разборка','Потяни мышью по модели, прокрути колесо для приближения. Стрелки ← и → листают детали. Если сборка закрыта, нажми на название требуемой детали. Установленные детали помечены галочкой. Сборка сохраняется после затяжки.'],
- ['Первый пуск','После установки всех деталей нажми «Тест проекта». Кузовные детали лежат на длинном стеллаже у правой стены. Капот ставится последним. На месте V открывает капот. Закрой его, заведи мотор клавишей I и нажми C для вида из салона. Кнопки на панели нажимаются мышью.'],
- ['Коробка передач','M меняет автомат на МКПП. Клавиши 1–5 включают передачу, 0 — нейтраль, 6 — задний ход. Q и E переключают по одной ступени. Левый Shift выжимает сцепление, при смене ступени оно срабатывает и автоматически. В ручном режиме S тормозит, W даёт газ в выбранном направлении.'],
- ['Зимний занос','Разгонись на второй передаче до 45–60 км/ч. Поверни и ненадолго зажми пробел. Дай немного газа и поверни руль в сторону заноса. Выпрями колёса, чтобы засчитать серию. R возвращает на дорогу, B переносит в посёлок и обратно.'],
- ['Камера и свет','K открывает выбор подсветки салона и днища. I поворачивает ключ в замке. На Silvia зажми Z в салоне для обзора педалей. W — газ, S — тормоз, левый Shift — сцепление в МКПП. C меняет камеру, X удерживает вид спереди. L управляет светом, P включает дворники. F1 скрывает интерфейс, F2 меняет графику, F3 показывает частоту кадров, F11 включает полный экран. G открывает журнал.']
+ ['Работа в гараже','Наведи белую точку на деталь и нажми [E], чтобы взять. У подъёмника своего бокса держи [E], пока деталь не встанет. [Q] возвращает её на полку.','[T] включает подсказки: видно следующую деталь и место, куда её ставить.','Начни с ВАЗ-2107. Поставь все 160 деталей и нажми [F] у машины. Деньги приносят дрифт и работа по [J].','Другие машины продаются в ноутбуке по [N], вкладка «Авто». Там же видно, какой машина станет после сборки. [Tab] меняет бокс.'],
+ ['Первая сборка','Выбери раздел и деталь. Без подсказок её можно рассмотреть отдельно. Нажми [T], и голубой силуэт покажет, куда её ставить.','Нажми [E] или щёлкни по силуэту, затем держи [E], пока крепёж не затянется. [Q] отменяет установку.','С подсказками есть кнопка «К следующей»: она находит деталь, которую уже можно ставить.'],
+ ['Осмотр и разборка','Тяни сцену мышью, чтобы повернуть её. Колесо приближает. [←] и [→] листают детали.',marks42.done+' деталь стоит, '+marks42.open+' её можно ставить, '+marks42.wait+' пока не к чему крепить. С подсказками кнопка «Сначала» откроет деталь, которой не хватает.','[Q] снимает деталь, если на ней ничего не держится. Сборка сохраняется сама после каждой затяжки.'],
+ ['Первый пуск','Кузов собирают последним. Его детали лежат на длинном стеллаже у правой стены, капот ставится в самом конце.','Когда всё стоит, нажми здесь «Сесть за руль» или [F] у машины. [I] заводит мотор, [1] включает первую передачу, [W] газ.','[V] на месте открывает капот. [C] включает вид из салона: там кнопки на панели нажимаются мышью.'],
+ ['Коробка передач','[M] меняет автомат на механику и обратно.','[1]–[5] включают передачу, [0] нейтраль, [6] задний ход. [Q] и [E] переключают на одну ступень.','Левый [Shift] выжимает сцепление, но при смене передачи оно срабатывает и само. На механике [S] только тормозит, а [W] даёт газ в сторону включённой передачи.'],
+ ['Зимний занос','Разгонись на второй передаче до 45–60 км/ч. Поверни и ненадолго зажми [Пробел].','Дай немного газа и поверни руль в сторону заноса. Выровняй машину, чтобы занос засчитали. [Y] ставит колёса прямо.','[R] возвращает на дорогу. [B] переносит из посёлка на лесное кольцо и обратно.'],
+ ['Камера и свет','[C] меняет камеру. Снаружи [X] показывает машину спереди, в салоне дорогу сзади. [Z] в салоне показывает сиденье, а в Silvia педали.','[L] фары, [P] дворники, [U] подсветка днища. [K] открывает «Свет машины»: цвет фар, салона и днища.','[F1] скрывает интерфейс, [F2] меняет графику, [F3] показывает счётчик кадров, [F11] включает полный экран.']
 ];
+const book=document.createElement('div'),bk={};book.id='book';book.className='ui';book.hidden=true;document.body.appendChild(book);
+book.innerHTML='<aside class="shield"><h2>Журнал сборки</h2>'
+ +'<div class="plate"><div><b id="bookCar"></b><span id="bookBay"></span></div><small id="bookDone"></small><progress id="bookBar"></progress></div>'
+ +'<button id="guide061"><kbd>T</kbd>Подсказки<b id="guideState"></b></button>'
+ +'<nav><button id="partsBtn" class="pickable">Сборка</button><button id="lessonBtn" class="pickable">Обучение</button></nav>'
+ +'<section id="partsPage"><select id="chapter" aria-label="Раздел"></select><div id="rows"></div><p id="tip"></p></section>'
+ +'<section id="lessonPage">'+lessons.map(([title,...lines],i)=>'<div><button class="pickable" data-lesson="'+i+'"><b>'+(i+1)+'</b>'+title+'</button><article>'+lines.map(s=>'<p>'+s.replace(/\[(.+?)\]/g,'<kbd>$1</kbd>')+'</p>').join('')+'</article></div>').join('')+'</section>'
+ +'<footer><button id="next" class="btn">К следующей</button><button id="back" class="btn"><kbd>G</kbd>Закрыть</button></footer></aside>'
+ +'<div id="label" class="plate"><small id="partPlace"></small><h2 id="partName"></h2><p id="partNote"></p><progress id="tight"></progress><button id="fitPart" class="btn"></button><button id="testProject" class="btn hot">Сесть за руль</button></div>'
+ +'<div id="orbitTip"><span><kbd>ЛКМ</kbd>Повернуть</span><span><kbd>Колесо</kbd>Приблизить</span><span><kbd>←</kbd><kbd>→</kbd>Деталь</span></div>';
+for(let e of book.querySelectorAll('[id]'))bk[e.id]=e;
+bk.guide061.onclick=hints42;bk.back.onclick=closeBook;bk.testProject.onclick=roadTest;
+bk.partsBtn.onclick=()=>page42(false);bk.lessonBtn.onclick=()=>page42(true);
+bk.next.onclick=()=>pick42(firstOpen());
+bk.rows.onclick=e=>{let b=e.target.closest('button');if(b)pick42(+b.dataset.part)};
+bk.lessonPage.onclick=e=>{let b=e.target.closest('button');if(b){lesson=+b.dataset.lesson;gameMenu.sound('move');showBook()}};
+bk.chapter.onchange=()=>{let m=modules[+bk.chapter.value];pick42((m.items.find(q=>!ready[q.id])||m.items[0]).id)};
+bk.fitPart.onpointerdown=e=>{e.preventDefault();let bad=needed(parts[pick]);if(ready[pick])removePart();else if(bad!==undefined)pick42(bad);else engage()};
+function hints42(){gameMenu.sound('move');toggle061()}
+function page42(manual){manualPage=manual;gameMenu.sound('move');showBook()}
+function pick42(id){if(parts[id]&&id!==pick)gameMenu.sound('move');choose(id)}
 function syncParts(){
  const inspect=!guided061()&&!ready[pick]&&seated!==pick;
  for(let p of parts)p.g.visible=inspect?p.id===pick:!!ready[p.id]||seated===p.id;
- guide.clear();for(let bolt of boltIcons.children)bolt.material.dispose();boltIcons.clear();
+ guide.clear();picked42.clear();for(let bolt of boltIcons.children)bolt.material.dispose();boltIcons.clear();
  let p=parts[pick],box3=new T.Box3().setFromObject(p.g),bounds=box3.getSize(V());
  outLine.box.copy(box3).expandByScalar(.012);outLine.visible=!!ready[pick]||seated===pick;
  focus.copy(box3.getCenter(V()));
- if(guided061()&&!ready[pick]&&seated!==pick){
- let ghostPart=p.g.clone();ghostPart.visible=true;ghostPart.traverse(m=>{if(m.isMesh){m.material=ghost;m.renderOrder=10}});guide.add(ghostPart)
- }
+ if(outLine.visible)copy42(p,picked42,tint42);else if(guided061())copy42(p,guide,ghost);
  if(seated===pick)for(let i=0;i<p.fast;i++){
  let ang=pi*2*i/p.fast+.45;
  let x=focus.x+Math.max(.049,bounds.x*.4)*Math.cos(ang),z=focus.z+Math.max(.049,bounds.z*.4)*Math.sin(ang);
- let m=tube(boltIcons,lit(0xf6a039),x,box3.max.y+.021,z,clamp(bounds.length()*.027,.008,.024),.017);
+ let m=tube(boltIcons,lit(0xff9842),x,box3.max.y+.021,z,clamp(bounds.length()*.027,.008,.024),.017);
  m.material.depthTest=false;m.renderOrder=12
  }}
 function choose(id,refit=true){
@@ -3026,29 +3063,37 @@ function choose(id,refit=true){
 function firstOpen(){
  let p=parts.find(p=>!ready[p.id]&&needed(p)===undefined);return p?p.id:pick
 }
+// Разметка живёт всё время, меняется только то, что стало другим: так не прыгают прокрутка, фокус и анимация.
+function put42(el,html){if(el.was42!==html)el.innerHTML=el.was42=html}
 function showBook(){
- const p=parts[pick],chapter=p.chapter,index=modules.indexOf(chapter),done=countDone(),bad=needed(p),full=done===parts.length;
- let pages=modules.map((m,i)=>'<option value="'+i+'" '+(m===chapter?'selected':'')+'>'+String(i+1).padStart(2,'0')+'  '+m.name+'   ·   '+m.items.filter(x=>ready[x.id]).length+'/'+m.items.length+'</option>').join('');
- let rows=chapter.items.map(q=>'<button data-part="'+q.id+'" class="'+(q===p?'sel':'')+'">'+(ready[q.id]?'✓':needed(q)!==undefined?'·':'○')+' &nbsp; '+q.name+'</button>').join('');
- let action=ready[pick]?'Снять  ·  Q':bad!==undefined?(guided061()?'Сначала  ·  '+parts[bad].name:'Нет крепления'):seated===pick?'Держи E  ·  Затянуть':'Поставить  ·  E';
- book.innerHTML='<aside><small>БОКС '+bayID05()+' &nbsp; '+carName05()+' &nbsp; / &nbsp; '+done+' ИЗ '+parts.length+'</small><h2>Бортовой журнал</h2><button id="guide061" aria-pressed="'+guided061()+'"><b>T</b> Подсказки <span>'+(guided061()?'Включены':'Выключены')+'</span></button><progress max="'+parts.length+'" value="'+done+'"></progress><nav><button id="partsBtn" class="'+(manualPage?'':'sel')+'">Сборка</button><button id="lessonBtn" class="'+(manualPage?'sel':'')+'">Обучение</button></nav>'+(manualPage?
- '<div class="lessons">'+lessons.map(([title],i)=>'<button data-lesson="'+i+'" class="'+(i===lesson?'sel':'')+'">'+(i+1)+' &nbsp; '+title+'</button>').join('')+'</div><h3>'+lessons[lesson][0]+'</h3><p>'+lessons[lesson][1]+'</p><button id="cont">Вернуться к деталям →</button>':
- '<select id="chapter">'+pages+'</select><div id="rows">'+rows+'</div>'+(guided061()?'<p>'+chapter.tip+'</p><button id="next">К следующей →</button>':''))+
- '<button id="back">Закрыть  ·  G</button></aside><div id="label"><small>'+chapter.name.toUpperCase()+' &nbsp; / &nbsp; '+String(p.id+1).padStart(3,'0')+'</small><h2>'+p.name+'</h2><div>'+(bookNote||(ready[pick]?'Установлено':bad!==undefined?(guided061()?'Нужна предыдущая деталь':'Деталь на полке'):seated===pick?'Затяжка крепежа':'Креплений  ·  '+p.fast))+'</div><progress id="tight" max="'+Math.max(1,p.fast)+'" value="'+tight+'"></progress><button id="fitPart" class="sel">'+action+'</button>'+(full?'<button id="testProject">Тест проекта →</button>':'')+'</div><div id="orbitTip">ЛКМ  Обзор &nbsp; • &nbsp; Колесо  Масштаб &nbsp; • &nbsp; ← →  Деталь</div>';
- $('guide061').onclick=toggle061;
- $('fitPart').disabled=bad!==undefined&&!guided061()&&!ready[pick];
- $('back').onclick=closeBook;$('partsBtn').onclick=()=>{manualPage=false;showBook()};
- $('lessonBtn').onclick=()=>{manualPage=true;showBook()};
- for(let b of book.querySelectorAll('[data-lesson]'))b.onclick=()=>{lesson=+b.dataset.lesson;showBook()};
- if(manualPage)$('cont').onclick=()=>{manualPage=false;showBook()};
- else{
- $('chapter').onchange=e=>{let m=modules[+e.target.value];choose((m.items.find(q=>!ready[q.id])||m.items[0]).id)};
- for(let b of book.querySelectorAll('[data-part]'))b.onclick=()=>choose(+b.dataset.part);
- let row=$('rows').querySelector('.sel');$('rows').scrollTop=Math.max(0,row.offsetTop-$('rows').clientHeight/2);
- if($('next'))$('next').onclick=()=>choose(firstOpen())
+ const p=parts[pick],chapter=p.chapter,done=countDone(),bad=needed(p),full=done===parts.length,on=guided061(),fit=!!ready[pick],seat=seated===pick;
+ put42(bk.bookCar,models[save.index].replace(' • ',' '));put42(bk.bookBay,'Бокс '+bayID05());
+ put42(bk.bookDone,full?'Собрана целиком':'Собрано '+done+' из '+parts.length);bk.bookBar.max=parts.length;bk.bookBar.value=done;
+ bk.guide061.setAttribute('aria-pressed',on);put42(bk.guideState,on?'Включены':'Выключены');
+ bk.partsBtn.classList.toggle('sel',!manualPage);bk.lessonBtn.classList.toggle('sel',manualPage);
+ bk.partsPage.hidden=manualPage;bk.lessonPage.hidden=!manualPage;
+ bk.next.hidden=manualPage||!on||full;bk.next.disabled=firstOpen()===pick;
+ if(manualPage){
+  for(let [i,el] of [...bk.lessonPage.children].entries()){el.firstChild.classList.toggle('sel',i===lesson);el.lastChild.hidden=i!==lesson}
+  bk.lessonPage.children[lesson].scrollIntoView({block:'nearest'})
+ }else{
+  put42(bk.chapter,modules.map((m,i)=>'<option value="'+i+'">'+(i+1)+'. '+m.name+' · '+m.items.filter(q=>ready[q.id]).length+' из '+m.items.length+'</option>').join(''));
+  bk.chapter.value=modules.indexOf(chapter);
+  const list=bk.rows,fresh=list.of42!==chapter,focused=list.contains(document.activeElement);
+  if(fresh){list.of42=chapter;list.innerHTML=chapter.items.map(q=>'<button data-part="'+q.id+'"></button>').join('')}
+  for(let [i,q] of chapter.items.entries()){
+   const row=list.children[i],mark=ready[q.id]?'done':needed(q)===undefined?'open':'wait';
+   row.className='pickable '+mark+(q===p?' sel':'');put42(row,marks42[mark]+q.name)
+  }
+  const row=list.querySelector('.sel');if(focused)row.focus({preventScroll:true});row.scrollIntoView({block:fresh?'center':'nearest'});
+  bk.tip.hidden=!on;put42(bk.tip,chapter.tip)
  }
- $('fitPart').onpointerdown=e=>{e.preventDefault();if(ready[pick])removePart();else if(bad!==undefined)choose(bad);else engage()};
- if(full)$('testProject').onclick=roadTest
+ put42(bk.partPlace,chapter.name+' · № '+(pick+1));put42(bk.partName,p.name);
+ put42(bk.partNote,bookNote||(fit?'Стоит на месте':seat?'Затяни крепёж. <kbd>Q</kbd> отменит':bad!==undefined?(on?'Сначала нужна другая деталь':'Пока не к чему крепить. <kbd>T</kbd> подскажет'):p.fast?'Креплений: '+p.fast:'Ставится без крепежа'));
+ bk.tight.hidden=!p.fast;bk.tight.max=p.fast||1;bk.tight.value=fit?p.fast:tight;bk.tight.style.setProperty('--n',p.fast);
+ put42(bk.fitPart,fit?'<kbd>Q</kbd>Снять':seat?'<kbd>E</kbd>Держи, чтобы затянуть':bad===undefined?'<kbd>E</kbd>Поставить':on?'Сначала: '+partName061(bad):'Нет крепления');
+ bk.fitPart.classList.toggle('hot',!fit);bk.fitPart.disabled=!fit&&bad!==undefined&&!on;
+ bk.testProject.hidden=!full
 }
 function storeBuild(){
  try{localStorage.setItem(garageKey05(save.index),JSON.stringify(parts.filter(p=>ready[p.id]).map(p=>p.id)))}catch{bookNote='Не удалось сохранить сборку'}
@@ -3064,35 +3109,35 @@ function engage(){
 function completePart(){
  let q=parts[pick];ready[pick]=true;gameMenu.sound('fit');heldTool=false;tight=0;seated=-1;storeBuild();
  let id=guided061()?firstOpen():pick;choose(id,true);
- if(countDone()===parts.length){bookNote='Сборка готова • проверь машину на трассе';showBook()}
+ if(countDone()===parts.length){bookNote='Машина собрана. Проверь её на дороге';showBook()}
 }
 function removePart(){
  heldTool=false;tight=0;
  if(seated===pick)return choose(pick);
  let blocking=parts.find(q=>ready[q.id]&&q.deps.includes(pick));
- if(blocking){bookNote=guided061()?'Сначала сними «'+blocking.name+'»':'На детали есть крепления';showBook();return}
- ready[pick]=false;storeBuild();choose(pick)
+ if(blocking){bookNote=guided061()?'Сначала сними «'+blocking.name+'»':'На ней держится другая деталь';showBook();return}
+ ready[pick]=false;storeBuild();gameMenu.sound('back');choose(pick)
 }
 function openBook(){
  if(shop)return;
  putAway05();carry=-1;liveTurn=0;shop=true;active=false;held={};document.exitPointerLock?.();drag=false;
- $('hud').hidden=true;book.hidden=false;
+ $('hud').hidden=true;book.hidden=false;gameMenu.sound('open');
  if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
  choose(guided061()?firstOpen():pick)
 }
 function closeBook(){
- shop=false;heldTool=false;spinStart=null;book.hidden=true;active=true;$('hud').hidden=clean;
+ shop=false;heldTool=false;spinStart=null;book.hidden=true;active=true;gameMenu.sound('back');$('hud').hidden=clean;
  if(project&&!garageComplete()){project=false;hoodOpen=false;rebuild();enterGarage();notice('Машина снова на подъёмнике')}
  else if(!project&&garageComplete()){project=true;rebuild()}
  refreshBay()
 }
 function bookKey(e){
- if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)toggle061();return}
- if(e.target?.tagName==='SELECT'&&e.code!=='Escape'&&e.code!=='KeyG'&&e.code!=='KeyE')return;
+ if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)hints42();return}
+ if(e.target===bk.chapter&&['ArrowUp','ArrowDown','Enter','Space','Tab'].includes(e.code))return;
  e.preventDefault();if(e.repeat)return;
  if(e.code==='Escape'||e.code==='KeyG')closeBook();
  if(e.code==='KeyE')engage();if(e.code==='KeyQ')removePart();
- if(e.code==='ArrowRight')choose(pick+1);if(e.code==='ArrowLeft')choose(pick-1)
+ if(e.code==='ArrowRight')pick42(pick+1);if(e.code==='ArrowLeft')pick42(pick-1)
 }
 window.addEventListener('pointerup',()=>{heldTool=false;spinStart=null});
 window.addEventListener('pointercancel',()=>{heldTool=false;spinStart=null});
@@ -3108,13 +3153,13 @@ book.onpointerdown=e=>{
 book.onpointermove=e=>{if(spinStart){theta-=e.movementX*.01;elevation=clamp(elevation+e.movementY*.01,-1.47,1.47)}};
 function workshopFrame(now,dt){
  if(heldTool&&seated===pick){
- tight+=dt*6.2;$('tight').value=tight;
- for(let [i,m] of boltIcons.children.entries()){m.material.color.setHex(i<tight?0x68ffbb:0xff9842);m.rotation.y=now*.01}
+ tight+=dt*6.2;bk.tight.value=tight;
+ for(let [i,m] of boltIcons.children.entries()){m.material.color.setHex(i<tight?0x25caff:0xff9842);m.rotation.y=now*.01}
  if(tight>=parts[pick].fast)completePart()
  }
  ghost.opacity=.57+Math.sin(now*.004)*.19;
- const side=book.querySelector('aside').offsetWidth;
- shopCam.aspect=innerWidth/innerHeight;shopCam.setViewOffset(innerWidth,innerHeight,-side*.5,0,innerWidth,innerHeight);
+ const shield=book.firstChild,side=shield.offsetLeft+shield.offsetWidth;
+ shopCam.aspect=innerWidth/innerHeight;shopCam.setViewOffset(innerWidth,innerHeight,-side*.5,innerHeight*.04,innerWidth,innerHeight);
  shopCam.position.set(Math.sin(theta)*Math.cos(elevation),Math.sin(elevation),Math.cos(theta)*Math.cos(elevation)).multiplyScalar(zoom).add(focus);
  shopCam.lookAt(focus);ren.render(shopScene,shopCam)
 }
