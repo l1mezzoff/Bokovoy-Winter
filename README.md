@@ -2,7 +2,7 @@
 
 Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери Trueno AE86 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
 
-Текущая версия: **0.36 • Зимний посёлок**. Это прототип.
+Текущая версия: **0.37 • Зимний посёлок**. Это прототип.
 
 ## Как скачать и запустить
 
@@ -49,6 +49,7 @@
   - `game.js` — код игры
   - `index.html` — экран, меню и оформление
   - `iris-data.js` — модель Silvia S13
+  - `porsche-data.js` — модель Porsche 911, её лицензия в `PORSCHE-LICENSE.txt`
   - `taiga.png`, `bough.png` — деревья и ветки
   - остальные `.js` и `.dll` — готовые библиотеки, их не меняем
 - `launcher/` — исходник запускалки `Bokovoy.exe`, она открывает окно с игрой
@@ -59,4 +60,5 @@
 ## Использованные материалы
 
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
+- Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
 - Визуальный ориентир для кузова Mark II — [модель «Mark 2»](https://sketchfab.com/3d-models/mark-2-9787ff877ca346dcae8386b3836906ea) автора Blender modeler, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Геометрия в игре создана вручную, сетка и текстуры автора не использованы.

@@ -1,0 +1,20 @@
+Porsche 911 — модель кузова и колёс (porsche-data.js)
+
+This work is based on "(FREE) Porsche 911 Carrera 4S"
+(https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf)
+by Karol Miklas (https://sketchfab.com/karolmiklas)
+licensed under CC-BY-SA-4.0 (http://creativecommons.org/licenses/by-sa/4.0/)
+
+Changes / Изменения:
+- the mesh was simplified from about 650 000 to about 110 000 triangles / сетка упрощена;
+- the body was split into 17 panels, one wheel is reused for all four corners / кузов разделён на 17 панелей, одно колесо используется для всех четырёх;
+- original number plates and the separate clear coat layer were removed / убраны номера и отдельный слой лака;
+- textures were resized, combined and converted to WebP / текстуры уменьшены, объединены и переведены в WebP;
+- positions were rescaled and packed into a JavaScript file / координаты упакованы в файл JavaScript.
+
+The converted file porsche-data.js is distributed under the same licence, CC BY-SA 4.0.
+Файл porsche-data.js распространяется по той же лицензии CC BY-SA 4.0.
+Licence text / текст лицензии: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Porsche, 911 and the Porsche crest are trademarks of their owner. The game is not affiliated with Porsche.
+Porsche, 911 и герб Porsche — товарные знаки правообладателя. Игра с компанией Porsche не связана.
