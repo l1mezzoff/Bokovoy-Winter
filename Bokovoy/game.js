@@ -208,7 +208,7 @@ let mcBooth,mcDemo,mcConfirm=0;
 function mcBlocked(x,z,r){
  if(Math.abs(x-mcX)>7||Math.abs(z-mcZ)>6)return null;
  return Math.abs(x-mcX)<1.76+r&&Math.abs(z-mcZ)<1.12+r||
-  Math.abs(x-mcX+4)<1.14+r&&Math.abs(z-mcZ)<2.33+r
+  !hasCar06(mcID)&&Math.abs(x-mcX+4)<1.14+r&&Math.abs(z-mcZ)<2.33+r
 }
 // Скрытый заказ. До разговора ни диспетчер, ни карта о нём не знают.
 let night44=null;
@@ -764,7 +764,7 @@ function pressSnow(time){
 }
 function snowForces(a,dt,street){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),dir=a.v<0?-1:1,wet=street&&!isShopPoint(a.x,a.z);
- let plow=0,loose=0,compact=0,bank=0,lr=0,fb=0,h=0,asym=0;
+ let plow=0,loose=0,compact=0,bank=0,lr=0,fb=0,h=0,asym=0,powder=0;
  for(let wheel of truckMode?tires10:auto.wheels){
   const p=wheel.mount.position,x=a.x+p.x*c+p.z*s,z=a.z+p.z*c-p.x*s;
   const lead=.22*dir,pack=wet?snowSample(x-s*lead,z-c*lead):0;
@@ -773,7 +773,11 @@ function snowForces(a,dt,street){
   // Powder resists the leading tread, then yields beneath the tyre.
   const sink=clamp((layer-.105)/.111,0,1);
   plow+=sink*sink;
-  const height=wet?.012+.011*layer/.22-.012*sink:0;
+  const ground=terrain46(x,z),ridge=Math.max(0,ground);
+  const oldTrack=ridge>0?clamp(snowSample(x,z),0,1):0;
+  const fresh=ridge*(1-oldTrack);
+  powder+=fresh;loose+=fresh*.4;
+  const height=ground-ridge*(.28+.18*oldTrack)+(wet?.012+.011*layer/.22-.012*sink:.012);
   loose+=layer;compact+=Math.max(0,pack);bank+=Math.max(0,-pack);
   lr+=Math.sign(p.x)*height;fb+=wheel.a*height;h+=height;asym+=Math.sign(p.x)*layer;
  }
@@ -783,6 +787,9 @@ function snowForces(a,dt,street){
  snowGrip=mix(snowGrip,wet?clamp(.895-.055*compact+.038*bank,.61,1):1,blend);
  const resistance=plow*(.54+.28/(1+.24*Math.abs(a.v)));
  snowDrag=wet?snowFresh*(.51+.029*Math.abs(a.v))+.22*bank+resistance:0;
+ // Ease off resistance near zero speed so even a stock car can pull out.
+ const depth=clamp(powder/(truckMode?1.8:1.2),0,1);
+ snowDrag+=depth*Math.min(1,Math.abs(a.v)*.7)*(.65+.032*Math.abs(a.v));
  snowYaw=wet?clamp(asym*.52,-.052,.052)*dir:0;
  snowH=mix(snowH,h*.25,blend);snowRoll=mix(snowRoll,lr*.31,blend);snowPitch=mix(snowPitch,-fb*.2,blend)
 }
@@ -800,7 +807,7 @@ function tiledRoad(data,N,mat){
  }}
 const subdivisionCache=new Map();
 function fineRoad({g,N,rows}){
- const n=economy?15:24,div=economy?34:58,cols=N+4*(div-1),lines=rows*n+1;
+ const n=economy?15:24,div=economy?34:58,cols=N+4*(div-1)+2*(div-1),lines=rows*n+1;
  let mesh=new T.BufferGeometry(),used=lines*cols,ps=new Float32Array(used*3),uv=new Float32Array(used*2);
  let key=cols*10000+lines,idx=subdivisionCache.get(key);
  if(!idx){
@@ -818,7 +825,8 @@ function fineRoad({g,N,rows}){
  for(let j=0;j<lines;j++){
  let a=Math.min(rows-1,Math.floor(j/n)),v=j/n-a; if(j===0)v=-.025;else if(j===lines-1)v=1.025;
  for(let k=0;k<N;k++){
- let pieces=k>=N/2-2.5&&k<N/2+1.5?div:1;
+ const interval=Math.min(k,N-2-k);
+ let pieces=interval>=11?div:interval>=2?1+Math.floor((div-1)/9)+Number(interval-2<(div-1)%9):1;
  for(let i=0;i<pieces;i++){
  fill(P,ps,3,a*N+k,p,i/pieces,v);fill(U,uv,2,a*N+k,q,i/pieces,v);p+=3;q+=2
  }}}
@@ -873,6 +881,8 @@ void main(){
  float ridge=texture2D(pressed,st).g*(1.-smoothstep(.42,.50,max(abs(st.x-.5),abs(st.y-.5))));
  float busy=clamp(.36*(mound-1.6),0.,1.);
  d=smoothstep(.015,.87,.82*d+.045*mound);
+ float bankDepth=clamp(world.y-.012,0.,.65);
+ world.y-=high*bankDepth*(.46*max(d,busy*.93)-.06*ridge*(1.-d));
  world.y+=high*soft*((.002*mound+.031*ridge)*(1.-busy)*(1.-d)-max(cover-.012,0.)*max(d,busy*.93));}
  worldPos=world.xyz;lane=uv;
  vec4 v=viewMatrix*world;depth=-v.z;gl_Position=projectionMatrix*v;
@@ -1014,9 +1024,11 @@ const loopCurve=new T.CatmullRomCurve3([[-300,-400],[-300,-438],[-283,-505],[-33
 loopCurve.arcLengthDivisions=3200;
 const loopLength=loopCurve.getLength(),loop=loopCurve.getSpacedPoints(Math.ceil(loopLength/1.6));
 const access=Array.from({length:101},(_,i)=>V(0,0,-122-i*1.58));
+// The road grid only accelerates local lookups. Recovery searches the full route.
+const route46=[];
 let asphaltGrid=new Map();
-function projectRoad(x,z){
- let segs=asphaltGrid.get(keyAt(x,z)),best=Infinity,X,Z,Y;if(!segs)return {dist:best};
+function projectRoad(x,z,full=false){
+ let segs=full?route46:asphaltGrid.get(keyAt(x,z)),best=Infinity,X,Z,Y;if(!segs)return {dist:best};
  for(let edge of segs){
  let {a,dx,dz,inv}=edge,p=clamp(((x-a.x)*dx+(z-a.z)*dz)*inv,0,1),ax=a.x+dx*p,az=a.z+dz*p,d=(ax-x)**2+(az-z)**2;
  if(d<best){X=ax;Z=az;Y=edge.yaw;best=d}}
@@ -1027,6 +1039,21 @@ function curveFrame(points,i,closed){
  let a=points[i>0?i-1:closed?points.length-2:0],b=points[i<points.length-1?i+1:closed?1:i];
  let v=b.clone().sub(a).normalize();return {x:-v.z,z:v.x,yaw:Math.atan2(-v.x,-v.z)}
 }
+// A low, traversable snow ridge. Same profile for wheels and road vertices.
+function shoulder46(x,z,t){
+ if(t<=5.3)return 0;
+ if(t>=15)return -.106;
+ let u=clamp((t-5.3)/2.8,0,1)*clamp((14-t)/5.9,0,1);
+ if(x>mcX-8&&x<mcX+7)u*=clamp((Math.abs(z-mcZ)-7)/3,0,1);
+ if(Math.abs(x)<16&&Math.abs(z+280)<15)u*=clamp((Math.hypot(x,z+280)-9)/6,0,1);
+ const height=.295+.033*Math.sin(x*.49+z*.31)+.021*Math.cos(z*.91-x*.38);
+ return u*u*(3-2*u)*height-.106*clamp((t-12)/3,0,1)
+}
+function terrain46(x,z){
+ const edge=Math.max(Math.abs(x),Math.abs(z));
+ if(edge<168)return townHeight46(x,z);
+ return shoulder46(x,z,projectRoad(x,z).dist)*clamp((edge-168)/10,0,1)
+}
 function strip(points,closed){
  const offsets=[-15,-12,-10,-8.7,-8,-7.3,-6.8,-6.36,-6,-5.7,-5.4,-5.1,-4,0,4,5.1,5.4,5.7,6,6.36,6.8,7.3,8,8.7,10,12,15];
  const data=buffer(),N=offsets.length;
@@ -1035,20 +1062,16 @@ function strip(points,closed){
  let {x,z}=points[i],ortho=curveFrame(points,i,closed);
  if(i){
  let a=points[i-1],dx=x-a.x,dz=z-a.z;s+=Math.hypot(dx,dz);
- let edge={a,dx,dz,inv:1/(dx*dx+dz*dz),yaw:Math.atan2(-dx,-dz)};
+ let edge={a,dx,dz,inv:1/(dx*dx+dz*dz),yaw:Math.atan2(-dx,-dz)};route46.push(edge);
  for(let X=Math.floor((x-21)/32);X<=Math.floor((x+21)/32);X++)for(let Z=Math.floor((z-21)/32);Z<=Math.floor((z+21)/32);Z++){
  let k=X*1000+Z;if(!asphaltGrid.has(k))asphaltGrid.set(k,[]);asphaltGrid.get(k).push(edge)}
  }
  for(let j=0;j<N;j++){
- let q=offsets[j],t=Math.abs(q),r=Math.sign(q);
- let amount=closed?(q>0&&z>-305?clamp((Math.abs(x)-8)/7,0,1):1):clamp((-z-129)/10,0,1)*clamp((z+280)/11,0,1);
- // Keep the snowbank on the opposite side of the road, clear the dealer turnout.
- if(closed&&x+ortho.x*q>mcX-8&&x+ortho.x*q<mcX+7)amount*=clamp((Math.abs(z+ortho.z*q-mcZ)-7)/3,0,1);
- let bank=clamp((t-5.3)/1.98,0,1)*clamp((14-t)/6,0,1)*amount;
- let slope=.9+.24*Math.sin(.28*s+2*r)+.154*Math.sin(.74*s*r+2.2)+.146*Math.cos(1.34*t+s*.185)+rand()*.062;
- bank=bank*bank*(3-2*bank);let h=bank*1.25*slope-(t>13?.13:0)+(closed?.001:-.003);
- let off=q+bank*(.43*Math.sin(.42*s+r)+rand()*.19);
- data.p.push(x+ortho.x*off,h,z+ortho.z*off);data.uv.push(q,s);
+ let q=offsets[j],t=Math.abs(q);
+ const X=x+ortho.x*q,Z=z+ortho.z*q;
+ rand();rand(); // Keep the procedural forest seed stable.
+ const h=shoulder46(X,Z,t)*(closed?1:clamp((-Z-168)/10,0,1));
+ data.p.push(X,h+(closed?.001:-.003),Z);data.uv.push(q,s);
  if(i&&j){let k=i*N+j;data.idx.push(k-N-1,k-N,k,k,k-1,k-N-1)}
  }}
  tiledRoad(data,N,roadMat)
@@ -1057,7 +1080,7 @@ strip(loop,true);strip(access,false);
 function plant(x,z,h,i){
  if(Math.hypot(x-mcX+2,z-mcZ)<6.4)return;
  if(projectRoad(x,z).dist<8.95||Math.max(Math.abs(x),Math.abs(z))<180)return;
- pine(x,z,h,i,false)
+ pine(x,z,h,i,h>7)
 }
 for(let s of [-1,1])for(let i=0;i<630;i++){
  let n=s*(182+rand()*74),f=rand()*385-192;plant(n,f,7+rand()*14);plant(f,n,7+rand()*14)
@@ -1462,10 +1485,35 @@ function building(x,z,w,d,n,col,store='',face=1,cabin=false){
   }
  }
 }
-const windowLit08=lit(0xffdf98),driftGeo08=new T.SphereGeometry(1,12,7);
+const windowLit08=lit(0xffdf98);
+// Sample the same snow profile in the suspension and the render mesh.
+const drifts46=new Map(),chunks46=new Map();
+function profile46(b,x,z){
+ const dx=(x-b.x)/b.w,dz=(z-b.z)/b.d;
+ const u=Math.max(0,1-dx*dx-dz*dz);
+ return b.h*u*u*(1+.09*Math.sin(x*3.1+z*.8)+.06*Math.cos(z*4.2-x*.62))
+}
+function townHeight46(x,z){
+ const piles=drifts46.get(keyAt(x,z));if(!piles)return 0;
+ let h=0;for(const b of piles)h=Math.max(h,profile46(b,x,z));return h
+}
 function pile08(x,z,w,d,h){
- shape(world,driftGeo08,0xd3dfed,x,-.03,z,w,h,d);
- for(let k of [-1,1])shape(world,driftGeo08,snow,x+w*.58*k,-.05,z+d*.24*k,w*.63,h*(.58+rand()*.28),d*.9)
+ rand();rand();
+ const b={x,z,w:w*1.25,d:d*1.15,h:Math.min(.57,h)};
+ for(let a=Math.floor((x-b.w)/32);a<=Math.floor((x+b.w)/32);a++)
+ for(let j=Math.floor((z-b.d)/32);j<=Math.floor((z+b.d)/32);j++){
+  const id=a*1000+j;
+  if(!drifts46.has(id))drifts46.set(id,[]);
+  drifts46.get(id).push(b)
+ }
+ const id=keyAt(x,z);
+ if(!chunks46.has(id))chunks46.set(id,buffer());
+ const m=chunks46.get(id),cols=Math.ceil(b.w*12),rows=Math.ceil(b.d*12);
+ for(let v=0;v<=rows;v++)for(let u=0;u<=cols;u++){
+  const X=x+(2*u/cols-1)*b.w,Z=z+(2*v/rows-1)*b.d,i=m.p.length/3;
+  m.p.push(X,profile46(b,X,Z)-.018,Z);m.uv.push(9,Z);
+  if(u&&v)m.idx.push(i-cols-2,i-1,i-cols-1,i-1,i,i-cols-1)
+ }
 }
 function bench08(x,z,s){
  solid(x,z,2.35,.61);
@@ -1713,6 +1761,10 @@ for(const mesh of [...world.children]){
  if(!blocks36.has(key))blocks36.set(key,new T.Group());
  blocks36.get(key).add(mesh)
 }
+for(const b of chunks46.values()){
+ const geo=geometry(b);geo.deleteAttribute('color');scene.add(new T.Mesh(geo,roadMat))
+}
+chunks46.clear();
 bake(world);
 for(const chunk of blocks36.values()){
  bake(chunk);
@@ -1799,7 +1851,7 @@ function winterFX(t,dt){flutter(t);
  sprayClock--;
  for(let r of [-1,1]){
  let i=dustCursor++%dustN,f=dust[i],w=rand()*.45+.59;
- dustPos[i*3]=a.x+s*1.71+c*r*w;dustPos[i*3+1]=.093;dustPos[i*3+2]=a.z+c*1.71-s*r*w;
+ dustPos[i*3]=a.x+s*1.71+c*r*w;dustPos[i*3+1]=.093+Math.max(0,snowH);dustPos[i*3+2]=a.z+c*1.71-s*r*w;
  f.ttl=1;f.k=Math.min(1,.18+Math.abs(a.side)*.115+Math.abs(a.v)*.007);
  const eject=Math.sign(a.v)*(1.65+rand()*2.5),lateral=r*rand()*2.9+a.side*.31;f.x=s*eject+c*lateral;f.z=c*eject-s*lateral;f.y=(rand()*1.7+.51)*(.5+snowFresh*.61)
  }}}
@@ -2416,7 +2468,7 @@ if(audio){audio.resume();return}audio=new AudioContext();engine=audio.createOsci
 engine.connect(filter).connect(gain).connect(audio.destination);engine.start();
 let src=audio.createBufferSource(),buf=audio.createBuffer(1,audio.sampleRate,audio.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
 src.buffer=buf;src.loop=true;hiss=audio.createGain();hiss.gain.value=0;let hi=audio.createBiquadFilter();hi.type='highpass';hi.frequency.value=2400;src.connect(hi).connect(hiss).connect(audio.destination);src.start()}
-function collision(x,z,r){const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;if(Math.max(Math.abs(x),Math.abs(z))>176)return projectRoad(x,z).dist>6.36-r*.7;return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
+function collision(x,z,r){const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
 const freight10=group(scene),tires10=[],coal10=0x202935;
 function truck10(){
  let b=(...a)=>box(freight10,...a),red=0xb83829;
@@ -2537,10 +2589,10 @@ function use10(act){
 function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode?1.26:.88))}
 function nearest(){let a=state,best=Infinity,p;
 for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b.z+b.d-3),d=Math.hypot(a.x-x,a.z-z);if(d<best&&!isShopPoint(x,z)&&!bump(x,z,a.yaw)){best=d;p={x,z}}}
-let near=projectRoad(a.x,a.z);if(near.dist<best){
+let near=projectRoad(a.x,a.z,true);if(near.dist<best){
  p={x:near.x,z:near.z,yaw:near.yaw+(Math.cos(near.yaw-a.yaw)<0?pi:0)}
 }
-last=null;Object.assign(a,p,{v:0,side:0,spin:0});walking=false;chain=0}
+last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});walking=false;chain=0}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
  if(n<0&&state.v>1||n>0&&state.v<-1)return notice('Сначала остановись');
@@ -4503,12 +4555,14 @@ function roll33(o,travel,lateral,turn,angle,locked){
 function payDrift(){if(night44?.stage===2){chain=0;return}if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
 function drive(dt){
 if(!project&&!truckMode){enterGarage();return}if(held.KeyW||held.ArrowUp)hoodOpen=false;let a=state,c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
-let street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
+const lane46=projectRoad(a.x,a.z).dist;
+let street=isShopPoint(a.x,a.z)||lane46<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
 let power=motor?hp(save.index,c)/305:0;
 snowForces(a,dt,street);
  v=powertrain(dt,a,c,u,b,e,ratio);
  v=Math.sign(v)*Math.max(0,Math.abs(v)-dt*snowDrag);
-v*=Math.exp(-dt*((street?.035:.56)+(e?.8:0)));v=truckMode?clamp(v,-6,25):clamp(v,-10,66/ratio);if(!u&&!b)v=Math.sign(v)*Math.max(0,Math.abs(v)-dt*.85);
+const drag46=street?.035:Math.max(Math.abs(a.x),Math.abs(a.z))>176?.035+.109*clamp((lane46-5.64)/4,0,1):.16;
+v*=Math.exp(-dt*(drag46+(e?.8:0)));v=truckMode?clamp(v,-6,25):clamp(v,-10,66/ratio);if(!u&&!b)v=Math.sign(v)*Math.max(0,Math.abs(v)-dt*.85);
 const lockedGrip=c.studs&&!truckMode&&!e;
 let slide=lockedGrip?0:e?1:clamp((abs*.033+Math.abs(a.side)*.053+u*.16*power-.5)*Math.abs(a.steer),0,1);
 if(truckMode)a.steer=mix(a.steer,s,1-Math.exp(-dt*6.8));
@@ -4580,7 +4634,7 @@ const k=1-Math.exp(-dt*13),dx=(p.tx-p.x)*k,dz=(p.tz-p.z)*k;
  const ang=clamp(p.steer,-1,1)*.53;
  if(Math.hypot(dx,dz)<Math.max(4,dt*100))roll33(p.auto,-dx*Math.sin(h)-dz*Math.cos(h),dx*Math.cos(h)-dz*Math.sin(h),dy,ang,false);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
- display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt)}}
+ display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt);p.auto.root.position.y=terrain46(p.x,p.z)}}
 const engineEnd=()=>save.index===flatSix||save.index===mcID?-1:1;
 // Выйти из машины: встать у водительской двери или с любой свободной стороны.
 function outside(){let {x,z,yaw}=state,exitSign=cfg().right?-1:1;walk.set(x-exitSign*1.8*Math.cos(yaw),1.63,z+exitSign*1.8*Math.sin(yaw));heading=yaw-exitSign*pi/2;pitch=-.24;walking=true;
@@ -5343,7 +5397,7 @@ function actor13(dt){
    }
   }
  }else{
-  man13.scale.setScalar(1);man13.position.set(walk.x,indoors10()?.273:inBay()?.025:.095,walk.z);man13.rotation.set(0,heading,0);
+  man13.scale.setScalar(1);man13.position.set(walk.x,indoors10()?.273:inBay()?.025:.095+terrain46(walk.x,walk.z),walk.z);man13.rotation.set(0,heading,0);
   phase13+=dt*speed13*(held.KeyS?-1:1)*(held.ShiftLeft?13:9);pose13(speed13);
   for(let m of limbs13)m.leg.visible=true
  }
@@ -5366,7 +5420,9 @@ sx+=.90152*du-1.403*dv;sz+=.43273*du+2.921*dv;
 sun.position.set(sx+48,32,sz-100);sun.target.position.set(sx,0,sz);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 if(audio){let hear=(motor||cranking>0)&&active&&!walking,loud=gameMenu.motorVolume,t=audio.currentTime;gain.gain.setTargetAtTime(hear?.046*loud:0,t,.045);const six=save.index===flatSix&&!truckMode;engine.frequency.setTargetAtTime(cranking?18+Math.sin(now*.043)*4:rpm/(six?25:34),t,.06);filter.frequency.setTargetAtTime(six?190+rpm/6.5:130+rpm/10,t,.05);hiss.gain.setTargetAtTime(hear&&Math.abs(a.v)>4?Math.min(.062,angle*.0016)*loud:0,t,.06)}
-networking(now,dt);camera(dt,now/1000);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+networking(now,dt);camera(dt,now/1000);
+if(active)cam.position.y+=walking?terrain46(walk.x,walk.z):snowH;
+if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
