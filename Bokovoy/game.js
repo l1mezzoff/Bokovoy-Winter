@@ -808,8 +808,11 @@ function store10(x,z,w,d,h,side,name,col,accent){
  block(0xbab5a5,0,.135,-d/2,w,.26,d);
  block(0xece3cf,0,3.54,-d/2,w,.16,d);
  block(col,0,1.88,-d+.12,w,3.76,.24,true);
+ // Стены светятся изнутри лампами магазина, снаружи их закрывает обычная обшивка.
+ box(world,col,x,1.88,Z(-d-.012),w+.05,3.76,.024);
  for(let s of [-1,1]){
   block(col,s*(w/2-.12),1.87,-d/2,.24,3.74,d,true);
+  box(world,col,x+s*(w/2+.012),1.87,Z(-d/2),.024,3.74,d);
   const cx=s*(w/4+.48),span=w/2-.96;
   solid(x+cx,Z(-.105),span,.21);
   block(iron,cx,.27,-.105,span,.54,.24);

@@ -855,7 +855,7 @@ function walkPrints(){
 let signsMat,nextLook=0;
 function finish(){
  // Труба меньше тонет в тумане, иначе её не видно с кольца.
- const tall=paint36.clone();tall.onBeforeCompile=s=>{if(G.ShaderChunk.fog_vertex.includes('vFogDepth'))s.vertexShader=s.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\nvFogDepth*=.5;\n#endif')};tall.customProgramCacheKey=()=>'tall';
+ const tall=paint36.clone();tall.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',G.ShaderChunk.fog_fragment.replaceAll('airAmount(vFogRay)','airAmount(vFogRay*.5)'))};tall.customProgramCacheKey=()=>'tall';
  for(const [id,b] of bins){
   const g=new G.BufferGeometry();for(const [k,a] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(k,new G.BufferAttribute(new Float32Array(a),3));
   g.setIndex(b.i);g.computeBoundingSphere();
