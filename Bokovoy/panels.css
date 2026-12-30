@@ -38,4 +38,4 @@
  & *{scrollbar-width:thin;scrollbar-color:#7f9ddd transparent}
 }
 .ui[hidden]{display:none!important}
-.still .ui *{animation:none!important;transition:none!important}
+.still .ui,.still .ui *{animation:none!important;transition:none!important}
