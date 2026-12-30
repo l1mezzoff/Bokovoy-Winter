@@ -5,10 +5,10 @@ import {createRequire} from 'module';
 const dir=new URL('../Bokovoy/',import.meta.url),require=createRequire(dir),warn=console.warn;
 console.warn=()=>{};const T=require('./three.min.js');console.warn=warn;
 const D=require('./drive.js'),src=fs.readFileSync(new URL('game.js',dir),'utf8');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','Грузовик'],TRUCK=5,CARS=[0,1,2,3,4];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Грузовик'],TRUCK=6,CARS=[0,1,2,3,4,5];
 const HP=JSON.parse(src.match(/function hp\(i,c\)\{return (\[.*?\])/)[1]),TURBO=JSON.parse(src.match(/\[i\]\+(\[.*?\])/)[1]);
 const stock={gear:3.9,grip:62,lower:4},deg=180/Math.PI;
-const make=(i,c={},turbo=i===4?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);
+const make=(i,c={},turbo=i===4||i===5?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);
 const start=(v=0)=>{const s={x:0,z:0,yaw:0,v,side:0,spin:0,steer:0};D.reset(s);return s};
 const slip=s=>Math.atan2(s.side,s.v)*deg,kmh=s=>Math.hypot(s.v,s.side)*3.6;
 const move=(s,dt)=>{s.x+=dt*(Math.cos(s.yaw)*s.side-Math.sin(s.yaw)*s.v);s.z-=dt*(Math.cos(s.yaw)*s.v+Math.sin(s.yaw)*s.side)};
@@ -33,7 +33,7 @@ function snowWorld(i,p,s){
  const z=i===TRUCK?[-2.49,1.72,2.84]:i===4?[-1.2225,1.2225]:[-1.237,1.237],x=i===TRUCK?1.066:.738;
  const wheels=z.flatMap(z=>[-1,1].map(q=>({a:z<0?-1:i===TRUCK?.5:1,mount:{position:{x:q*x,y:.33,z}}})));
  const stub={Vector2:class{constructor(x,y){this.set(x,y)}set(x,y){this.x=x;this.y=y}},DataTexture:class{}};
- return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car;${snowCode}
+ return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,terrain46=()=>0;${snowCode}
  return{ground:(s,dt,road=true)=>snowForces(s,dt,road),press:pressSnow}`)(stub,D,i===TRUCK,wheels,p,s)
 }
 
@@ -95,13 +95,21 @@ for(const i of [...CARS,TRUCK]){
  s=start();ride(p,s,'W',3,{motor:false});check('мотор выключен: газ не везёт',s.v.toFixed(2)+' м/с, '+s.ride.rpm.toFixed(0)+' об/мин',s.v===0&&s.ride.rpm<1);
  if(!truck){
   let worst=0,top=[];s=start();for(const g of [1,2,3,4,5]){worst=Math.max(worst,ride(p,s,'W',5,{manual:true,gear:g}));top.push(kmh(s).toFixed(0))}
-  worst=Math.max(worst,ride(p,s,'',2,{manual:true,gear:0}),ride(p,s,'S',9,{manual:true,gear:2}),ride(p,s,'WA',3,{manual:true,gear:-1}));
+  worst=Math.max(worst,ride(p,s,'',2,{manual:true,gear:0}),ride(p,s,'S',16,{manual:true,gear:2}),ride(p,s,'WA',3,{manual:true,gear:-1}));
   check('механика 1–5, N, R: скорости, рывок до м/с²',top.join(' ')+' км/ч, '+worst.toFixed(0),worst<22&&s.v<-1);
   // Бросок сцепления на третьей: газ, выжал, отпустил
   const spin=k=>{const s=start(13);let m=0;ride(p,s,k,1.6,{manual:true,gear:3,help:0,each:(s,t)=>{if(t>.6)m=Math.max(m,s.wR-s.v)}});return m},plain=spin('W'),dump=spin(t=>t<.6?'WC':'W');
   check('бросок сцепления: пробуксовка без и с ним, м/с',plain.toFixed(1)+' и '+dump.toFixed(1),dump>plain)
  }
- s=start();ride(p,s,'W',8,{ground:s=>({f:D.deep(s.v),r:D.deep(s.v),yaw:0})});check('обочина: вязнет, но едет, км/ч',kmh(s).toFixed(0),kmh(s)>3&&kmh(s)<30)
+ s=start();ride(p,s,'W',8,{ground:s=>({f:D.deep(s.v),r:D.deep(s.v),yaw:0})});check('целина: вязнет, но едет, км/ч',kmh(s).toFixed(0),kmh(s)>12&&kmh(s)<75)
+}
+
+// Шипы: газ и руль не срывают зад, ручник срывает, отпустил — сцепление вернулось.
+console.log('\nШипы');
+for(const i of CARS){
+ const p=make(i,{studs:true}),q=make(i),top=(p,keys,T)=>{const s=start(60/3.6);let m=0;ride(p,s,keys,T,{each:s=>m=Math.max(m,Math.abs(slip(s)))});return[m,s]};
+ const [grip]=top(p,'WA',5),[hand]=top(p,t=>t<1.1?'AH':'A',1.4),[,s]=top(p,t=>t<1?'WAH':'W',3),stop=p=>{const s=start(50/3.6);let z=0;ride(p,s,'S',6,{each:s=>{if(!z&&s.v<.25)z=-s.z}});return z},a=stop(q),b=stop(p);
+ check(NAMES[i]+': W+A, с ручником, через 2 с после него; торможение',grip.toFixed(0)+'°, '+hand.toFixed(0)+'°, '+Math.abs(slip(s)).toFixed(0)+'°; '+a.toFixed(0)+' → '+b.toFixed(0)+' м',grip<11&&hand>18&&Math.abs(slip(s))<4&&b<a*.85)
 }
 
 console.log('\nРегулировки и тюнинг (0–60 с · 50–0 м · сек. до 12° · угол W+A)');

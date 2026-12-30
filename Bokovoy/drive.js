@@ -22,7 +22,10 @@ const CARS=[
  {m:1060,L:2.424,front:.54,h:.56,k:1.12,R:.287,gears:[3.67,2.1,1.36,1,.82],back:3.53,fd:3.9,disp:1.5,Ie:.13,idle:850,limit:6800,lag:.15,tq:[[800,80],[2000,102],[3400,112],[4500,108],[5600,92],[6800,66]],
   lock:.64,angle:30,slip:.28,bite:.22,turn:5.5,tail:1,soft:1.7,tyre:.94},
  {m:1520,L:2.45,front:.402,h:.48,k:1,R:.342,gears:[3.91,2.29,1.55,1.3,1.08],back:3.55,fd:3.44,disp:3.8,Ie:.2,idle:800,limit:7800,lag:0,tq:[[800,250],[2000,340],[3500,400],[5600,440],[7400,379],[7800,340]],
-  lock:.66,angle:21,slip:.42,bite:.21,turn:5.5,tail:1.06,soft:.75,tyre:1.04,awd:1}
+  lock:.66,angle:21,slip:.42,bite:.21,turn:5.5,tail:1.06,soft:.75,tyre:1.04,awd:1},
+ // McLaren 720S: числа приблизительные, по источникам не сверялись.
+ {m:1500,L:2.67,front:.42,h:.45,k:1,R:.345,gears:[3.98,2.61,1.91,1.48,1.16],back:3.6,fd:3.31,disp:4,Ie:.18,idle:900,limit:8500,lag:.25,tq:[[900,260],[2000,480],[3000,610],[4000,690],[5500,770],[6500,765],[7500,674],[8500,500]],
+  lock:.62,angle:24,slip:.34,bite:.2,turn:6.5,tail:1.12,soft:.6,tyre:1.05}
 ];
 // Рейсовый грузовик: масса с грузом и мощность игровые. Обороты вдвое выше настоящих, под общий тахометр.
 const TRUCK={m:9000,L:4.77,front:.42,h:1,k:1.1,R:.5,gears:[4.2,2.9,2,1.4,1],back:4,fd:10.5,disp:10.8,Ie:.7,idle:1100,limit:5600,lag:.3,tq:[[600,520],[3400,637],[5200,567],[5600,420]],
@@ -47,13 +50,15 @@ function curve(t,x){
 // Машина с её регулировками. Главная пара, зацеп и посадка идут от «заводских» 3,9 · 62 % · 0 см.
 // Низкая острее слушается руля и дольше едет боком, но сильнее вязнет в рыхлом снегу.
 function car(i,c,hp,truck){
- const o=truck?TRUCK:CARS[i],L=o.L,a=L*(1-o.front),b=L-a,grip=truck?0:c.grip-62,pair=truck?1:c.gear/3.9,low=truck?0:c.lower;
+ const o=truck?TRUCK:CARS[i],studs=!truck&&c.studs,L=o.L,a=L*(1-o.front),b=L-a,grip=truck?0:c.grip-62,pair=truck?1:c.gear/3.9,low=truck?0:c.lower;
  let top=0;for(const [n,t] of o.tq)top=Math.max(top,n*t);
  const power=(o.hp||hp)*735.5,scale=power/(top*Math.PI/30),kick=clamp(power/o.m/165,.4,2);
- return{...o,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036)),
+ return{...o,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
+  // На шипах газ и руль не срывают зад, боком едут только с ручником: он держит колёса сильнее.
+  studs,hand:studs?1.1:.55,
   // Меньше зацепа — раньше уходит зад.
-  tail:o.tail+grip*.0011,fd:o.fd*pair,tune:scale,angle:(o.angle-grip*.16+(pair-1)*30+low*.4)*Math.PI/180,
-  pull:.16*(.5+.5*kick)*pair,slip:o.slip*(.5+.5*kick)*pair**1.5*(1-grip*.004),turn:o.turn*(1+.05*low),bite:o.bite*(1+.02*low),
+  tail:o.tail+grip*.0011+(studs?.22:0),fd:o.fd*pair,tune:scale,angle:(o.angle-grip*.16+(pair-1)*30+low*.4)*Math.PI/180,
+  pull:.16*(.5+.5*kick)*pair,slip:o.slip*(.5+.5*kick)*pair**1.5*(1-grip*.004)*(studs?.2:1),turn:o.turn*(1+.05*low),bite:o.bite*(1+.02*low),
   soft:o.soft*(1-.055*low),low,box:3.4*scale*Math.max(...o.tq.map(t=>t[1]))}
 }
 const ratio=(p,n)=>n?(n<0?-p.back:p.gears[Math.min(n,5)-1])*p.fd:0;
@@ -64,8 +69,8 @@ const limit=(p,n)=>n?p.limit*Math.PI/30*p.R/Math.abs(ratio(p,n)):1/0;
 function snow(loose,polish,v){
  return{mu:mix(mix(1,.8,loose),.55,polish*(1-loose)),drag:loose*(.22+.012*Math.abs(v))}
 }
-// Обочина: колёса зарываются, но трогаться можно. Пол гаража не скользит.
-const deep=v=>({mu:.85,drag:.6+.2*Math.abs(v)+.02*v*v}),floor=()=>({mu:1.8,drag:0});
+// Целина за дорогой: едет, но вязнет. По готовой колее track (0…1) легче. Пол гаража не скользит.
+const deep=(v,track=0)=>({mu:.85+.05*track,drag:(.35+.11*Math.abs(v)+.004*v*v)*(1-.45*track)}),floor=()=>({mu:1.8,drag:0});
 
 function reset(s){
  s.wF=s.wR=s.v;s.gas=0;
@@ -145,7 +150,7 @@ function step(s,p,u,ground,dt){
  let wf=s.wF/R-dt*R*Xf/If,wr=s.wR/R-dt*R*Xr/Ir,Jc=0,Jm=0,Jf=0,Jr=0;
  // С помощью тормоз не блокирует колёса дальше пятой части скорости.
  const stop=q.brake*W*.9*R,abs=(M,X,w,v,N)=>V>3?mix(M,clamp((Math.abs(X)+(Math.abs(w)-.8*Math.abs(v))*N*.5)*R,0,M),help):M;
- const brF=dt*abs(stop*.62,Xf,s.wF,fx,muF),brR=dt*(abs(stop*.38,Xr,s.wR,s.v,muR)+q.hand*W*.55*R);
+ const brF=dt*abs(stop*.62,Xf,s.wF,fx,muF),brR=dt*(abs(stop*.38,Xr,s.wR,s.v,muR)+q.hand*W*p.hand*R);
  // Полный привод Porsche: зад напрямую, перед через муфту. Ручник её размыкает.
  const joint=p.awd&&q.hand<.2?dt*(250+1100*gas)*(1-.85*Math.abs(q.key)):0;
  const Mc=g?1/(1/p.Ie+g*g/Ir):0,Mm=1/(1/If+1/Ir);

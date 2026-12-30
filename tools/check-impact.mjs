@@ -51,16 +51,15 @@ console.log('20 000 случайных ударов');
  ok('энергия, NaN, застревания',!grow&&!bad&&stuck<10,'рост энергии '+grow+' раз'+(most?' (до ×'+f(most,3)+')':'')+', NaN '+bad+', осталось глубже 12 см '+stuck)
 }
 
-console.log('Дерево и снежный вал');
+console.log('Дерево и край карты');
 {
  for(const off of [0,.8]){const a=fresh({x:off,z:4,v:12}),b=I.body(0);let first=null;for(let t=0;t<.6;t+=DT){step(a,b,[{x:0,z:0,r:.15}]);if(!first&&Math.abs(a.v)<11.9)first={v:a.v,w:a.spin*deg}}
   ok('дерево, смещение '+off+' м',first&&Math.abs(first.v)<9,'скорость 12 → '+f(first.v)+' м/с, вращение '+f(first.w,0)+' °/с')}
- // Дорога вдоль z, край как в игре.
- const road=(x,z)=>I.bank(x,z,{dist:Math.abs(x),x:0,z});
+ // Дальше 1226 м снег останавливает и поворачивает назад.
  for(const [angle,v,least] of [[10,15,.85],[20,15,.7],[45,15,.3],[90,10,0]]){
-  const q=angle/deg,a=fresh({x:-3,z:-300,yaw:q,v}),b=I.body(0);let far=0,out=0;
-  for(let t=0;t<2;t+=DT){step(a,b,[],road);far=Math.max(far,Math.abs(a.x));out=Math.max(out,Math.cos(a.yaw)*a.side-Math.sin(a.yaw)*a.v)}
-  ok('вал под '+angle+'° на '+v+' м/с',speed(a)>=v*least&&far<6.5&&out<1.5,'осталось '+f(speed(a))+' м/с, повернуло на '+f(a.yaw*deg-angle,0)+'°, отскок '+f(out)+' м/с, центр не дальше '+f(far)+' м от оси')
+  const q=angle/deg,a=fresh({x:-1222,z:-300,yaw:q,v}),b=I.body(0);let far=0,out=0;
+  for(let t=0;t<2;t+=DT){step(a,b,[],I.rim);far=Math.max(far,Math.abs(a.x));out=Math.max(out,Math.cos(a.yaw)*a.side-Math.sin(a.yaw)*a.v)}
+  ok('край под '+angle+'° на '+v+' м/с',speed(a)>=v*least&&far<1230&&out<1.5,'осталось '+f(speed(a))+' м/с, повернуло на '+f(a.yaw*deg-angle,0)+'°, отскок '+f(out)+' м/с, центр не дальше '+f(far)+' м от середины карты')
  }
 }
 
@@ -76,7 +75,7 @@ console.log('Очки: старая формула и новая на одном
 }
 
 console.log('Сеть: задержка 80 мс, разброс до 30 мс, каждый десятый пакет опаздывает ещё на 70 мс, 3 % теряется');
-const names=['clamp','pi','carImpact','carPhysics','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance'];
+const names=['clamp','pi','carImpact','carPhysics','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance','mcID','terrain46'];
 const source='let project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0;\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
  '\nreturn{state,guests,links,link,networking,receive,start(isHost,own){host=isHost;peer=own},live(on){active=on}}';
 const queue=[];let time=0;
@@ -87,7 +86,7 @@ const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};
 function player(isHost,car=0){
  const skew=rnd()*1e6,rate=1+(rnd()-.5)*1e-4,clock={now:()=>skew+time*rate},own={},state=fresh({steer:0});
  const cfg={color:'#f4f3ef',rim:0,lower:4,wing:0,kit:1,rimPaint:'',headColor:'#fff1d2',under:false,neon:'#25caff',right:0};
- const values=[clamp,Math.PI,I,physics,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false}),()=>{},()=>{},{net(){}},()=>null,clock];
+ const values=[clamp,Math.PI,I,physics,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false,root:{position:{}}}),()=>{},()=>{},{net(){}},()=>null,clock,5,()=>0];
  const p=new Function('state','save','cfg','auto',...names,source)(state,{index:car},()=>cfg,{headlights:false},...values);
  p.start(isHost,own);p.clock=clock;p.own=own;p.body=I.body(car);return p
 }

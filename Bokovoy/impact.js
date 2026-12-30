@@ -1,4 +1,4 @@
-// Удары: машина о стены, деревья и вал, машина о машину. Здесь же вес заноса для очков и движение чужих машин
+// Удары: машина о стены и деревья, машина о машину. Здесь же вес заноса для очков и движение чужих машин
 // между пакетами: удар о них считается по продлённому положению. Без three.js и без переменных игры,
 // поэтому их можно проверять в Node.js. Игра вызывает их из moveCar(), scoreDrift() и networking() в game.js.
 'use strict';
@@ -6,8 +6,9 @@ const carImpact=(()=>{
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),deg=180/Math.PI,turnTo=a=>Math.atan2(Math.sin(a),Math.cos(a));
 // Масса с водителем, момент инерции, половина ширины и длины кузова, сдвиг его середины назад от центра машины.
 // Порядок как в models, последним грузовик. Размеры сняты с моделей без зеркал.
-const bodies=[[1555,2950,.89,2.38,.13],[1555,2950,.89,2.33,.16],[1225,2000,.94,2.27,.04],[1105,1750,.83,2.06,.2],[1520,2150,.91,2.19,-.02],[7155,29000,1.28,3.86,.08]]
+const bodies=[[1555,2950,.89,2.38,.13],[1555,2950,.89,2.33,.16],[1225,2000,.94,2.27,.04],[1105,1750,.83,2.06,.2],[1520,2150,.91,2.19,-.02],[1500,2250,.97,2.27,0],[7155,29000,1.28,3.86,.08]]
  .map(([m,I,hw,hl,off])=>({m,I,hw,hl,off}));
+const TRUCK=bodies.length-1;
 const body=(i,m,I)=>{const b=bodies[i];return{x:0,z:0,yaw:0,vx:0,vz:0,w:0,im:1/(m||b.m),ii:1/(I||b.I),hw:b.hw,hl:b.hl,off:b.off}};
 
 // ---------- Касание. Нормаль всегда смотрит от препятствия к машине ----------
@@ -80,14 +81,11 @@ function part(A,B,c,limit){
  const k=Math.min(1,limit/(Math.hypot(x,z)+2*Math.abs(w)+1e-9));A.x+=x*k;A.z+=z*k;A.yaw+=w*k
 }
 
-// ---------- Снежный вал ----------
-const BANK=5.6,DEEP=1.3;
-// Куда и насколько точка зашла в снег за краем посёлка или лесной дороги. road — ответ projectRoad().
-function bank(x,z,road){
- const X=Math.abs(x),Z=Math.abs(z),town=Math.max(X,Z)-175,p=road.dist-BANK;
- if(town<=0||p<=0)return null;
- return p<town?{p,x:(road.x-x)/road.dist,z:(road.z-z)/road.dist}:{p:town,x:X>Z?-Math.sign(x):0,z:X>Z?0:-Math.sign(z)}
-}
+// ---------- Край карты ----------
+// Через валы и сугробы ездят, их высота и сопротивление — в terrain46() и snowForces() из game.js. Глубокий снег,
+// из которого машину возвращает назад, остался только на краю мира.
+const RIM=1226,DEEP=1.3;
+function rim(x,z){const X=Math.abs(x),Z=Math.abs(z),p=Math.max(X,Z)-RIM;return p>0?{p,x:X>Z?-Math.sign(x):0,z:X>Z?0:-Math.sign(z)}:null}
 // Рыхлый снег только отнимает скорость, наружу не выбрасывает. Глубже DEEP он как стена.
 function plough(A,dt,edge){
  let hard=0,snow=0;const a=frame(A);
@@ -107,7 +105,7 @@ function plough(A,dt,edge){
 }
 
 // Один шаг машины car (x, z, yaw, v, side, spin). A — её кузов из body(), solids — препятствия рядом:
-// {x,z,hw,hl,yaw} или {x,z,r}; rivals — чужие машины из track(); edge(x,z) — снег за дорогой, см. bank().
+// {x,z,hw,hl,yaw} или {x,z,r}; rivals — чужие машины из track(); edge(x,z) — снег за дорогой, см. rim().
 // Возвращает скорость удара о твёрдое, о снег и о машину, м/с.
 function move(car,dt,A,solids,edge,rivals){
  const s=Math.sin(car.yaw),c=Math.cos(car.yaw);
@@ -199,6 +197,6 @@ function track(i){
  };
  return o
 }
-return{bodies,body,boxBox,boxRound,solve,part,bank,move,slideWorth,path,lag,track}
+return{bodies,TRUCK,body,boxBox,boxRound,solve,part,rim,move,slideWorth,path,lag,track}
 })();
 if(typeof module==='object')module.exports=carImpact;
