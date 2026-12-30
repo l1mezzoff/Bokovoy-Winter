@@ -5,3 +5,4 @@
 *.min.js -diff
 Bokovoy/iris-data.js -diff
 Bokovoy/porsche-data.js -diff
+Bokovoy/sedans-data.js -diff

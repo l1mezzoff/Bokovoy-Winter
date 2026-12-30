@@ -1,6 +1,6 @@
 # Боковой • Зимний сезон
 
-Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери Trueno AE86 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
+Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери ВАЗ-2107 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
 
 Текущая версия: **0.41 • Указатель**. Это прототип.
 
@@ -54,11 +54,14 @@
   - `russo-*.woff2`, `dela-jp.woff2` — шрифты меню, их лицензия в `FONTS-LICENSE.txt`
   - `iris-data.js` — модель Silvia S13
   - `porsche-data.js` — модель Porsche 911, её лицензия в `PORSCHE-LICENSE.txt`
+  - `sedans-data.js` — модели Mark II, Chaser и ВАЗ-2107, их авторы и лицензия в `CARS-LICENSE.txt`
   - `taiga.png`, `bough.png` — деревья и ветки
   - остальные `.js` и `.dll` — готовые библиотеки, их не меняем
 - `launcher/` — исходник запускалки `Bokovoy.exe`, она открывает окно с игрой
   - `Bokovoy.cs` — код на C#
   - `build.bat` — собирает `Bokovoy.exe` и `Bokovoy-Fast.exe`; нужен, только если менялся `Bokovoy.cs`
+- `source/cars/` — исходные модели Mark II, Chaser и ВАЗ-2107
+- `tools/pack-sedans.mjs` — собирает из них `sedans-data.js`; нужен Node.js и только если менялись модели
 - `КАК-ОБНОВЛЯТЬ.md` — как выложить новую версию
 
 ## Использованные материалы
@@ -66,4 +69,7 @@
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
 - Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
 - Шрифты меню — [Russo One](https://fonts.google.com/specimen/Russo+One) автора Jovanny Lemonad и [Dela Gothic One](https://github.com/syakuzen/DelaGothic) авторов The Dela Gothic Project, [SIL OFL 1.1](https://openfontlicense.org). Тексты лицензий — в [FONTS-LICENSE.txt](Bokovoy/FONTS-LICENSE.txt).
-- Визуальный ориентир для кузова Mark II — [модель «Mark 2»](https://sketchfab.com/3d-models/mark-2-9787ff877ca346dcae8386b3836906ea) автора Blender modeler, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Геометрия в игре создана вручную, сетка и текстуры автора не использованы.
+- Кузова, салоны и колёса трёх машин, все по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Модели разделены на панели и доработаны для игры, список изменений — в [CARS-LICENSE.txt](Bokovoy/CARS-LICENSE.txt).
+  - Mark II — [«Toyota Mark II Jzx100»](https://sketchfab.com/3d-models/toyota-mark-ii-jzx100-383483429d0e43378b7e049804b08fc4) автора own.guest
+  - Chaser — [«Toyota Chaser»](https://sketchfab.com/3d-models/toyota-chaser-7e856b85c32a40bea7a88b5852ded4a9) автора Blue3D
+  - ВАЗ-2107 — [«Vaz 2107»](https://sketchfab.com/3d-models/vaz-2107-4315e4d4f2aa48a7afe22ae759931f23) автора mamont nikita (tnikita)
