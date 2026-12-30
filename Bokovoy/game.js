@@ -4016,40 +4016,73 @@ a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;return d
 }
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
-let X=a.x+dt*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side),Z2=a.z+dt*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side);
-let hit=bump(X,Z2,a.yaw);
-if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)gameHud.lost();chain=0}else{a.x=X;a.z=Z2}
-return hit
+ const i=truckMode?5:save.index;
+ if(hull.i!==i||hull.m!==a.mass)hull={i,m:a.mass,o:carImpact.body(i,a.mass,a.inertia)};
+ const {hard,snow}=carImpact.move(a,dt,hull.o,solidsNear(a),edge43,rivals43(a)),now=performance.now(),speed=Math.max(hard,snow*.5);
+ // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
+ if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
+ if(hard>3.5){if(chain>5)gameHud.lost();chain=0}
+ return hard>.6
 }
-// Угол и очки за занос.
+let hull={},touchAt=-1e4;
+const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>175?carImpact.bank(x,z,projectRoad(x,z)):null;
+// Всё твёрдое рядом с машиной в виде, который понимает carImpact.move(). Состав тот же, что в collision().
+function solidsNear(a){
+ const out=[],R=4.7;if(Math.max(Math.abs(a.x),Math.abs(a.z))>182)return out;
+ for(const b of obstacles)if(Math.abs(a.x-b.x)<b.w+R&&Math.abs(a.z-b.z)<b.d+R)out.push({x:b.x,z:b.z,hw:b.w,hl:b.d});
+ for(const b of stores10)if(Math.abs(a.x-b.x)<R+2&&Math.abs(a.z-b.front)<R+2){
+  const q=b.door.rotation.y;out.push({x:b.x-.89+.89*Math.cos(q),z:b.front-.89*Math.sin(q),hw:.89,hl:.06,yaw:q})
+ }
+ if(isShopPoint(a.x,a.z)){const p=parked05.position;out.push({x:p.x,z:p.z,hw:.926,hl:2.3})}
+ const seen=new Set();
+ for(const k of [-2,0,2]){const near=hardGrid.get(keyAt(a.x+k*Math.sin(a.yaw),a.z+k*Math.cos(a.yaw)));if(near)for(const t of near)if((a.x-t.x)**2+(a.z-t.z)**2<R*R)seen.add(t)}
+ for(const t of seen)out.push({x:t.x,z:t.z,r:.15});
+ return out
+}
+// Чужие машины, о которые сейчас можно удариться. В гараже и у тех, от кого давно нет пакетов, кузова нет.
+function rivals43(a){
+ const out=[],now=performance.now();
+ for(const {ride:o} of guests.values())if(now-o.last<700&&!isShopPoint(a.x,a.z)&&Math.hypot(o.x-a.x,o.z-a.z)<12&&!isShopPoint(o.x,o.z))out.push(o);else o.apart=false;
+ return out
+}
+// Угол и очки за занос: метры боком, дороже под хорошим углом, почти даром на одном месте.
+const path43=carImpact.path();
 function scoreDrift(dt,a,abs,street,hit){
 angle=Math.atan2(Math.abs(a.side),Math.max(.5,abs))*180/pi;
-if(!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
-chain+=dt*abs*angle*.32;grace=1.35;
+const straight=path43(a.x,a.z,dt),V=Math.hypot(a.v,a.side);
+if(!truckMode&&angle>11&&angle<82&&a.v>0&&V>4&&street&&!hit){
+chain+=dt*V*carImpact.slideWorth(angle)*straight;grace=1.35;
 }else{grace-=dt;if(grace<0)payDrift()}
 }
 let peer=null,links=new Set(),guests=new Map(),host=false,room='',sendAt=0,netStatus='',connecting=0;
 function info(s){netStatus=s;gameMenu.net()}
 function drop(id){let p=guests.get(id);if(p){disposeCar(p.auto);guests.delete(id)}}
 function leave(){let old=peer;peer=null;room='';connecting=0;links.clear();if(old)old.destroy();for(let key of [...guests.keys()])drop(key);info('')}
-function receive(id,data){
-if(typeof id!='string'||id.length>64||!Array.isArray(data)||![12,15,16].includes(data.length)||!data.every(Number.isFinite))return;
-let [x,z,yaw,steer,i,color,rim,lower,wing,kit,drift,lights,rimRGB=-1,headRGB=0xfff1d2,underglow=-1,right=0]=data;if(right!==0&&right!==1)return;
+// n — номер пакета у хозяина машины, age — сколько мс назад она там была.
+function receive(id,n,age,data){
+if(typeof id!='string'||id.length>64||!Number.isInteger(n)||n<0||n>1e9||!Number.isFinite(age)||age<0||age>3000||!Array.isArray(data)||data.length!==20||!data.every(Number.isFinite))return;
+let [x,z,yaw,steer,i,color,rim,lower,wing,kit,drift,lights,rimRGB,headRGB,underglow,right,v,side,spin,live]=data;if(right!==0&&right!==1||live!==0&&live!==1)return;
+if(Math.abs(v)>90||Math.abs(side)>90||Math.abs(spin)>15)return;
 if(![rimRGB,headRGB,underglow].every(x=>Number.isInteger(x)&&x>=-1&&x<=0xffffff)||headRGB<0||!Number.isInteger(wing)||wing<0||wing>3)return;
 if(Math.abs(x)>1250||Math.abs(z)>1250||Math.abs(yaw)>1e6||!Number.isInteger(i)||i<0||i>=models.length||!Number.isInteger(rim)||rim<0||rim>5||color<0||color>16777215||lower<0||lower>11)return;
-let p=guests.get(id),key=data.slice(4,10).concat(data.slice(12)).join(',');
+let p=guests.get(id),key=data.slice(4,10).concat(data.slice(12,16)).join(','),now=performance.now();
+// Пакеты приходят не по порядку: старый и повторный не нужны. Счёт может начаться заново после обрыва связи.
+if(p&&(n===p.n||n<p.n&&now-p.last<2000))return;
 if(!p&&guests.size>=7)return;
-if(!p||key!==p.key&&performance.now()-p.built>450){
-drop(id);p={auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:performance.now()};guests.set(id,p)}
-p.auto.headlights=!!lights;Object.assign(p,{tx:x,tz:z,ty:yaw,steer,drift,last:performance.now()});return true
+if(!p||key!==p.key&&now-p.built>450){
+const ride=p&&p.i===i?p.ride:carImpact.track(i);drop(id);p={i,ride,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p)}
+p.ride.put({x,z,yaw,v,side,spin},now-age,live===1,now);
+p.auto.headlights=!!lights;Object.assign(p,{n,at:now-age,data,steer,drift,last:now});return true
 }
 function link(c,owner){
 if(peer!==owner||links.size>=7){c.close();return}
-let then=0;
+c.lag=carImpact.lag();
 c.on('open',()=>{if(peer!==owner||links.size>=7){c.close();return}links.add(c);connecting=0;info(host?'Подключено друзей: '+links.size:'Соединение установлено');notice('Подключение установлено')});
-c.on('data',msg=>{if(peer!==owner||performance.now()-then<18)return;then=performance.now();
-if(host){if(receive(c.peer,msg))guests.get(c.peer).msg=msg}
-else if(Array.isArray(msg)&&msg.length<=8){for(let row of msg)if(Array.isArray(row)&&row.length===2)receive(row[0],row[1])}});
+// Пакет: версия, часы отправителя, эхо для замера задержки, строки машин [кто, номер, возраст, данные].
+c.on('data',msg=>{if(peer!==owner)return;
+if(!Array.isArray(msg)||msg.length!==5||msg[0]!==NET43||!msg.slice(0,4).every(Number.isFinite)||!Array.isArray(msg[4])||msg[4].length>8){if(!c.old){c.old=true;info('У друга другая версия игры')}return}
+const [,t,echo,wait,rows]=msg,late=c.lag.read(performance.now(),t,echo,wait);
+for(const row of host?rows.slice(0,1):rows)if(Array.isArray(row)&&row.length===4)receive(host?c.peer:row[0],row[1],row[2]+late,row[3])});
 c.on('close',()=>{if(peer!==owner)return;links.delete(c);drop(c.peer);info(host?'Подключено друзей: '+links.size:'Связь прервана. Выйди и подключись снова.')});
 c.on('error',()=>{if(peer===owner)info('Ошибка соединения. Проверьте сеть и код.')})}
 function connect(code){
@@ -4060,18 +4093,21 @@ p.on('connection',c=>{if(host)link(c,p);else c.close()});
 p.on('error',e=>{if(peer!==p)return;let s=e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type;if(connecting)failed(s);else info(s)})}
 // Вход не удался: закрываем попытку, чтобы в меню снова появилось поле с кодом.
 function failed(s){let code=host?'':room;leave();info(s);if($('code'))$('code').value=code}
+const NET43=43;let sent43=0;
 function networking(now,dt){
 if(connecting&&now-connecting>18000)failed('Нет ответа. Проверьте код и доступ к сети.')
-if(links.size&&(project||host)&&now>sendAt){
-let c=cfg(),a=state,data=[a.x,a.z,a.yaw,a.steer,save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+auto.headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right];
-sendAt=now+50;
+if(links.size&&now>sendAt){
+// Пока игрок в меню или идёт пешком, машина стоит, а скорость в state остаётся прежней.
+const live=active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop,cut=(v,k,m)=>live?clamp(Math.round(v*k)/k,-m,m):0;
+let c=cfg(),a=state,data=[Math.round(a.x*1e3)/1e3,Math.round(a.z*1e3)/1e3,Math.round(a.yaw*1e4)/1e4,Math.round(a.steer*1e3)/1e3,save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+auto.headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right,cut(a.v,1e3,90),cut(a.side,1e3,90),cut(a.spin,1e4,15),+live];
+sendAt=now+50;sent43++;const mine=project?[['host',sent43,0,data]]:[];
 for(let conn of links)if(conn.open&&conn.bufferSize<3){
-let packet=data;if(host){packet=project?[['host',data]]:[];for(let link of links)if(link!==conn&&guests.get(link.peer)?.msg)packet.push([link.peer,guests.get(link.peer).msg])}
-try{conn.send(packet)}catch{}}
+const rows=[...mine];if(host)for(let link of links){const p=guests.get(link.peer);if(link!==conn&&p)rows.push([link.peer,p.n,Math.max(0,Math.round(now-p.at)),p.data])}
+try{conn.send([NET43,Math.round(now),...conn.lag.echo(now),rows])}catch{}}
 }
 for(let [id,p] of guests){if(now-p.last>5000){drop(id);continue}
-const k=1-Math.exp(-dt*13),dx=(p.tx-p.x)*k,dz=(p.tz-p.z)*k;
- const dy=Math.atan2(Math.sin(p.ty-p.yaw),Math.cos(p.ty-p.yaw))*k,h=p.yaw+.5*dy;
+const o=p.ride;o.frame(now,dt);
+ const dx=o.x-p.x,dz=o.z-p.z,dy=Math.atan2(Math.sin(o.yaw-p.yaw),Math.cos(o.yaw-p.yaw)),h=p.yaw+.5*dy;
  const ang=clamp(p.steer,-1,1)*.53;
  if(Math.hypot(dx,dz)<Math.max(4,dt*100))roll33(p.auto,-dx*Math.sin(h)-dz*Math.cos(h),dx*Math.cos(h)-dz*Math.sin(h),dy,ang,false);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
