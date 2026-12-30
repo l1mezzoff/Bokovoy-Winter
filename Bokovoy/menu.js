@@ -157,52 +157,29 @@ function key(e){
  else if(c==='Escape'){stop();if(!e.repeat)enter(0)}
 }
 
-// ---------- Ночной гараж за меню ----------
-let hot,cold,tubes,sign,dark=false,eye;const lamps=new Set(),panes=new Set(),boards=[];
-function build(){
- eye=V();hot=new T.PointLight(0xff5a24,0,15,1.35);cold=new T.PointLight(0x25caff,0,15,1.35);scene.add(hot,cold);
- tubes=group(scene);tubes.visible=false;
- const map=tex(1024,320,(g,w)=>{g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
-  const neon=(s,y,font,col,lw)=>{g.font=font;for(const [blur,a,k] of [[46,.9,1],[18,1,1],[0,1,.5]]){g.shadowColor=col;g.shadowBlur=blur;g.globalAlpha=a;g.strokeStyle=k===1?col:'#fff';g.lineWidth=lw*k;g.strokeText(s,w/2,y)}};
-  neon('БОКОВОЙ',118,'italic 900 150px Arial','#ff5a24',9);neon('БЕРЁЗОВКА',252,'700 62px Arial','#25caff',6)});
- sign=new T.Mesh(new T.PlaneGeometry(4.6,1.44),new T.MeshBasicMaterial({map,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
- sign.rotation.y=pi;tubes.add(sign);
- for(const [x,c] of [[-10.45,0x25caff],[6.45,0xff5a24]])box(tubes,lit(c),x,4.05,30.4,.05,.05,12.6);
- // Лампы под потолком, стёкла и таблички «СБОРКА», которые ночью закрывает неон.
- bayRoom.traverse(o=>{if(!o.isMesh)return;const m=o.material;
-  if(m.isMeshBasicMaterial){const h=m.color.getHex();if(h===0xfff5dc)lamps.add(m);if(h===0xb4ccd6)panes.add(m)}
-  if(m.map&&o.position.z>37&&o.position.y>2.6)boards.push(o)})
-}
-const inGarage=()=>shown()&&isShopPoint(state.x,state.z);
-// Включает или выключает ночь. next12=-1 просит часы игры сразу пересчитать обычный свет.
-function dusk(){
- const on=inGarage();
- // У каждого бокса вывеска висит там, где её не закрывает щит.
- if(on){const first=save.index===3;sign.position.set(first?-1.86:-8.35,first?3.42:3.9,36.55);sign.scale.setScalar(first?1:.85)}
-if(on===dark)return;dark=on;next12=-1;tubes.visible=on;
- for(const m of lamps)m.color.setHex(on?0x3a3f52:0xfff5dc);for(const m of panes)m.color.setHex(on?0x121c38:0xb4ccd6);
- for(const o of boards)o.visible=!on;if(!on)hot.intensity=cold.intensity=0
+// ---------- Гараж за меню ----------
+// Гараж светит сам (shopLight в game.js). Меню добавляет машине оранжевый и голубой контур.
+let hot,cold,eye;
+function build(){eye=V();hot=new T.PointLight(0xff5a24,0,15,1.35);cold=new T.PointLight(0x25caff,0,15,1.35);scene.add(hot,cold)}
+function stage(){
+ const on=shown()&&isShopPoint(state.x,state.z),right=on&&save.index!==3;
+ hot.intensity=on?15:0;cold.intensity=on?15:0;
+ // Пешком вывеска висит между боксами. В меню у бокса 02 это место закрыто щитом.
+ neon07.position.set(right?-9.35:-2.05,3.42,37.1);neon07.scale.setScalar(right?.68:1)
 }
 
 return{
  get motorVolume(){return own.motor/100},
- get night(){return dark},
  start(){root=document.createElement('section');$('menu').appendChild(root);build();listen();still()},
  // Открыть меню; id сразу открывает раздел.
- open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;dusk();draw(true)},
- close(){$('menu').hidden=true;$('hud').hidden=clean;dusk();document.activeElement?.blur()},
+ open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;stage();draw(true)},
+ close(){$('menu').hidden=true;$('hud').hidden=clean;stage();document.activeElement?.blur()},
  key,sound,
  // Сеть сообщила новость: обновить раздел «Друзья», если он на экране.
  net(){if(!root||!shown()||open!=='crew')return;if(inRoom!==!!peer)draw();else say(netStatus)},
  // Угол камеры вокруг машины. Границы не пускают её за стеллажи.
  angle(t,base,from=-Infinity,to=Infinity){orbit=clamp(orbit,from-base,to-base);return base+orbit+(idle?Math.sin(t*.23)*.1:0)},
- // Свет ночного гаража. Вызывается каждый кадр перед отрисовкой, после обычного света.
- light(){
-  if(!dark)return;
-  ambient12.intensity=.34;ambient12.color.setHex(0x6d86d8);sun.intensity=.05;scene.fog.color.setHex(0x0c1326);
-  room12.intensity=9;room12.color.setHex(0xffc890);room12.position.set(state.x,4.1,state.z-.4);
-  hot.position.copy(cam.localToWorld(eye.set(-3.4,.5,-4.1)));hot.intensity=17;
-  cold.position.copy(cam.localToWorld(eye.set(3.9,.7,-4.6)));cold.intensity=19
- }
+ // Контурный свет идёт за камерой. Вызывается каждый кадр перед отрисовкой.
+ light(){if(hot.intensity){hot.position.copy(cam.localToWorld(eye.set(-3.4,.5,-4.1)));cold.position.copy(cam.localToWorld(eye.set(3.9,.7,-4.6)))}}
 }
 })();
