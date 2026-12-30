@@ -1,0 +1,50 @@
+/* Ноутбук (N): покупка машин и тюнинга. Разметку создаёт game.js, общие детали в panels.css. */
+#notebook{position:fixed;inset:0;display:grid;grid-template-rows:74px 1fr;grid-template-columns:1fr clamp(378px,32vw,524px);z-index:20;color:#eff4fa}
+#notebook header{display:flex;align-items:center;background:#101722;padding:0 2.2vw;grid-column:span 2;gap:24px;border-bottom:1px solid #ffffff15}
+#notebook header strong{font:italic 1000 29px Arial;letter-spacing:-1.7px}
+#notebook header strong span{color:#ff633b}
+#notebook em,#showcase small{color:#afbdcc;font:700 12px 'Segoe UI';letter-spacing:2px}
+#pcCash{margin-left:auto;color:#f5f6ea;font:italic 800 24px Arial}
+#notebook button{margin:0;line-height:1.1;border-radius:7px}
+#notebook button:not(:disabled):hover{background-color:#2b3c52}
+#notebook button:focus-visible{outline:2px solid #fff}
+#notebook #leavePC,#notebook #pcReset{background:#121c2996;border-color:#fff3;color:#e3edf6;padding:10px 15px}
+#notebook #leavePC:hover,#notebook #pcReset:hover{background:#344658}
+#showcase{position:relative;cursor:grab;overflow:hidden;touch-action:none;background:linear-gradient(180deg,#0c131d77 0%,transparent 23%,transparent 73%,#0a111c88)}
+#showcase:active{cursor:grabbing}
+.sampleLabel{position:absolute;top:6%;left:5.2%;pointer-events:none}
+#notebook .sampleLabel small{color:#ff976d}
+#notebook .sampleLabel h2{margin:4px 0;font:italic 900 clamp(34px,4.1vw,76px)/1 Arial;letter-spacing:-.05em}
+.sampleTools{position:absolute;bottom:5%;left:5.2%;display:flex;align-items:center;gap:18px;color:#bfccda;font-weight:600;font-size:13px}
+#catalogPanel{min-height:0;display:flex;flex-direction:column;background:#141e2b;box-shadow:-14px 0 42px #04112622;border-left:1px solid #ffffff14}
+#catalogPanel nav{display:flex;gap:0;justify-content:space-between;padding:0 6%;border-bottom:1px solid #344051}
+#catalogPanel nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:#aab8c9;padding:21px 0 17px;font-size:14px}
+#catalogPanel nav button.picked{color:#fff;border-color:#ff7248}
+#shelf05{padding:6%;flex:1;overflow:auto;scrollbar-color:#556271 #151d29;scrollbar-width:thin}
+#shelf05 h2{margin:0 0 8px;font-size:clamp(21px,1.85vw,32px);line-height:1.18;letter-spacing:-.7px}
+#shelf05 p{color:#a7bacb;font-size:14px;margin:6px 0 19px}
+.products05,.paints05{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
+.paints05{grid-template-columns:repeat(4,1fr);gap:7px}
+#shelf05 button{background:#1b2939;border:1px solid #374556;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding:10px 5px;font-weight:600}
+#shelf05 button.picked{background:#3a2a27;border-color:#fa754d;box-shadow:inset 0 0 0 1px #ff7145}
+#shelf05 svg{display:block;width:auto;height:clamp(46px,7.2vh,80px)}
+#shelf05 button span{font-size:13px;color:#b5c3d1}
+#shelf05 .paints05 button{font-size:12px;padding:6px 3px 8px;gap:6px}
+.paints05 i{width:88%;height:clamp(25px,5vh,57px);border-radius:4px;background:linear-gradient(155deg,#ffffff33,transparent 37%,#0002 80%,#fff2),var(--enamel);box-shadow:inset 0 0 0 1px #fff2}
+.custom05{margin:17px 0 0;padding:10px 14px;background:#1a2532;cursor:pointer;border:1px solid #ffffff1a;border-radius:6px;font-size:14px}
+#catalogPanel footer{background:#0e1723;padding:4.7% 6%;border-top:1px solid #ffffff18}
+#buyInfo{display:flex;justify-content:space-between;align-items:center;font-size:19px}
+#buyInfo span,#buyTip{font-size:13px;color:#aab9c8}
+#notebook #buy05{display:block;width:100%;margin:16px 0 10px;padding:15px 4px;background:#ff7045;color:#191c22;font-size:17px;border:none}
+#notebook #buy05:not(:disabled):hover{background:#ff926e}
+#notebook #buy05:disabled{background:#293746;color:#a4b4c7;cursor:default}
+#buyTip{min-height:19px}
+@media(max-height:740px){#notebook{grid-template-rows:55px 1fr}#catalogPanel nav button{padding:13px 0}#shelf05{padding-block:13px}#catalogPanel footer{padding-block:12px}#notebook #buy05{padding:11px 0;margin:9px 0}#shelf05 p{margin:4px 0 10px}.paints05 i{height:25px}#shelf05 .products05 button{padding:5px}#shelf05 svg{height:41px}.custom05{padding:4px 11px;margin-top:8px}#shelf05 .paints05 button{padding:4px 3px 6px}}
+#notebook #categories{gap:8px;padding:0 5%}
+#notebook #categories button{font-size:clamp(12px,.97vw,15px)}
+#autos06{display:grid;gap:12px}
+#shelf05 #autos06 button{display:flex;flex-direction:row;align-items:center;justify-content:space-between;text-align:left;padding:17px 14px;gap:8px;border-left:5px solid var(--finish)}
+#autos06 b{font-size:19px}
+#autos06 small{margin-top:5px;display:block;font:13px 'Segoe UI';color:#b4becb}
+#autos06 strong{font:700 16px 'Segoe UI';color:#ffd2af}
+@media(max-height:740px){#shelf05 #autos06 button{padding:10px 12px}#notebook #autos06{gap:7px}}
