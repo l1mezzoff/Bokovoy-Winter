@@ -2534,19 +2534,20 @@ function task10(){
  return '<small>'+(truckMode?'ДАЛЬНОБОЙ  ·  5 000 ₽':'КУРЬЕР  ·  1 500 ₽')+'</small><h3>'+name+' · '+dist+' м</h3>'+text
 }
 
+// Задевает ли препятствие машина (или грузовик), если поставить её в эту точку.
+function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode?1.26:.88))}
 function nearest(){let a=state,best=Infinity,p;
-for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b.z+b.d-3),d=Math.hypot(a.x-x,a.z-z);if(d<best){best=d;p={x,z}}}
+for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b.z+b.d-3),d=Math.hypot(a.x-x,a.z-z);if(d<best&&!isShopPoint(x,z)&&!bump(x,z,a.yaw)){best=d;p={x,z}}}
 let near=projectRoad(a.x,a.z);if(near.dist<best){
  p={x:near.x,z:near.z,yaw:near.yaw+(Math.cos(near.yaw-a.yaw)<0?pi:0)}
 }
 last=null;Object.assign(a,p,{v:0,side:0,spin:0});walking=false;chain=0}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
- if(!manual){manual=true;chosen=0}
  if(n<0&&state.v>1||n>0&&state.v<-1)return notice('Сначала остановись');
  let limit=[0,15,28,41,54,76][Math.abs(n)]*3.9/cfg().gear;
  if(n&&Math.abs(state.v)>limit*1.1)return notice('Высокие обороты • сбрось скорость');
- chosen=n;shiftRelease=.145;notice('МКПП  ·  '+(n<0?'R':n===0?'Нейтраль':n))
+ manual=true;chosen=n;shiftRelease=.145;notice('МКПП  ·  '+(n<0?'R':n===0?'Нейтраль':n))
 }
 function control(cmd){
  if(cmd==='KeyY'&&!walking&&!truckMode){state.steer=0;notice('Колёса прямо');return}
@@ -3635,6 +3636,10 @@ function irisSwitch(i,other){
  for(let arr of [normalStock,normalLift,normalSpare,irisStock,irisLift,irisSpare,flatStock,flatLift,flatSpare])for(let o of arr)o.visible=false;
  for(let p of [...normalParts,...irisParts,...flatParts])p.g.visible=false;
  setList(i);stock=i===2?irisStock:i===flatSix?flatStock:normalStock;liftParts=i===2?irisLift:i===flatSix?flatLift:normalLift;spareParts05=other===2?irisSpare:other===flatSix?flatSpare:normalSpare;
+ tintShop()
+}
+// Цвет и сторона руля у деталей на полках и подъёмнике, как в настройках машины.
+function tintShop(){
  flatShop.rim.color.set(save.cars[flatSix].rimPaint||0xcfd4d8);flatShop.rimBody.color.set(save.cars[flatSix].rimPaint||0x23272c);
  const c=save.cars[2];irisShop['01 | Iris violet satin'].color.set(c.color);irisShop['JDM • Bronze'].color.set(c.rimPaint||'#855f39');
  for(let p of irisParts.slice(irisBase)){
@@ -3686,6 +3691,7 @@ function attachPanels06(source,targets,activeSide){
  }
 }
 function arrange05(){
+ tintShop();
  const i=save.index,other=other05(),owned=other!==null,oppositeReady=owned&&done05(other);
  const seats05=p=>['Водительское сиденье','Пассажирское сиденье','Рулевая колонка','Руль'].includes(p.name);
  for(let p of parts.filter(seats05))p.g.position.x=liftParts[p.id].position.x=p.xyz.x*(cfg().right?-1:1);
@@ -3760,10 +3766,11 @@ function cacheShelves061(){
  }
 }
 function shelfTarget061(){
- if(walk.equals(lastAim061)&&lastYaw061===heading&&lastPitch061===pitch)return aimed061;
- lastAim061.copy(walk);lastYaw061=heading;lastPitch061=pitch;
+ const from=follow13?cam.position:walk;
+ if(from.equals(lastAim061)&&lastYaw061===heading&&lastPitch061===pitch)return aimed061;
+ lastAim061.copy(from);lastYaw061=heading;lastPitch061=pitch;
  const c=Math.cos(pitch);
- shelfRay061.origin.copy(walk);shelfRay061.direction.set(-Math.sin(heading)*c,Math.sin(pitch),-Math.cos(heading)*c);
+ shelfRay061.origin.copy(from);shelfRay061.direction.set(-Math.sin(heading)*c,Math.sin(pitch),-Math.cos(heading)*c);
  let winner=-1,best=Infinity;
  for(let id=0;id<stock.length;id++){
   let m=stock[id];if(!m.visible||ready[id])continue;
@@ -4162,11 +4169,12 @@ function category05(key){
 
 function openPC05(key='color'){
  if(shop||notebook)return;
+ if(jobActive){play();notice('J  ·  Сначала заверши заказ или откажись');return}
  if(Math.abs(state.v)>.62&&active&&!walking){notice('Остановись у гаража');return}
  if(!inBay()||!isShopPoint(state.x,state.z))enterGarage();
  if(pending!==cfg().turbo){pending=cfg().turbo;work=0}
  putAway05();carry=-1;liveTurn=0;refreshBay();drag=false;held={};
- notebook=true;active=false;document.exitPointerLock?.();$('notice').textContent='';
+ lighting.hidden=true;notebook=true;active=false;document.exitPointerLock?.();$('notice').textContent='';
  $('menu').hidden=$('hud').hidden=true;catalog.hidden=false;category05(key);
  if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
 }
@@ -4231,7 +4239,7 @@ function restoreFinish05(){
  if(!inHand05||inHand05.index!==save.index)return;
  let c=cfg();
  if(inHand05.key==='color'){auto.paint.color.set(c.color);bare05.paint.color.set(c.color)}
- if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
+ if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[save.index===2?0x856244:save.index===flatSix?0xcfd4d8:0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
 }
 function putAway05(){
  restoreFinish05();inHand05=null;applying05=false;package05.visible=false;fitTime05=0
@@ -4288,6 +4296,8 @@ function roll33(o,travel,lateral,turn,angle,locked){
   t.wheel.rotation.x=(t.wheel.rotation.x-ds/radius)%(2*pi)
  }
 }
+// Выплата за серию заноса: когда занос закончился или игрок вышел из машины.
+function payDrift(){if(chain>0){let n=Math.floor(chain);bank+=n;save.best=Math.max(save.best,n);save.cash+=n;chain=0;persist();if(n>5)notice('Занос   +'+n+' ₽')}}
 function drive(dt){
 if(!project&&!truckMode){enterGarage();return}if(held.KeyW||held.ArrowUp)hoodOpen=false;let a=state,c=cfg(),u=+(held.KeyW||held.ArrowUp||0),b=+(held.KeyS||held.ArrowDown||0),s=+(held.KeyA||held.ArrowLeft||0)- +(held.KeyD||held.ArrowRight||0),e=!!held.Space,v=a.v,abs=Math.abs(v),ratio=truckMode?1:c.gear/3.9;
 let street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
@@ -4306,12 +4316,12 @@ let d=a.spin*dt,sv=a.side;
 a.side=(sv*Math.cos(d)+v*Math.sin(d))*Math.exp(-dt*(street?snowGrip*(e?.54:(1.35+c.grip*.043)*(1-.69*slide)):3.35));
 a.v=v*Math.cos(d)-sv*Math.sin(d);a.yaw+=d;
 let X=a.x+dt*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side),Z2=a.z+dt*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side);
-let hit=(truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(X+k*1.38*Math.sin(a.yaw),Z2+k*1.38*Math.cos(a.yaw),truckMode?1.26:.88));
-if(hit){a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)notice('Касание! Серия сброшена');chain=0}else{a.x=X;a.z=Z2}
+let hit=bump(X,Z2,a.yaw);
+if(hit){a.yaw-=d;a.v*=-.23;a.side*=-.24;a.spin=0;if(chain>5)notice('Касание! Серия сброшена');chain=0}else{a.x=X;a.z=Z2}
 angle=Math.atan2(Math.abs(a.side),Math.max(.5,abs))*180/pi;
 if(!truckMode&&angle>11&&angle<82&&abs>4&&street&&!hit){
 chain+=dt*abs*angle*.32;grace=1.35;
-}else{grace-=dt;if(grace<0&&chain>0){let n=Math.floor(chain);bank+=n;save.best=Math.max(save.best,n);save.cash+=n;chain=0;persist();if(n>5)notice('Занос   +'+n+' ₽')}}
+}else{grace-=dt;if(grace<0)payDrift()}
 
 if(!truckMode)roll33(auto,hit?0:dt*a.v,hit?0:dt*a.side,d,a.steer*.53,e)
 }
@@ -4344,14 +4354,16 @@ host=!code;room=code||Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'A
 let p=peer=new Peer(host?'bok4-'+room:undefined,{secure:true,debug:0});connecting=performance.now();page();info('Соединение…');
 p.on('open',()=>{if(peer!==p)return;if(host){connecting=0;info('Код комнаты  '+room+'  ·  Ждём друзей')}else link(p.connect('bok4-'+room,{serialization:'json'}),p)});
 p.on('connection',c=>{if(host)link(c,p);else c.close()});
-p.on('error',e=>{if(peer===p)info(e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type)})}
+p.on('error',e=>{if(peer!==p)return;let s=e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type;if(connecting)failed(s);else info(s)})}
+// Вход не удался: закрываем попытку, чтобы в меню снова появилось поле с кодом.
+function failed(s){let code=host?'':room;leave();info(s);if($('code'))$('code').value=code}
 function networking(now,dt){
-if(connecting&&now-connecting>18000){info('Нет ответа. Проверьте код и доступ к сети.');connecting=0}
-if(links.size&&project&&now>sendAt){
+if(connecting&&now-connecting>18000)failed('Нет ответа. Проверьте код и доступ к сети.')
+if(links.size&&(project||host)&&now>sendAt){
 let c=cfg(),a=state,data=[a.x,a.z,a.yaw,a.steer,save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+auto.headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right];
 sendAt=now+50;
 for(let conn of links)if(conn.open&&conn.bufferSize<3){
-let packet=data;if(host){packet=[['host',data]];for(let link of links)if(link!==conn&&guests.get(link.peer)?.msg)packet.push([link.peer,guests.get(link.peer).msg])}
+let packet=data;if(host){packet=project?[['host',data]]:[];for(let link of links)if(link!==conn&&guests.get(link.peer)?.msg)packet.push([link.peer,guests.get(link.peer).msg])}
 try{conn.send(packet)}catch{}}
 }
 for(let [id,p] of guests){if(now-p.last>5000){drop(id);continue}
@@ -4399,9 +4411,10 @@ $('menu').addEventListener('pointermove',e=>{if(rotating)orbit-=e.movementX*.01}
 $('menu').addEventListener('lostpointercapture',()=>rotating=false);
 $('menu').addEventListener('pointerup',()=>rotating=false);
 const engineEnd=()=>save.index===flatSix?-1:1;
-function outside(front){let {x,z,yaw}=state,exitSign=cfg().right?-1:1,end=3.4*engineEnd();walk.set(x-(front?end*Math.sin(yaw):exitSign*1.8*Math.cos(yaw)),1.63,z+(front?-end*Math.cos(yaw):exitSign*1.8*Math.sin(yaw)));heading=yaw+(front?(end>0?pi:0):-exitSign*pi/2);pitch=front?-.52:-.24;walking=true;work=0}
+function outside(front){let {x,z,yaw}=state,exitSign=cfg().right?-1:1,end=2.67*engineEnd();walk.set(x-(front?end*Math.sin(yaw):exitSign*1.8*Math.cos(yaw)),1.63,z+(front?-end*Math.cos(yaw):exitSign*1.8*Math.sin(yaw)));heading=yaw+(front?(end>0?pi:0):-exitSign*pi/2);pitch=front?-.52:-.24;walking=true;work=0;
+ if(!front)for(let [s,b] of [[1.8,0],[-1.8,0],[0,3.4],[0,-3.4]]){let X=-exitSign*s*Math.cos(yaw)+b*Math.sin(yaw),Z=exitSign*s*Math.sin(yaw)+b*Math.cos(yaw);if([.3,.55,.8,1].every(k=>!collision(x+X*k,z+Z*k,.25))){walk.x=x+X;walk.z=z+Z;break}}}
 function play(){
-if(cost()>save.cash){$('fit').textContent='Не хватает '+(cost()-save.cash)+' ₽. Снизь ступень и выполни заказы.';return}startSound();started=true;active=true;$('hud').hidden=clean;$('menu').hidden=true;held={};look=0;
+if(cost()>save.cash){if(section!==1){section=1;page()}$('fit').textContent='Не хватает '+(cost()-save.cash)+' ₽. Снизь ступень и выполни заказы.';return}startSound();started=true;active=true;$('hud').hidden=clean;$('menu').hidden=true;held={};look=0;
 if(pending!==cfg().turbo){parkCar();outside(true);refreshBay();notice(engineEnd()<0?'Мотор сзади   ·   Подойди к нему и удерживай E':'Подойди к капоту и удерживай E')}
 else if(!project&&!walking)enterGarage();else if(!walking){msgTime=0;$('notice').textContent=''}
 }
@@ -4464,7 +4477,7 @@ if(e.code==='KeyC')view=(view+1)%4;
 
 if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;document.exitPointerLock?.()}else notice('Подойди к машине')}
-else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;outside(false)}else notice('Сначала остановись')}
+else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;payDrift();outside(false)}else notice('Сначала остановись')}
 };
 onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true);else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
@@ -4523,12 +4536,17 @@ function foot(dt){
 let f=(held.KeyW||0)-(held.KeyS||0),s=(held.KeyD||0)-(held.KeyA||0),k=dt*(held.ShiftLeft?7:4);
 let x=walk.x+k*(s*Math.cos(heading)-f*Math.sin(heading)),z=walk.z-k*(s*Math.sin(heading)+f*Math.cos(heading)),q=state.yaw;
 let dx=x-state.x,dz=z-state.z;
-if(!collision(x,z,.25)&&(Math.abs(dx*Math.cos(q)-dz*Math.sin(q))>1.1||Math.abs(dx*Math.sin(q)+dz*Math.cos(q))>2.55)){walk.x=x;walk.z=z}
+// Кто уже оказался внутри препятствия, может из него выйти.
+const shut=(x,z)=>{const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
+if(!shut(x,z)||shut(walk.x,walk.z)){walk.x=x;walk.z=z}
 const end=1.89*engineEnd();
 let near=Math.hypot(walk.x-state.x+end*Math.sin(q),walk.z-state.z+end*Math.cos(q))<2;
 $('hint').textContent=near&&pending!==cfg().turbo?'E  •  Установить турбину   '+Math.floor(100*work/3)+'%':near?'H  •  Настроить машину':Math.hypot(dx,dz)<3.8?'F  •  Сесть за руль':'';
 if(near&&pending!==cfg().turbo&&held.KeyE){work+=dt;if(work>=3){save.cash-=cost();cfg().turbo=pending;work=0;rebuild();notice('Установлено • '+hp(save.index,cfg())+' л.с.')}}else work=0
 }
+// Камера за машиной не заходит внутрь домов: ищем ближайшую стену по пути и встаём перед ней.
+let reach04=99;
+function room04(x,z,q,D,y,dt){let t=1.5;while(t<D&&!buildings08.some(b=>b.h+.5>y&&Math.abs(x+Math.sin(q)*t-b.x)<b.w/2+.35&&Math.abs(z+Math.cos(q)*t-b.z)<b.d/2+.35))t+=.2;return reach04=Math.min(D,t,reach04+dt*9)}
 function camera(dt,t){
 let a=state,r=a.yaw;cam.rotation.order='YXZ';
 if(!active){
@@ -4541,11 +4559,11 @@ if(!drag)look*=Math.exp(-dt*5);
 let q=r+look+.208*Math.exp(-Math.abs(a.v)*.157)-clamp(Math.atan2(a.side,Math.max(a.v,4)),-.8,.8)*.72;
 if(view===3||(held.KeyX&&view!==1)){
  let angle=r+look+pi+.139-clamp(Math.atan2(a.side,Math.max(a.v,4)),-.5,.5)*.49;
- cam.position.set(a.x+Math.sin(angle)*7.34,1.42,a.z+Math.cos(angle)*7.34);
+ let D=room04(a.x,a.z,angle,7.34,1.42,dt);cam.position.set(a.x+Math.sin(angle)*D,1.42,a.z+Math.cos(angle)*D);
  cam.lookAt(a.x,.873,a.z);cam.fov=43+Math.min(11,Math.abs(a.v)*.35)
 }
 else if(view===1){if(auto.iris)irisPose(a,r,dt);else driverPose(a,r,dt)}
-else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:view===0?7.04:11;
+else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view===0?7.04:11,view===0?2.09:7,dt);
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
 if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
@@ -5024,11 +5042,11 @@ function pose13(v,seat=false){
 }
 const closet13=document.createElement('section');
 closet13.hidden=true;document.body.appendChild(closet13);
-closet13.style.cssText='position:fixed;z-index:210;top:50%;left:4%;transform:translateY(-50%);width:min(355px,42vw);max-height:90vh;overflow:auto;scrollbar-color:#50687e #101e2d;scrollbar-width:thin;background:#0d1623ed;border:1px solid #53677d;border-radius:20px;padding:20px;color:#f1f5fb;font:15px Segoe UI;box-sizing:border-box';
+closet13.style.cssText='position:fixed;z-index:210;top:50%;left:4%;transform:translateY(-50%);width:min(355px,42vw);max-height:96vh;overflow:auto;scrollbar-color:#50687e #101e2d;scrollbar-width:thin;background:#0d1623ed;border:1px solid #53677d;border-radius:20px;padding:20px;color:#f1f5fb;font:15px Segoe UI;box-sizing:border-box';
 closet13.innerHTML='<small style="letter-spacing:3px;color:#ffad6a">БОКОВОЙ　 /　 ГАРАЖ</small><h2 style="margin:4px 0 8px">Мой персонаж</h2>';
 for(let [k,name,values] of [['cut','Причёска',cuts14],['hat','Головной убор',['Без шапки','Шапка','Кепка']],['glasses','Очки',['Без очков','Спортивные']],['iris','Цвет глаз'],['neck','На шею',['Без аксессуара','Снуд','Шарф']],['scarf','Цвет шарфа / снуда'],['style','Верх',['Куртка с полосами','Куртка','Лонгслив','Худи','Бомбер']],['fit','Низ',['Карго','Джинсы клёш']],['hands','Руки',['Варежки','Без перчаток','Спортивные']],['shoes','Обувь',['Ботинки','Белые NB']],['coat','Цвет верха'],['pants','Цвет карго'],['jeanColor','Деним'],['trim','Акценты'],['hair','Цвет волос'],['skin','Тон кожи']]){
  const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;justify-content:space-between;margin:4px 0;gap:4px';row.textContent=name;
- const field=document.createElement(values?'select':'input');field.dataset.part=k;field.style.cssText='background:#25364a;border:1px solid #475970;color:white;border-radius:7px;padding:3px;width:47%;height:clamp(23px,3.3vh,31px);font:14px Segoe UI';
+ const field=document.createElement(values?'select':'input');field.dataset.part=k;field.style.cssText='background:#25364a;border:1px solid #475970;color:white;border-radius:7px;margin:0;padding:0 3px;width:47%;height:clamp(23px,3.3vh,31px);font:14px Segoe UI';
  if(values)values.forEach((v,i)=>field.add(new Option(v,i)));else field.type='color';
  field.oninput=()=>{outfit13[k]=values?+field.value:field.value;if(k==='cut'){outfit13.hat=0;closet13.querySelector('[data-part=hat]').value='0'}if(['cut','hair','hat','glasses','skin','iris','neck','scarf'].includes(k))focus14(true);else focus14(false);dress13()};row.appendChild(field);closet13.appendChild(row)
 }
@@ -5146,7 +5164,7 @@ function actor13(dt){
 }
 function animate(now){
 framesShown++;if(now-lastFPS>750){fps=Math.round(framesShown*1000/(now-lastFPS));lastFPS=now;framesShown=0}
-let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();clock12(now);thaw13(now);if(editing13){render13();requestAnimationFrame(animate);return}
+let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();clock12(now);thaw13(now);if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
