@@ -1,8 +1,8 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>Боковой • Зимний сезон</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#172439;color:#f2f7ff;font:15px "Segoe UI",sans-serif;overflow:hidden;user-select:none}canvas{display:block}#hud,#menu{position:absolute;inset:0;pointer-events:none}#hud{background:radial-gradient(ellipse at center,transparent 58%,#1520394d)}
-.panel{position:absolute;background:#0b1528e8;border-radius:6px;padding:13px 18px;box-shadow:0 6px 24px #17211a22}#task{top:22px;left:22px;border-left:4px solid #ff643d}small{font:bold 12px Consolas,monospace;letter-spacing:1.6px;color:#ff8259}h3{margin:4px 0;font-size:21px}#status{right:22px;top:22px;text-align:right;font:bold 16px Consolas}#dot{position:absolute;top:50%;left:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:white;border-radius:50%;box-shadow:0 0 0 2px #15272566}#hint,#notice{bottom:83px;left:50%;transform:translateX(-50%);font-weight:bold;text-align:center}#notice{bottom:auto;top:16%;color:#ffce91}#keys{bottom:16px;left:50%;transform:translateX(-50%);font:14px Consolas;white-space:nowrap}#speed{bottom:35px;right:24px;font:bold italic 52px Arial;border-bottom:5px solid #ff643d}#menu{pointer-events:auto;background:linear-gradient(90deg,#091326fa,#0a162bc9 29%,transparent 65%);padding:3vh 4vw;overflow:auto;scrollbar-width:none}#menu section{width:360px;max-width:95vw}h1{font:italic 1000 min(5.5vw,81px)/1 Arial;letter-spacing:-.08em;margin:12px 0 14px}p{line-height:1.5;color:#d0dfed}button,input,select{background:#1b2b42;color:#f4f8ff;font:bold 15px "Segoe UI";padding:10px 14px;border:1px solid #9ccdff30;border-radius:5px;cursor:pointer;margin:3px 4px 3px 0}button:hover,select:hover{background:#395575}button.active,.go{background:#ff653e;color:#160f11;border-color:transparent}.go{width:100%;padding:14px;font-size:17px;margin-top:12px}.go:hover{background:#ff9067}#hint:empty,#notice:empty,[hidden]{display:none!important}label{display:flex;align-items:center;justify-content:space-between;margin:9px 0}input[type=range]{accent-color:#ff7753;padding:0;width:150px}input[type=color]{padding:1px;height:30px;width:80px}input[type=text]{cursor:text;width:100%}#card{position:absolute;right:4vw;bottom:6vh;text-shadow:0 2px 6px #000b;text-align:right;font:bold italic 34px Arial}#card small{background:#0d192ae8;padding:7px;color:white}#tabs{display:flex;margin-bottom:12px}#tabs button{flex:auto}#page{min-height:180px}#map{bottom:24px;left:22px;border:2px solid #b2c7dc66;border-radius:50%;position:absolute}#score{position:absolute;left:50%;top:5%;transform:translateX(-50%);font:bold italic 36px Arial;color:#ffbf62;text-shadow:1px 3px 4px #0008}#foot{font:13px/1.6 Consolas;color:#b1c6de}#netmsg{color:#ffd496;overflow-wrap:anywhere}#welcome{max-width:345px}#rpm{height:5px;background:#67e7e5;margin-top:6px}
-@media(max-height:780px){#menu{padding-top:2vh}h1{font-size:50px}label{margin:3px 0}#page{min-height:140px}#foot{margin:5px 0}button,select{padding:7px 10px}}
+.panel{position:absolute;background:#0b1528e8;border-radius:6px;padding:13px 18px;box-shadow:0 6px 24px #17211a22}#task{top:22px;left:22px;border-left:4px solid #ff643d}small{font:bold 12px Consolas,monospace;letter-spacing:1.6px;color:#ff8259}h3{margin:4px 0;font-size:21px}#status{right:22px;top:22px;text-align:right;font:bold 16px Consolas}#dot{position:absolute;top:50%;left:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:white;border-radius:50%;box-shadow:0 0 0 2px #15272566}#hint,#notice{bottom:83px;left:50%;transform:translateX(-50%);font-weight:bold;text-align:center}#notice{bottom:auto;top:16%;color:#ffce91}#keys{bottom:16px;left:50%;transform:translateX(-50%);font:14px Consolas;white-space:nowrap}#speed{bottom:35px;right:24px;font:bold italic 52px Arial;border-bottom:5px solid #ff643d}#menu{pointer-events:auto}p{line-height:1.5;color:#d0dfed}button,input,select{background:#1b2b42;color:#f4f8ff;font:bold 15px "Segoe UI";padding:10px 14px;border:1px solid #9ccdff30;border-radius:5px;cursor:pointer;margin:3px 4px 3px 0}button:hover,select:hover{background:#395575}#hint:empty,#notice:empty,[hidden]{display:none!important}label{display:flex;align-items:center;justify-content:space-between;margin:9px 0}input[type=range]{accent-color:#ff7753;padding:0;width:150px}input[type=color]{padding:1px;height:30px;width:80px}input[type=text]{cursor:text;width:100%}#map{bottom:24px;left:22px;border:2px solid #b2c7dc66;border-radius:50%;position:absolute}#score{position:absolute;left:50%;top:5%;transform:translateX(-50%);font:bold italic 36px Arial;color:#ffbf62;text-shadow:1px 3px 4px #0008}#rpm{height:5px;background:#67e7e5;margin-top:6px}
+@media(max-height:780px){label{margin:3px 0}button,select{padding:7px 10px}}
 
 #hud{background:radial-gradient(ellipse at 50% 45%,transparent 50%,#10192745 95%),linear-gradient(180deg,#07101f45,transparent 19%,transparent 78%,#08121c56)}
 #hud .panel{border:0;background:none;box-shadow:none;padding:0;text-shadow:0 2px 6px #0008}
@@ -17,23 +17,15 @@
 #map{left:3%;bottom:4%;height:clamp(112px,18vh,172px);border:1px solid #fff6;background:#0b152a6b;box-shadow:0 3px 15px #10172024}
 #keys{bottom:3.9%;white-space:pre;font:600 12px "Segoe UI";color:#fff}
 #hint,#notice{font:600 17px 'Segoe UI';color:white}#score{color:white}
-#menu{background:linear-gradient(90deg,#0d1622f7,#0d1622bc 27%,transparent 57%);padding:4vh 4vw}
-#menu section{width:clamp(306px,27vw,400px)}
-#menu button,#menu select{border-radius:3px}#menu button:not(.active,.go){background:#152638af}
-#menu button:not(.active,.go):hover{background:#44505c}
-#menu button.active,.go{color:white;background:#f35433}
-#page p{font-size:14px}#menu p{line-height:1.4}#foot{color:#c5d0da}
-#card small{background:transparent;padding:0}
-@media(max-height:790px){#menu{padding-top:2.4vh}h1{font-size:48px;margin:6px 0 14px}#menu p{margin:9px 0}#foot{font-size:12px}.go{padding:10px}#tabs{margin-bottom:7px}}
-@media(max-height:675px){#menu{padding-top:1.5vh}#foot{font-size:11px}#page p{font-size:13px}#menu p{margin:6px 0}button,select{padding:5px 8px}h1{font-size:40px}}
-@media(max-width:1120px){#keys{display:none}#card{font-size:25px}#speed{font-size:50px}}
+@media(max-height:675px){button,select{padding:5px 8px}}
+@media(max-width:1120px){#keys{display:none}#speed{font-size:50px}}
 
 #book{position:absolute;inset:0;pointer-events:auto;background:linear-gradient(90deg,#0d141e9a,transparent 62%);color:#eaf2f8}
 #book aside{position:absolute;left:2.5vw;top:4%;bottom:4%;width:clamp(312px,28vw,440px);padding:24px;display:flex;flex-direction:column;overflow:auto;background:#182433f7;border:1px solid #fff2;box-shadow:0 12px 40px #0004}
 #book h2{font:italic 900 clamp(22px,2.2vw,38px) Arial;margin:7px 0 11px;letter-spacing:-.7px}
 #book nav{display:flex;margin:14px 0 8px}#book nav button{flex:1}
-#book button,#book select,#journalBtn{color:#f2f4fb;border-radius:2px;background:#213043;border-color:#51627565}
-#book button:hover,#journalBtn:hover{background:#32485f}
+#book button,#book select{color:#f2f4fb;border-radius:2px;background:#213043;border-color:#51627565}
+#book button:hover{background:#32485f}
 #book .sel,#testProject{background:#ef552f!important;color:white}
 #rows{position:relative;min-height:110px;overflow:auto;scrollbar-color:#586e83 transparent;flex:1}
 #rows button,.lessons button{width:100%;margin:1px 0;padding:8px 12px;font-size:14px;text-align:left;background:#101b27;border:0}
@@ -41,9 +33,7 @@
 #label{position:absolute;bottom:4vh;right:3vw;padding:16px 21px;background:#0d1523e8;min-width:315px;border-left:3px solid #ff6a41}
 #label h2{font-size:24px}#label progress{margin:11px 0}#label button{width:100%;margin-right:0}
 #orbitTip{position:absolute;top:4vh;right:3vw;color:#e3eaf3;font:14px 'Segoe UI';text-shadow:0 2px 6px black}
-#journalBtn{width:100%;padding:8px;margin:5px 0 0;font-size:14px}
 @media(max-height:780px){#book aside{padding:16px;top:2%;bottom:2%}#book nav{margin:5px 0}#book p{font-size:13px}#book button{padding:7px 10px}#label{bottom:2vh;padding:12px 16px}#label h2{font-size:21px}}
-@media(max-height:720px){#foot{font-size:11px}#menu p{margin:5px 0}#menu button{padding:6px 9px}}
 #partAim{position:absolute;transform:translate(-50%,-100%);background:#131e2bed;border:1px solid #e6a759;color:#ffce86;padding:7px 12px;border-radius:4px;font:600 14px "Segoe UI";white-space:nowrap;box-shadow:0 6px 20px #0005}#partAim:after{content:'';position:absolute;top:100%;left:50%;margin-left:-5px;border:6px solid transparent;border-top-color:#e6a759}#hint:not(:empty){border-left:3px solid #ed823f}
 #hud #hint:not(:empty),#hud #notice:not(:empty){padding:8px 18px;background:#0e1726df;border-left:3px solid #ed823f} #hud #keys{background:#0b1528b8;border-radius:4px;padding:7px 12px}
 #pcHint{position:absolute;transform:translate(-50%,-100%);font:600 14px "Segoe UI";color:#fffce9;border-radius:4px;padding:7px 11px;background:#0e1929eb;box-shadow:0 6px 20px #0005;border:1px solid #fff4}
@@ -88,12 +78,6 @@
 #notebook #buy05:not(:disabled):hover{background:#ff926e}
 #notebook #buy05:disabled{background:#293746;color:#a4b4c7;cursor:default}
 #buyTip{min-height:19px}
-#page .pcTune{width:100%;padding:10px;display:flex;align-items:center;justify-content:space-between;background:#223344;border-color:#f47c4c9e}
-#page .pcTune span{color:#ff9a76}
-#page .light05{background:#101a27bf;border:1px solid #60799359;padding:5px 12px;margin:5px 0;border-radius:5px}
-.light05 label{font-size:14px;margin:3px 0}
-.light05 input[type=color]{height:25px;width:62px;background:#293848}
-.light05 input[type=checkbox]{accent-color:#ff7045}
 @media(max-height:740px){#notebook{grid-template-rows:55px 1fr}#catalogPanel nav button{padding:13px 0}#shelf05{padding-block:13px}#catalogPanel footer{padding-block:12px}#notebook #buy05{padding:11px 0;margin:9px 0}#shelf05 p{margin:4px 0 10px}.paints05 i{height:25px}#shelf05 .products05 button{padding:5px}#shelf05 svg{height:41px}.custom05{padding:4px 11px;margin-top:8px}#shelf05 .paints05 button{padding:4px 3px 6px}}
 #notebook #categories{gap:8px;padding:0 5%}
 #notebook #categories button{font-size:clamp(12px,.97vw,15px)}
@@ -102,9 +86,6 @@
 #autos06 b{font-size:19px}
 #autos06 small{margin-top:5px;display:block;font:13px 'Segoe UI';color:#b4becb}
 #autos06 strong{font:700 16px 'Segoe UI';color:#ffd2af}
-#page .progress06{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:9px 0}
-#page .progress06 b{font-size:18px}
-#page progress{width:100%;height:8px;accent-color:#ff7143}
 @media(max-height:740px){#shelf05 #autos06 button{padding:10px 12px}#notebook #autos06{gap:7px}}
 #assist061{margin-top:9px;display:flex;align-items:center;gap:7px;background:#0d192ae6;color:#edf2f8;font:600 13px "Segoe UI";padding:5px 10px 5px 5px;width:max-content;border-radius:4px}
 #assist061 b,#book #guide061 b{font:800 13px "Segoe UI";color:#13202e;background:#d9e3ed;border-radius:3px;padding:1px 6px;text-shadow:none}
@@ -115,9 +96,7 @@
 #book #guide061[aria-pressed=true] span{color:#ffad7f}
 #book #fitPart:disabled{background:#2b3747!important;color:#c5d0da;cursor:default}
 @media(max-height:700px){#book #guide061{margin:0 0 5px;padding:5px 9px}#book h2{margin:3px 0 6px}#book p{margin:5px 0}}
-</style>
+</style><link rel="stylesheet" href="menu.css">
 <body><div id="hud" hidden><div id="task" class="panel"></div><div class="panel" id="status"></div><div id="dot"></div><div id="hint" class="panel"></div><div class="panel" id="notice"></div><div id="keys" class="panel"></div><div id="speed" class="panel"></div><div id="score"></div><canvas id="map" width="172" height="172"></canvas></div>
-<div id="menu"><section><small>ПГТ БЕРЁЗОВКА &nbsp; / &nbsp; −14 °C</small><h1>БОКОВОЙ<span style="color:#ff653e">.</span></h1>
-<div id="tabs"></div><div id="page"></div><div id="netmsg"></div>
-<button id="journalBtn">Журнал и сборка &nbsp; / &nbsp; G</button><button class="go" id="start">На трассу &nbsp; →</button><p id="foot">WASD — шаг и езда · E — сборка<br>C — камера · F — выйти · Esc — меню<br>R — на дорогу · H — в гараж · F11 — экран<br>B — лес / посёлок · F1 — скрыть интерфейс<br>F2 — графика · F3 — FPS · ЛКМ — осмотр<br>N — ноутбук · L — фары · U — подсветка<br>T — подсказки для текущей машины</p></section><div id="card"></div></div>
-<script src="three.min.js"></script><script src="peerjs.min.js"></script><script src="iris-data.js"></script><script src="porsche-data.js"></script><script src="game.js"></script></body></html>
+<div id="menu"></div>
+<script src="three.min.js"></script><script src="peerjs.min.js"></script><script src="iris-data.js"></script><script src="porsche-data.js"></script><script src="menu.js"></script><script src="game.js"></script></body></html>

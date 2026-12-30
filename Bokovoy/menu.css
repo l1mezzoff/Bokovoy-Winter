@@ -1,0 +1,92 @@
+/* Меню «Указатель». Разметку создаёт menu.js. Всё меряется в --u: сотая часть ширины экрана 16:9. */
+@font-face{font-family:Russo;src:url(russo-cyrillic.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Russo;src:url(russo-latin.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:DelaJp;src:url(dela-jp.woff2)}
+:root{
+ --u:min(1vw,1.7778vh);
+ --ink:#12151c;--bone:#eef1ee;--sign:#0d2f78;--line:#eef3fb;
+ --hot:#ff6a2b;--hot2:#ffb02e;--cold:#25caff;--cold2:#9cf0ff;
+ --out:cubic-bezier(.16,1,.3,1)
+}
+#menu>section{
+ position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#eef4ff;
+ font:500 max(14px,calc(var(--u)*.98))/1.4 "Segoe UI",sans-serif;
+ background:linear-gradient(90deg,#050916b8,#05091600 60%),linear-gradient(0deg,#050916a3,#05091600 30%);
+ & button,& input{all:unset;box-sizing:border-box;cursor:pointer}
+ & p,& h1,& h2,& dl,& dd{margin:0}
+ & .ic{width:1.5em;height:1.5em;fill:currentColor;transform:skewX(-9deg);flex:none}
+
+ /* Щит на стойках */
+ & .post{position:absolute;left:calc(var(--u)*4.4);top:calc(var(--u)*5);width:calc(var(--u)*36);bottom:0}
+ & .post.keys{width:calc(var(--u)*50)}
+ & .legs{position:absolute;inset:calc(var(--u)*3) calc(var(--u)*5) 0;border:solid #505a6a;border-width:0 calc(var(--u)*.8)}
+ & .name{position:relative;display:inline-block;padding:calc(var(--u)*.55) calc(var(--u)*1.3) calc(var(--u)*.5);background:var(--bone);border-radius:calc(var(--u)*.6);box-shadow:inset 0 0 0 calc(var(--u)*.18) var(--bone),inset 0 0 0 calc(var(--u)*.34) var(--ink)}
+ & h1{font:italic 1000 calc(var(--u)*4.2)/1 Arial;letter-spacing:-.08em;white-space:nowrap;padding-right:.12em;color:var(--ink);& i{color:var(--hot)}}
+ & .shield{position:relative;pointer-events:auto;margin-top:calc(var(--u)*1.5);padding:calc(var(--u)*1.1);border-radius:calc(var(--u)*1.1);background:linear-gradient(165deg,#164096,var(--sign) 55%,#0a2460);box-shadow:inset 0 0 0 calc(var(--u)*.2) var(--sign),inset 0 0 0 calc(var(--u)*.42) var(--line),0 1.6em 2.4em #000a}
+ & .snow{position:absolute;left:1%;top:calc(var(--u)*-1.15);width:97%;height:calc(var(--u)*1.7);fill:#eaf2ff;pointer-events:none}
+ & .stick{position:absolute;font:400 calc(var(--u)*1.5)/1 DelaJp,sans-serif;padding:.4em .6em;border-radius:.25em;box-shadow:0 0 0 .13em #fff,0 .3em .5em #0007}
+ & .s1{right:calc(var(--u)*-1.4);top:calc(var(--u)*5.2);rotate:9deg;background:var(--hot);color:#fff}
+ & .s2{right:calc(var(--u)*5.4);top:calc(var(--u)*1.4);rotate:-11deg;background:var(--ink);color:var(--cold);font-size:calc(var(--u)*2.4);border-radius:50%;padding:.42em}
+
+ /* Пункты */
+ & nav{display:grid}
+ & .it{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:calc(var(--u)*1.2);height:calc(var(--u)*4.9);padding:0 calc(var(--u)*1.4);border-radius:calc(var(--u)*.5);color:#f4f8ff;transition:padding .24s var(--out),background-color .12s,color .12s}
+ & .it+.it{margin-top:calc(var(--u)*.35)}
+ & .it span{font:400 calc(var(--u)*2.15)/1 Russo,sans-serif}
+ & .it small{font:600 max(13px,calc(var(--u)*.95))/1 "Segoe UI";letter-spacing:0;color:#c9d9fb}
+ & .it .ic{width:calc(var(--u)*2.3);height:calc(var(--u)*2.3)}
+ & .it.go{background:#b8430f}& .it.go small{color:#ffe3d2}
+ & .it.sel{padding-left:calc(var(--u)*2.7);background:linear-gradient(100deg,var(--cold2),var(--cold) 45%);color:#03182b;& small{color:#06304d}}
+ & .it.go.sel{background:linear-gradient(100deg,var(--hot2),var(--hot) 60%);color:#200b02;& small{color:#431803}}
+ & .it:active,& .body button:active,& .back:active{filter:brightness(.88)}
+
+ /* Разделы */
+ & .panelbox{padding:calc(var(--u)*.6) calc(var(--u)*.7)}
+ & header{display:flex;align-items:center;gap:.8em;margin-bottom:.8em}
+ & h2{font:400 calc(var(--u)*2.1)/1 Russo,sans-serif}
+ & .back{width:2.5em;height:2.5em;display:grid;place-items:center;border-radius:4px;background:#ffffff1f;& .ic{width:1.2em;height:1.2em}}
+ & .back:hover{background:var(--cold);color:var(--ink)}
+ & .body{display:grid;gap:.3em}
+ & .row{margin:0;display:grid;grid-template-columns:9.2em 1fr 4.2em;align-items:center;gap:1em;min-height:2.75em;padding:0 .8em;border-radius:4px;width:100%}
+ & .row output,& .row b{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+ & .pick b{grid-column:2/4}
+ & .row:hover,& .row:focus-within,& .row:focus{background:#25caff33}
+ & .pick:focus b,& .pick:hover b{color:var(--cold2)}
+ & input[type=range]{height:1.6em;width:100%;--p:50%;
+  &::-webkit-slider-runnable-track{height:.5em;transform:skewX(-20deg);background:linear-gradient(90deg,var(--cold) var(--p),#ffffff3d 0)}
+  &::-webkit-slider-thumb{-webkit-appearance:none;width:.7em;height:1.5em;margin-top:-.5em;background:#fff}}
+ & input[type=text]{cursor:text;background:#0007;border:1px solid #7f9ddd;border-radius:4px;padding:.7em .9em;width:100%;text-transform:uppercase;&::placeholder{color:#b9c9ee;text-transform:none}}
+ & .wide,& .two button,& .join button{padding:.72em 1.1em;border-radius:4px;background:#ffffff26;font-weight:700;text-align:center}
+ & .wide{margin-top:.5em;display:flex;align-items:center;justify-content:center;gap:.6em}
+ & .two{display:grid;grid-template-columns:1fr 1fr;gap:.5em;margin-top:.5em}
+ & .join{display:grid;grid-template-columns:1fr auto;gap:.5em;margin-top:.4em}
+ & .hot{background:linear-gradient(100deg,var(--hot),var(--hot2));color:#1a0a03}
+ & :is(.wide,.two button,.join button):hover{background:var(--cold);color:var(--ink)}
+ & :is(.wide,.two button,.join button,.back,input[type=text]):focus-visible{outline:2px solid var(--cold2);outline-offset:2px}
+ & .code{margin:.35em 0 .1em;padding:.3em .5em;border-radius:.18em;text-align:center;font:400 calc(var(--u)*3.6)/1.1 Russo,sans-serif;letter-spacing:.08em;background:var(--bone);color:var(--ink);user-select:text;cursor:text}
+ & .fine{margin-top:.6em;font-size:max(13px,calc(var(--u)*.86));color:#c9d9fb}
+ & .said{margin-top:.5em;min-height:1.4em;font-weight:600;color:var(--hot2)}
+ & dl{columns:2;column-gap:calc(var(--u)*2)}
+ & dl div{display:grid;grid-template-columns:5.4em 1fr;gap:.7em;padding:.16em 0;break-inside:avoid}
+ & dt{font-weight:700;color:var(--cold2);white-space:pre}
+
+ /* Табличка с машиной */
+ & .plate{position:absolute;right:calc(var(--u)*4);bottom:calc(var(--u)*3);padding:.55em 1.1em .65em;border-radius:.35em;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 2px var(--bone),inset 0 0 0 4px var(--ink);white-space:nowrap;
+  & div{display:flex;gap:1em;align-items:baseline;justify-content:space-between}
+  & b{font:400 calc(var(--u)*1.7)/1.2 Russo,sans-serif}
+  & small{font:500 max(13px,calc(var(--u)*.9))/1.3 "Segoe UI";letter-spacing:0;color:#3a4252}}
+
+ &.intro .post{animation:menu-in .42s var(--out)}
+ &:not(.intro) .panelbox,&:not(.intro) nav{animation:menu-in .24s var(--out)}
+ &.still,&.still *{animation:none!important;transition:none!important}
+}
+@keyframes menu-in{from{transform:translateX(calc(var(--u)*-5)) skewX(12deg);opacity:0}}
+
+/* «Свет машины» открывается из меню и клавишей K, поэтому выглядит как такой же щит. */
+body #irisLights{
+ background:linear-gradient(165deg,#164096,var(--sign) 55%,#0a2460);border:3px solid var(--line);outline:2px solid var(--sign);
+ & b{font:400 20px/1.1 Russo,sans-serif}
+ & small{font:500 13px/1.4 "Segoe UI",sans-serif;letter-spacing:0;color:#c9d9fb}
+ & input{accent-color:var(--cold)}
+ & #lampSave{background:linear-gradient(100deg,var(--hot),var(--hot2));color:#1a0a03}
+}

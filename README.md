@@ -2,7 +2,7 @@
 
 Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери Trueno AE86 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
 
-Текущая версия: **0.38 • Зимний посёлок**. Это прототип.
+Текущая версия: **0.40 • Указатель**. Это прототип.
 
 ## Как скачать и запустить
 
@@ -34,7 +34,8 @@
 | G | журнал сборки |
 | J | работа: рейсы и доставка |
 | O | внешность персонажа |
-| H | в гараж, а в гараже — тюнинг |
+| H | в гараж, а в гараже — регулировка |
+| K | свет машины: фары, салон, днище |
 | Esc | меню |
 
 Подробности о сборке, работе, тюнинге и сетевой игре — в файле [Инструкция.txt](Bokovoy/Инструкция.txt).
@@ -47,7 +48,9 @@
 
 - `Bokovoy/` — сама игра
   - `game.js` — код игры
-  - `index.html` — экран, меню и оформление
+  - `index.html` — экран и оформление
+  - `menu.js`, `menu.css` — меню, его звуки и ночной гараж за ним
+  - `russo-*.woff2`, `dela-jp.woff2` — шрифты меню, их лицензия в `FONTS-LICENSE.txt`
   - `iris-data.js` — модель Silvia S13
   - `porsche-data.js` — модель Porsche 911, её лицензия в `PORSCHE-LICENSE.txt`
   - `taiga.png`, `bough.png` — деревья и ветки
@@ -61,4 +64,5 @@
 
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
 - Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
+- Шрифты меню — [Russo One](https://fonts.google.com/specimen/Russo+One) автора Jovanny Lemonad и [Dela Gothic One](https://github.com/syakuzen/DelaGothic) авторов The Dela Gothic Project, [SIL OFL 1.1](https://openfontlicense.org). Тексты лицензий — в [FONTS-LICENSE.txt](Bokovoy/FONTS-LICENSE.txt).
 - Визуальный ориентир для кузова Mark II — [модель «Mark 2»](https://sketchfab.com/3d-models/mark-2-9787ff877ca346dcae8386b3836906ea) автора Blender modeler, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Геометрия в игре создана вручную, сетка и текстуры автора не использованы.
