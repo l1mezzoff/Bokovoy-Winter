@@ -654,6 +654,8 @@ function road(x,z,w,d){
   const xx=x+w*((i+.5)/nx-.5),zz=z+d*((j+.5)/nz-.5);
   const g=new T.PlaneGeometry(w/nx,d/nz,10,10);g.rotateX(-pi/2);
   const m=new T.Mesh(g,roadMat);scene.add(m);m.position.set(xx,.003+roads.length*.0005,zz);
+  // Дороги лежат слоями. Снег рисуем после домов и машин, верхний слой первым: скрытое видеокарта не закрашивает.
+  m.renderOrder=60-roads.length*.1;
   m.userData.road={w:w/nx,d:d/nz,g,dx:xx-x,dz:zz-z,h:w<d};townUV(m,g);townSurfaces.push(m)
  }roads.push({x,z,w:w/2,d:d/2})}
 for(let i of [-120,0,120]){road(i,0,16,260);road(0,i,260,16)}
@@ -2373,6 +2375,30 @@ function irisClick(e){
  }
  if(ray.intersectObject(j.shift,true).length){control('KeyM');return true}
  return false
+}
+// Салон и зеркала требуют своих шейдеров. Готовим их в фоне, по нескольку за кадр, пока смотрим снаружи:
+// иначе первый переход в салон замирает на несколько секунд.
+let warmKey='',warmList=[];
+function warmCabin(){
+ const key=[save.index,economy,active&&!walking].join();
+ if(warmKey!==key){
+  warmKey=key;warmList=[];
+  // Одинаковым материалам хватает одного предмета.
+  const collect=(root,place)=>{const seen=new Set();root.traverse(o=>{
+   if(!o.material)return;
+   const id=[[].concat(o.material).map(m=>m.id),o.type,!!o.isInstancedMesh,!!o.instanceColor,o.receiveShadow,!!o.geometry.attributes.color].join();
+   if(!seen.has(id)){seen.add(id);warmList.push([o,place])}
+  })};
+  collect(interior,0);collect(auto.root,1);collect(scene,2)
+ }
+ if(!warmList.length)return;
+ const place=warmList[0][1],part=[];while(part.length<4&&warmList[0]?.[1]===place)part.push(warmList.shift()[0]);
+ const group={traverse:f=>part.forEach(f),traverseVisible(){}};
+ if(place<2){ren.compile(group,place?cam:eye,place?scene:interior);return}
+ // Зеркала рисуются в свой буфер и без своей машины.
+ const seen=auto.root.visible,old=ren.getRenderTarget();auto.root.visible=false;
+ try{ren.setRenderTarget(mirrors04[0].target);ren.compile(group,cam,scene)}
+ finally{ren.setRenderTarget(old);auto.root.visible=seen}
 }
 function irisMirrors(now){
  if(held.KeyX||held.KeyZ||mirrorIndex&&now-mirrorMS<(economy?32:15))return;
@@ -4843,7 +4869,7 @@ if(truckMode){
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
-post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);requestAnimationFrame(animate)}
+post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
 }
