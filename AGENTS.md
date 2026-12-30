@@ -57,7 +57,7 @@
 
 ## Как устроена игра
 
-- `Bokovoy/` — сама игра. Сборка не нужна: `index.html` подключает скрипты, основной код в `game.js`, меню в `menu.js` и `menu.css`, экран езды в `hud.js` и `hud.css`.
+- `Bokovoy/` — сама игра. Сборка не нужна: `index.html` подключает скрипты, основной код в `game.js`, меню в `menu.js` и `menu.css`, экран езды в `hud.js` и `hud.css`. Остальные экраны создаёт `game.js`, их стили лежат в `notebook.css`, `journal.css` и `work.css`, а общие щиты, кнопки и поля в `panels.css` (класс `ui`).
 - Все файлы в `Bokovoy/` должны лежать рядом с exe, без подпапок.
 - `Bokovoy.exe` и `Bokovoy-Fast.exe` — одинаковые файлы. Режим Fast включается по имени, поэтому нужны оба.
 - `launcher/` — исходник запускалки. После изменения `Bokovoy.cs` запусти `launcher/build.bat`.

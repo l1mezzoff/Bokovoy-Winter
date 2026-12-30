@@ -2074,23 +2074,32 @@ function truck10(){
 }
 truck10();freight10.traverse(m=>{if(m.isMesh)m.castShadow=true});
 let truckMode=false,stage10=0,stops10=[],parcel10=[],wait10=0;
-const jobs10=document.createElement('div');
-jobs10.hidden=true;document.body.appendChild(jobs10);
-jobs10.style.cssText='position:fixed;z-index:140;left:50%;top:46%;transform:translate(-50%,-50%);background:#101b28f7;color:white;width:min(410px,84vw);padding:24px;border-radius:17px;border:1px solid #6c8499;font:15px Segoe UI;box-shadow:0 12px 65px #0007';
-function board10(show){
- held={};drag=false;jobs10.hidden=!show;if(!show)return;
+const jobs10=document.createElement('section');
+jobs10.id='jobs';jobs10.className='ui';jobs10.hidden=true;document.body.appendChild(jobs10);
+const work10=[
+ ['Дальнобойщик','5 000','Рабочий грузовик, круг через лес и обратно. После разгрузки вернёшься в гараж.','M1 4h13v11.5H1ZM15.2 7.5h4.3L23 11.6v3.9h-7.8ZM5.5 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4ZM18 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z'],
+ ['Курьер','1 500','Забери посылку у кассы и отнеси в другой магазин. Можно пешком или на своей машине.','M12 1.5 21 5.6 12 9.7 3 5.6ZM2 7.3l9.2 4.2v11L2 18.3ZM22 7.3v11l-9.2 4.2v-11Z']
+];
+function board10(show,tone=show?'open':'back'){
+ held={};drag=false;if(show===jobs10.hidden)gameMenu.sound(tone);
+ jobs10.hidden=!show;if(!show)return;
  document.exitPointerLock?.();lighting.hidden=true;
- jobs10.innerHTML='<small style="letter-spacing:3px;color:#ffaf62">БЕРЁЗОВКА &nbsp; / &nbsp; ДИСПЕТЧЕР</small><h2 style="margin:10px 0 16px">'+(jobActive?'Заказ в работе':'Выбери работу')+'</h2>';
- function option(n,label,tip,fn){
- let btn=document.createElement('button');btn.style.cssText='display:block;width:100%;margin:8px 0;background:#233348;color:white;text-align:left;padding:14px;border:1px solid #425570;border-radius:9px;white-space:normal;cursor:pointer;font:bold 16px Segoe UI';
- btn.innerHTML='<b style="color:#ffb869">'+n+'　</b>'+label+'<div style="font:14px Segoe UI;color:#bdcfe1;margin-top:6px">'+tip+'</div>';btn.onclick=()=>{board10(false);fn()};btn.dataset.n=n;jobs10.appendChild(btn)
- }
- if(!jobActive){
- option('1','Дальнобойщик　·　5 000 ₽','Рабочий грузовик · круг через лес и обратно. После разгрузки вернёшься в гараж.',()=>start10(true));
- option('2','Курьер　·　1 500 ₽','Забери посылку у кассы и отнеси в другой магазин. Можно пешком или на своей машине.',()=>start10(false))
- }else option('0','Отказаться от заказа','Без оплаты'+(truckMode?' · вернуться в гараж':''),()=>end10(false));
- option('J','Закрыть','Вернуться в игру',()=>{})
+ const name=([title,pay,,icon])=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icon+'"/></svg><b>'+title+'</b><span class="plate">'+pay+' <i>₽</i></span>';
+ let html;
+ if(jobActive){
+  const [from,to]=parcel10,last=stage10===stops10.length-1;
+  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[truckMode?0:1])+'<p>'
+   +(truckMode?last?'Осталось разгрузиться у гаража.':'Едешь к метке '+(stage10+1)+' из '+stops10.length+'.':stage10?'Посылка у тебя. Отнеси её в магазин «'+to.name+'».':'Забери посылку в магазине «'+from.name+'» и отнеси в магазин «'+to.name+'».')
+   +'</p></div><div class="acts"><button class="btn hot" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Продолжить заказ</button><button class="btn" data-n="0"><kbd>0</kbd>Отказаться</button></div><small>Если откажешься, оплаты не будет'+(truckMode?' и ты вернёшься в гараж':'')+'.</small>'
+ }else html='<header><h2>Выбери работу</h2><button class="btn" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Закрыть</button></header><div class="offers">'
+  +work10.map((w,i)=>'<button class="pickable" data-n="'+(i+1)+'">'+name(w)+'<small>'+w[2]+'</small><kbd>'+(i+1)+'</kbd></button>').join('')+'</div>';
+ jobs10.innerHTML='<div class="shield">'+html+'</div>'
 }
+jobs10.onclick=e=>{
+ const n=e.target.closest('[data-n]')?.dataset.n;if(!n)return;
+ board10(false,n>0?'open':'back');
+ if(n==='0')end10(false);else if(n>0)start10(n==='1')
+};
 function aim10(){
  const b=parcel10[stage10];
  spots[5]=truckMode?stops10[stage10]:[b.x,b.front-b.side*5.7,b.name];
@@ -2748,11 +2757,20 @@ function touchCab(e){
 }
 // The project has its own persistent inventory, independent of the four road cars.
 const shopScene=new T.Scene(),shopCam=new T.PerspectiveCamera(38,1,.015,40),rack=group(shopScene);let modules=[],parts=[];
-shopScene.background=new T.Color(0x121c27);shopScene.add(new T.HemisphereLight(0xf0f6ff,0xaabbd2,1.96));
-for(let [x,z,c] of [[4,4,0xffeee0],[-4,-3,0x9ac4ff]]){
- let l=new T.DirectionalLight(c,1.75);l.position.set(x,5,z);shopScene.add(l)
+// Журнал сборки: ночной гараж. Свет закреплён на камере, чтобы и чёрные детали читались с любой стороны.
+shopScene.background=tex(1024,576,(a,w,h)=>{let g=a.createRadialGradient(w*.63,h*.46,0,w*.63,h*.46,w*.62);g.addColorStop(0,'#586684');g.addColorStop(.4,'#273049');g.addColorStop(1,'#080a13');a.fillStyle=g;a.fillRect(0,0,w,h)});
+shopScene.add(new T.HemisphereLight(0xf0f4ff,0x9fb0d6,2.4),shopCam);
+for(let [x,y,z,c,k] of [[1,2.2,3,0xfff0da,1.8],[-4,1.5,-3,0x25caff,2.4],[4,1,-3,0xff6a2b,2.2]]){
+ let l=new T.DirectionalLight(c,k);l.position.set(x,y,z);shopCam.add(l,l.target)
 }
-let grid=new T.GridHelper(16,80,0x667587,0x33404d);grid.position.y=-.065;shopScene.add(grid);
+// Плитка пола тает к краям. По бокам разметка бокса и отсвет неона.
+{
+ let at=[],tone=[];
+ for(let i=-10;i<=10;i++)for(let j=-10;j<10;j++)for(let k of [j,j+1])at.push(i*.5,0,k*.5),tone.push(.62,.68,.8,.3*Math.max(0,1-Math.hypot(i,k)/10)**1.4);
+ let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(at,3));g.setAttribute('color',new T.Float32BufferAttribute(tone,4));
+ for(let turn of [0,pi/2]){let m=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}));m.position.y=-.065;m.rotation.y=turn;shopScene.add(m)}
+ for(let [x,c] of [[-1.5,0xff6a2b],[1.5,0x25caff]]){box(shopScene,lit(0x7d5f2a),x,-.068,0,.05,.004,4.6);castSoft(shopScene,x,-.062,0,2.4,7,.5).material.color.setHex(c)}
+}
 const alloy=0x9aabba,iron=0x424e5b,graphite=0x232934,verm=0xc44126,bronze=0xb88a59,blue=0x41788f;
 let chapter;
 function moduleOf(name,tip,cam,depends=[]){
@@ -2775,7 +2793,7 @@ function bend(n,points,r,c,f=2){
  let path=new T.CatmullRomCurve3(points.map(([X,Y,Z])=>V(X-x,Y-y,Z-z)));
  g.add(new T.Mesh(new T.TubeGeometry(path,24,r,8),mat(c)))
  })}
-let chassis=moduleOf('Основа','Начни с лонжеронов. Золотой контур показывает посадочное место. Нажми E для установки, затем удерживай E до конца затяжки.',[3,.56,6.45]);
+let chassis=moduleOf('Основа','Начни с лонжеронов. Голубой силуэт показывает, куда их ставить. Нажми E для установки, затем удерживай E до конца затяжки.',[3,.56,6.45]);
 for(let s of [-1,1])block(s<0?'Левый лонжерон':'Правый лонжерон',s*.463,.3,0,iron,.105,.121,3.98,4);
 for(let [z,n] of [[-1.88,'Балка радиатора'],[-1.21,'Передний подрамник'],[-.53,'Поперечина коробки'],[1.23,'Задний подрамник'],[1.89,'Усилитель бампера']])block(n,0,.264,z,alloy,1.224,.106,.13,4);
 for(let s of [-1,1])block('Подушка ДВС '+(s<0?'Л':'П'),s*.214,.353,-1.233,graphite,.132,.093,.162);
@@ -2885,7 +2903,7 @@ let prevIris=irisElectric;
 const irisCounts={};
 for(let r of irisList){
  let [k,[ch,name],m,[x,y,z],w]=r;
- if(ch!==prevIris.name)prevIris=moduleOf(ch,'S13 • Следующая деталь взамен установленной поступит на тот же стеллаж у стены. T включает подсказки.',[x<0?-1.97:1.97,.41,3.8],[prevIris]);
+ if(ch!==prevIris.name)prevIris=moduleOf(ch,'Детали лежат на длинном стеллаже у стены. Поставишь одну, и на её место поступит следующая.',[x<0?-1.97:1.97,.41,3.8],[prevIris]);
  let copies=irisList.filter(a=>a[1][1]===name);
  if(copies.length>1){
   let base=name+(w?' '+(z<0?'перед.':'задн.'):'')+(Math.abs(x)>.04?(x<0?' Л':' П'):'');
@@ -3001,7 +3019,6 @@ const setList=i=>{parts=i===2?irisParts:i===flatSix?flatParts:normalParts;module
 const listFor=i=>i===2?irisParts:i===flatSix?flatParts:normalParts;
 
 
-const book=document.createElement('div');book.id='book';book.hidden=true;document.body.appendChild(book);
 let shop=false,project=false,hoodOpen=false,projectKit=null;
 // The first bay keeps the original build. The second takes the selected sedan or coupe.
 // Separate save slots keep the original parts lists available in case of a rollback.
@@ -3028,33 +3045,62 @@ const done05=i=>completed05(i)===listFor(i).length;
 project=done05(save.index);
 const countDone=()=>parts.reduce((sum,p)=>sum+Number(!!ready[p.id]),0),needed=p=>p.deps.find(id=>!ready[id]);
 const guided061=()=>cfg().tutorial061===true;
-const ghost=new T.MeshBasicMaterial({color:0xff9f40,transparent:true,opacity:.76,depthWrite:false,depthTest:false});
+const ghost=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.76,depthWrite:false,depthTest:false});
 let guide=new T.Group();shopScene.add(guide);
 const boltIcons=group(shopScene);
-let outLine=new T.Box3Helper(new T.Box3(),0xff9a41);shopScene.add(outLine);
+let outLine=new T.Box3Helper(new T.Box3(),0x9cf0ff);outLine.material.depthTest=false;shopScene.add(outLine);
+// Выбранная деталь подкрашена и видна сквозь остальные.
+const picked42=group(shopScene),tint42=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.36,depthWrite:false,depthTest:false});
+function copy42(p,to,material){let copy=p.g.clone();copy.visible=true;copy.traverse(m=>{if(m.isMesh){m.material=material;m.renderOrder=10}});to.add(copy)}
+// Значки в списке: стоит, можно ставить, пока нет опоры.
+const marks42=Object.fromEntries([
+ ['done','Стоит','M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.7 4.3L6.9 9.1 4.5 6.7 2.9 8.3l4 4 6.4-6.4Z'],
+ ['open','Можно ставить','M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm0 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM7 4.5h2V7h2.5v2H9v2.5H7V9H4.5V7H7Z'],
+ ['wait','Пока нет опоры','M3.9 7V5a4.1 4.1 0 0 1 8.2 0v2h1.4v8.5h-11V7ZM6 7h4V5a2 2 0 0 0-4 0Z']
+].map(([k,name,d])=>[k,'<svg viewBox="0 0 16 16" role="img" aria-label="'+name+'"><path fill-rule="evenodd" d="'+d+'"/></svg>']));
+// Клавиши в уроках пишутся в квадратных скобках.
 const lessons=[
- ['Работа в гараже','В свободной сборке наведи точку на деталь и нажми E. У подъёмника своего бокса удерживай E. Клавиша T включает подсветку следующей детали и места установки. Клавиша Q возвращает деталь на место. Начни с ВАЗ-2107. Поставь 160 деталей и нажми F. Заработай на дрифте или доставках по J. Другие машины заказываются по N во вкладке «Авто». Tab переключает занятые боксы. Пока машина разобрана, её готовый вид можно посмотреть в магазине по N.'],
- ['Первая сборка','Выбери главу и деталь. С выключенными подсказками можно рассмотреть её отдельно. Включи T, чтобы увидеть оранжевый силуэт в месте установки. Нажми E или щёлкни по силуэту, затем удерживай E для крепежа. Кнопка «К следующей» найдёт доступную деталь. Q отменяет установку или снимает деталь без зависимых узлов.'],
- ['Осмотр и разборка','Потяни мышью по модели, прокрути колесо для приближения. Стрелки ← и → листают детали. Если сборка закрыта, нажми на название требуемой детали. Установленные детали помечены галочкой. Сборка сохраняется после затяжки.'],
- ['Первый пуск','После установки всех деталей нажми «Тест проекта». Кузовные детали лежат на длинном стеллаже у правой стены. Капот ставится последним. На месте V открывает капот. Закрой его, заведи мотор клавишей I и нажми C для вида из салона. Кнопки на панели нажимаются мышью.'],
- ['Коробка передач','M меняет автомат на МКПП. Клавиши 1–5 включают передачу, 0 — нейтраль, 6 — задний ход. Q и E переключают по одной ступени. Левый Shift выжимает сцепление, при смене ступени оно срабатывает и автоматически. В ручном режиме S тормозит, W даёт газ в выбранном направлении.'],
- ['Зимний занос','Разгонись на второй передаче до 45–60 км/ч. Поверни и ненадолго зажми пробел. Дай немного газа и поверни руль в сторону заноса. Выпрями колёса, чтобы засчитать серию. R возвращает на дорогу, B переносит в посёлок и обратно.'],
- ['Камера и свет','K открывает выбор подсветки салона и днища. I поворачивает ключ в замке. На Silvia зажми Z в салоне для обзора педалей. W — газ, S — тормоз, левый Shift — сцепление в МКПП. C меняет камеру, X удерживает вид спереди. L управляет светом, P включает дворники. F1 скрывает интерфейс, F2 меняет графику, F3 показывает частоту кадров, F11 включает полный экран. G открывает журнал.']
+ ['Работа в гараже','Наведи белую точку на деталь и нажми [E], чтобы взять. У подъёмника своего бокса держи [E], пока деталь не встанет. [Q] возвращает её на полку.','[T] включает подсказки: видно следующую деталь и место, куда её ставить.','Начни с ВАЗ-2107. Поставь все 160 деталей и нажми [F] у машины. Деньги приносят дрифт и работа по [J].','Другие машины продаются в ноутбуке по [N], вкладка «Авто». Там же видно, какой машина станет после сборки. [Tab] меняет бокс.'],
+ ['Первая сборка','Выбери раздел и деталь. Без подсказок её можно рассмотреть отдельно. Нажми [T], и голубой силуэт покажет, куда её ставить.','Нажми [E] или щёлкни по силуэту, затем держи [E], пока крепёж не затянется. [Q] отменяет установку.','С подсказками есть кнопка «К следующей»: она находит деталь, которую уже можно ставить.'],
+ ['Осмотр и разборка','Тяни сцену мышью, чтобы повернуть её. Колесо приближает. [←] и [→] листают детали.',marks42.done+' деталь стоит, '+marks42.open+' её можно ставить, '+marks42.wait+' пока не к чему крепить. С подсказками кнопка «Сначала» откроет деталь, которой не хватает.','[Q] снимает деталь, если на ней ничего не держится. Сборка сохраняется сама после каждой затяжки.'],
+ ['Первый пуск','Кузов собирают последним. Его детали лежат на длинном стеллаже у правой стены, капот ставится в самом конце.','Когда всё стоит, нажми здесь «Сесть за руль» или [F] у машины. [I] заводит мотор, [1] включает первую передачу, [W] газ.','[V] на месте открывает капот. [C] включает вид из салона: там кнопки на панели нажимаются мышью.'],
+ ['Коробка передач','[M] меняет автомат на механику и обратно.','[1]–[5] включают передачу, [0] нейтраль, [6] задний ход. [Q] и [E] переключают на одну ступень.','Левый [Shift] выжимает сцепление, но при смене передачи оно срабатывает и само. На механике [S] только тормозит, а [W] даёт газ в сторону включённой передачи.'],
+ ['Зимний занос','Разгонись на второй передаче до 45–60 км/ч. Поверни и ненадолго зажми [Пробел].','Дай немного газа и поверни руль в сторону заноса. Выровняй машину, чтобы занос засчитали. [Y] ставит колёса прямо.','[R] возвращает на дорогу. [B] переносит из посёлка на лесное кольцо и обратно.'],
+ ['Камера и свет','[C] меняет камеру. Снаружи [X] показывает машину спереди, в салоне дорогу сзади. [Z] в салоне показывает сиденье, а в Silvia педали.','[L] фары, [P] дворники, [U] подсветка днища. [K] открывает «Свет машины»: цвет фар, салона и днища.','[F1] скрывает интерфейс, [F2] меняет графику, [F3] показывает счётчик кадров, [F11] включает полный экран.']
 ];
+const book=document.createElement('div'),bk={};book.id='book';book.className='ui';book.hidden=true;document.body.appendChild(book);
+book.innerHTML='<aside class="shield"><h2>Журнал сборки</h2>'
+ +'<div class="plate"><div><b id="bookCar"></b><span id="bookBay"></span></div><small id="bookDone"></small><progress id="bookBar"></progress></div>'
+ +'<button id="guide061"><kbd>T</kbd>Подсказки<b id="guideState"></b></button>'
+ +'<nav><button id="partsBtn" class="pickable">Сборка</button><button id="lessonBtn" class="pickable">Обучение</button></nav>'
+ +'<section id="partsPage"><select id="chapter" aria-label="Раздел"></select><div id="rows"></div><p id="tip"></p></section>'
+ +'<section id="lessonPage">'+lessons.map(([title,...lines],i)=>'<div><button class="pickable" data-lesson="'+i+'"><b>'+(i+1)+'</b>'+title+'</button><article>'+lines.map(s=>'<p>'+s.replace(/\[(.+?)\]/g,'<kbd>$1</kbd>')+'</p>').join('')+'</article></div>').join('')+'</section>'
+ +'<footer><button id="next" class="btn">К следующей</button><button id="back" class="btn"><kbd>G</kbd>Закрыть</button></footer></aside>'
+ +'<div id="label" class="plate"><small id="partPlace"></small><h2 id="partName"></h2><p id="partNote"></p><progress id="tight"></progress><button id="fitPart" class="btn"></button><button id="testProject" class="btn hot">Сесть за руль</button></div>'
+ +'<div id="orbitTip"><span><kbd>ЛКМ</kbd>Повернуть</span><span><kbd>Колесо</kbd>Приблизить</span><span><kbd>←</kbd><kbd>→</kbd>Деталь</span></div>';
+for(let e of book.querySelectorAll('[id]'))bk[e.id]=e;
+bk.guide061.onclick=hints42;bk.back.onclick=closeBook;bk.testProject.onclick=roadTest;
+bk.partsBtn.onclick=()=>page42(false);bk.lessonBtn.onclick=()=>page42(true);
+bk.next.onclick=()=>pick42(firstOpen());
+bk.rows.onclick=e=>{let b=e.target.closest('button');if(b)pick42(+b.dataset.part)};
+bk.lessonPage.onclick=e=>{let b=e.target.closest('button');if(b){lesson=+b.dataset.lesson;gameMenu.sound('move');showBook()}};
+bk.chapter.onchange=()=>{let m=modules[+bk.chapter.value];pick42((m.items.find(q=>!ready[q.id])||m.items[0]).id)};
+bk.fitPart.onpointerdown=e=>{e.preventDefault();let bad=needed(parts[pick]);if(ready[pick])removePart();else if(bad!==undefined)pick42(bad);else engage()};
+function hints42(){gameMenu.sound('move');toggle061()}
+function page42(manual){manualPage=manual;gameMenu.sound('move');showBook()}
+function pick42(id){if(parts[id]&&id!==pick)gameMenu.sound('move');choose(id)}
 function syncParts(){
  const inspect=!guided061()&&!ready[pick]&&seated!==pick;
  for(let p of parts)p.g.visible=inspect?p.id===pick:!!ready[p.id]||seated===p.id;
- guide.clear();for(let bolt of boltIcons.children)bolt.material.dispose();boltIcons.clear();
+ guide.clear();picked42.clear();for(let bolt of boltIcons.children)bolt.material.dispose();boltIcons.clear();
  let p=parts[pick],box3=new T.Box3().setFromObject(p.g),bounds=box3.getSize(V());
  outLine.box.copy(box3).expandByScalar(.012);outLine.visible=!!ready[pick]||seated===pick;
  focus.copy(box3.getCenter(V()));
- if(guided061()&&!ready[pick]&&seated!==pick){
- let ghostPart=p.g.clone();ghostPart.visible=true;ghostPart.traverse(m=>{if(m.isMesh){m.material=ghost;m.renderOrder=10}});guide.add(ghostPart)
- }
+ if(outLine.visible)copy42(p,picked42,tint42);else if(guided061())copy42(p,guide,ghost);
  if(seated===pick)for(let i=0;i<p.fast;i++){
  let ang=pi*2*i/p.fast+.45;
  let x=focus.x+Math.max(.049,bounds.x*.4)*Math.cos(ang),z=focus.z+Math.max(.049,bounds.z*.4)*Math.sin(ang);
- let m=tube(boltIcons,lit(0xf6a039),x,box3.max.y+.021,z,clamp(bounds.length()*.027,.008,.024),.017);
+ let m=tube(boltIcons,lit(0xff9842),x,box3.max.y+.021,z,clamp(bounds.length()*.027,.008,.024),.017);
  m.material.depthTest=false;m.renderOrder=12
  }}
 function choose(id,refit=true){
@@ -3072,29 +3118,37 @@ function choose(id,refit=true){
 function firstOpen(){
  let p=parts.find(p=>!ready[p.id]&&needed(p)===undefined);return p?p.id:pick
 }
+// Разметка живёт всё время, меняется только то, что стало другим: так не прыгают прокрутка, фокус и анимация.
+function put42(el,html){if(el.was42!==html)el.innerHTML=el.was42=html}
 function showBook(){
- const p=parts[pick],chapter=p.chapter,index=modules.indexOf(chapter),done=countDone(),bad=needed(p),full=done===parts.length;
- let pages=modules.map((m,i)=>'<option value="'+i+'" '+(m===chapter?'selected':'')+'>'+String(i+1).padStart(2,'0')+'  '+m.name+'   ·   '+m.items.filter(x=>ready[x.id]).length+'/'+m.items.length+'</option>').join('');
- let rows=chapter.items.map(q=>'<button data-part="'+q.id+'" class="'+(q===p?'sel':'')+'">'+(ready[q.id]?'✓':needed(q)!==undefined?'·':'○')+' &nbsp; '+q.name+'</button>').join('');
- let action=ready[pick]?'Снять  ·  Q':bad!==undefined?(guided061()?'Сначала  ·  '+parts[bad].name:'Нет крепления'):seated===pick?'Держи E  ·  Затянуть':'Поставить  ·  E';
- book.innerHTML='<aside><small>БОКС '+bayID05()+' &nbsp; '+carName05()+' &nbsp; / &nbsp; '+done+' ИЗ '+parts.length+'</small><h2>Бортовой журнал</h2><button id="guide061" aria-pressed="'+guided061()+'"><b>T</b> Подсказки <span>'+(guided061()?'Включены':'Выключены')+'</span></button><progress max="'+parts.length+'" value="'+done+'"></progress><nav><button id="partsBtn" class="'+(manualPage?'':'sel')+'">Сборка</button><button id="lessonBtn" class="'+(manualPage?'sel':'')+'">Обучение</button></nav>'+(manualPage?
- '<div class="lessons">'+lessons.map(([title],i)=>'<button data-lesson="'+i+'" class="'+(i===lesson?'sel':'')+'">'+(i+1)+' &nbsp; '+title+'</button>').join('')+'</div><h3>'+lessons[lesson][0]+'</h3><p>'+lessons[lesson][1]+'</p><button id="cont">Вернуться к деталям →</button>':
- '<select id="chapter">'+pages+'</select><div id="rows">'+rows+'</div>'+(guided061()?'<p>'+chapter.tip+'</p><button id="next">К следующей →</button>':''))+
- '<button id="back">Закрыть  ·  G</button></aside><div id="label"><small>'+chapter.name.toUpperCase()+' &nbsp; / &nbsp; '+String(p.id+1).padStart(3,'0')+'</small><h2>'+p.name+'</h2><div>'+(bookNote||(ready[pick]?'Установлено':bad!==undefined?(guided061()?'Нужна предыдущая деталь':'Деталь на полке'):seated===pick?'Затяжка крепежа':'Креплений  ·  '+p.fast))+'</div><progress id="tight" max="'+Math.max(1,p.fast)+'" value="'+tight+'"></progress><button id="fitPart" class="sel">'+action+'</button>'+(full?'<button id="testProject">Тест проекта →</button>':'')+'</div><div id="orbitTip">ЛКМ  Обзор &nbsp; • &nbsp; Колесо  Масштаб &nbsp; • &nbsp; ← →  Деталь</div>';
- $('guide061').onclick=toggle061;
- $('fitPart').disabled=bad!==undefined&&!guided061()&&!ready[pick];
- $('back').onclick=closeBook;$('partsBtn').onclick=()=>{manualPage=false;showBook()};
- $('lessonBtn').onclick=()=>{manualPage=true;showBook()};
- for(let b of book.querySelectorAll('[data-lesson]'))b.onclick=()=>{lesson=+b.dataset.lesson;showBook()};
- if(manualPage)$('cont').onclick=()=>{manualPage=false;showBook()};
- else{
- $('chapter').onchange=e=>{let m=modules[+e.target.value];choose((m.items.find(q=>!ready[q.id])||m.items[0]).id)};
- for(let b of book.querySelectorAll('[data-part]'))b.onclick=()=>choose(+b.dataset.part);
- let row=$('rows').querySelector('.sel');$('rows').scrollTop=Math.max(0,row.offsetTop-$('rows').clientHeight/2);
- if($('next'))$('next').onclick=()=>choose(firstOpen())
+ const p=parts[pick],chapter=p.chapter,done=countDone(),bad=needed(p),full=done===parts.length,on=guided061(),fit=!!ready[pick],seat=seated===pick;
+ put42(bk.bookCar,models[save.index].replace(' • ',' '));put42(bk.bookBay,'Бокс '+bayID05());
+ put42(bk.bookDone,full?'Собрана целиком':'Собрано '+done+' из '+parts.length);bk.bookBar.max=parts.length;bk.bookBar.value=done;
+ bk.guide061.setAttribute('aria-pressed',on);put42(bk.guideState,on?'Включены':'Выключены');
+ bk.partsBtn.classList.toggle('sel',!manualPage);bk.lessonBtn.classList.toggle('sel',manualPage);
+ bk.partsPage.hidden=manualPage;bk.lessonPage.hidden=!manualPage;
+ bk.next.hidden=manualPage||!on||full;bk.next.disabled=firstOpen()===pick;
+ if(manualPage){
+  for(let [i,el] of [...bk.lessonPage.children].entries()){el.firstChild.classList.toggle('sel',i===lesson);el.lastChild.hidden=i!==lesson}
+  bk.lessonPage.children[lesson].scrollIntoView({block:'nearest'})
+ }else{
+  put42(bk.chapter,modules.map((m,i)=>'<option value="'+i+'">'+(i+1)+'. '+m.name+' · '+m.items.filter(q=>ready[q.id]).length+' из '+m.items.length+'</option>').join(''));
+  bk.chapter.value=modules.indexOf(chapter);
+  const list=bk.rows,fresh=list.of42!==chapter,focused=list.contains(document.activeElement);
+  if(fresh){list.of42=chapter;list.innerHTML=chapter.items.map(q=>'<button data-part="'+q.id+'"></button>').join('')}
+  for(let [i,q] of chapter.items.entries()){
+   const row=list.children[i],mark=ready[q.id]?'done':needed(q)===undefined?'open':'wait';
+   row.className='pickable '+mark+(q===p?' sel':'');put42(row,marks42[mark]+q.name)
+  }
+  const row=list.querySelector('.sel');if(focused)row.focus({preventScroll:true});row.scrollIntoView({block:fresh?'center':'nearest'});
+  bk.tip.hidden=!on;put42(bk.tip,chapter.tip)
  }
- $('fitPart').onpointerdown=e=>{e.preventDefault();if(ready[pick])removePart();else if(bad!==undefined)choose(bad);else engage()};
- if(full)$('testProject').onclick=roadTest
+ put42(bk.partPlace,chapter.name+' · № '+(pick+1));put42(bk.partName,p.name);
+ put42(bk.partNote,bookNote||(fit?'Стоит на месте':seat?'Затяни крепёж. <kbd>Q</kbd> отменит':bad!==undefined?(on?'Сначала нужна другая деталь':'Пока не к чему крепить. <kbd>T</kbd> подскажет'):p.fast?'Креплений: '+p.fast:'Ставится без крепежа'));
+ bk.tight.hidden=!p.fast;bk.tight.max=p.fast||1;bk.tight.value=fit?p.fast:tight;bk.tight.style.setProperty('--n',p.fast);
+ put42(bk.fitPart,fit?'<kbd>Q</kbd>Снять':seat?'<kbd>E</kbd>Держи, чтобы затянуть':bad===undefined?'<kbd>E</kbd>Поставить':on?'Сначала: '+partName061(bad):'Нет крепления');
+ bk.fitPart.classList.toggle('hot',!fit);bk.fitPart.disabled=!fit&&bad!==undefined&&!on;
+ bk.testProject.hidden=!full
 }
 function storeBuild(){
  try{localStorage.setItem(garageKey05(save.index),JSON.stringify(parts.filter(p=>ready[p.id]).map(p=>p.id)))}catch{bookNote='Не удалось сохранить сборку'}
@@ -3110,35 +3164,35 @@ function engage(){
 function completePart(){
  let q=parts[pick];ready[pick]=true;gameMenu.sound('fit');heldTool=false;tight=0;seated=-1;storeBuild();
  let id=guided061()?firstOpen():pick;choose(id,true);
- if(countDone()===parts.length){bookNote='Сборка готова • проверь машину на трассе';showBook()}
+ if(countDone()===parts.length){bookNote='Машина собрана. Проверь её на дороге';showBook()}
 }
 function removePart(){
  heldTool=false;tight=0;
  if(seated===pick)return choose(pick);
  let blocking=parts.find(q=>ready[q.id]&&q.deps.includes(pick));
- if(blocking){bookNote=guided061()?'Сначала сними «'+blocking.name+'»':'На детали есть крепления';showBook();return}
- ready[pick]=false;storeBuild();choose(pick)
+ if(blocking){bookNote=guided061()?'Сначала сними «'+blocking.name+'»':'На ней держится другая деталь';showBook();return}
+ ready[pick]=false;storeBuild();gameMenu.sound('back');choose(pick)
 }
 function openBook(){
  if(shop)return;
  putAway05();carry=-1;liveTurn=0;shop=true;active=false;held={};document.exitPointerLock?.();drag=false;
- $('hud').hidden=true;book.hidden=false;
+ $('hud').hidden=true;book.hidden=false;gameMenu.sound('open');
  if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
  choose(guided061()?firstOpen():pick)
 }
 function closeBook(){
- shop=false;heldTool=false;spinStart=null;book.hidden=true;active=true;$('hud').hidden=clean;
+ shop=false;heldTool=false;spinStart=null;book.hidden=true;active=true;gameMenu.sound('back');$('hud').hidden=clean;
  if(project&&!garageComplete()){project=false;hoodOpen=false;rebuild();enterGarage();notice('Машина снова на подъёмнике')}
  else if(!project&&garageComplete()){project=true;rebuild()}
  refreshBay()
 }
 function bookKey(e){
- if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)toggle061();return}
- if(e.target?.tagName==='SELECT'&&e.code!=='Escape'&&e.code!=='KeyG'&&e.code!=='KeyE')return;
+ if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)hints42();return}
+ if(e.target===bk.chapter&&['ArrowUp','ArrowDown','Enter','Space','Tab'].includes(e.code))return;
  e.preventDefault();if(e.repeat)return;
  if(e.code==='Escape'||e.code==='KeyG')closeBook();
  if(e.code==='KeyE')engage();if(e.code==='KeyQ')removePart();
- if(e.code==='ArrowRight')choose(pick+1);if(e.code==='ArrowLeft')choose(pick-1)
+ if(e.code==='ArrowRight')pick42(pick+1);if(e.code==='ArrowLeft')pick42(pick-1)
 }
 window.addEventListener('pointerup',()=>{heldTool=false;spinStart=null});
 window.addEventListener('pointercancel',()=>{heldTool=false;spinStart=null});
@@ -3154,13 +3208,13 @@ book.onpointerdown=e=>{
 book.onpointermove=e=>{if(spinStart){theta-=e.movementX*.01;elevation=clamp(elevation+e.movementY*.01,-1.47,1.47)}};
 function workshopFrame(now,dt){
  if(heldTool&&seated===pick){
- tight+=dt*6.2;$('tight').value=tight;
- for(let [i,m] of boltIcons.children.entries()){m.material.color.setHex(i<tight?0x68ffbb:0xff9842);m.rotation.y=now*.01}
+ tight+=dt*6.2;bk.tight.value=tight;
+ for(let [i,m] of boltIcons.children.entries()){m.material.color.setHex(i<tight?0x25caff:0xff9842);m.rotation.y=now*.01}
  if(tight>=parts[pick].fast)completePart()
  }
  ghost.opacity=.57+Math.sin(now*.004)*.19;
- const side=book.querySelector('aside').offsetWidth;
- shopCam.aspect=innerWidth/innerHeight;shopCam.setViewOffset(innerWidth,innerHeight,-side*.5,0,innerWidth,innerHeight);
+ const shield=book.firstChild,side=shield.offsetLeft+shield.offsetWidth;
+ shopCam.aspect=innerWidth/innerHeight;shopCam.setViewOffset(innerWidth,innerHeight,-side*.5,innerHeight*.04,innerWidth,innerHeight);
  shopCam.position.set(Math.sin(theta)*Math.cos(elevation),Math.sin(elevation),Math.cos(theta)*Math.cos(elevation)).multiplyScalar(zoom).add(focus);
  shopCam.lookAt(focus);ren.render(shopScene,shopCam)
 }
@@ -3560,11 +3614,16 @@ const deskNear=()=>walking&&Math.hypot(walk.x-deskX,walk.z-deskZ)<1.72&&((walk.x
  let lid=group(pc,0,.234,.261);lid.rotation.x=.154;
  curvedBox(lid,0x101b23,0,0,0,.718,.458,.034,.016);
  const screen=tex(640,384,(g,W,H)=>{
-  g.fillStyle='#182437';g.fillRect(0,0,W,H);g.fillStyle='#ff653c';g.fillRect(0,0,W,13);
-  g.font='italic 1000 67px Arial';g.fillStyle='#fff';g.fillText('БОКОВОЙ',39,101);
-  g.fillStyle='#fff0cd';g.font='600 39px Segoe UI';g.fillText('Авто и тюнинг',42,161);
-  g.fillStyle='#ff6839';g.fillRect(40,225,554,97);
-  g.fillStyle='#111b2b';g.font='bold 54px Arial';g.fillText('N    ОТКРЫТЬ',105,293)
+  let sky=g.createLinearGradient(0,0,W*.5,H);sky.addColorStop(0,'#164096');sky.addColorStop(1,'#0a2460');g.fillStyle=sky;g.fillRect(0,0,W,H);
+  const frame=(x,y,w,h,r,lw,col,bg)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=bg;g.fill();g.lineWidth=lw;g.strokeStyle=col;g.stroke()};
+  frame(14,14,W-28,H-28,26,8,'#eef3fb','#0000');
+  g.font='italic 1000 80px Arial';g.letterSpacing='-5px';
+  const long=g.measureText('БОКОВОЙ').width;
+  frame(52,50,long+58,104,16,5,'#12151c','#eef1ee');
+  g.fillStyle='#12151c';g.fillText('БОКОВОЙ',70,131);g.fillStyle='#ff6a2b';g.fillText('.',72+long,131);g.letterSpacing='0px';
+  g.fillStyle='#d5e2ff';g.font='600 38px Segoe UI';g.fillText('Машины и тюнинг',54,214);
+  frame(54,250,90,84,14,0,'#0000','#ff6a2b');g.fillStyle='#1a0a03';g.font='bold 60px Segoe UI';g.fillText('N',76,313);
+  g.fillStyle='#fff';g.font='bold 54px Segoe UI';g.fillText('Открыть',172,311)
  });
  let m=shape(lid,new T.PlaneGeometry(.678,.405),new T.MeshBasicMaterial({map:screen}),0,.01,-.018,1,1,1);m.rotation.y=pi;
  for(let k=0;k<3;k++){
@@ -3582,7 +3641,7 @@ consoleHUD.innerHTML='<b>N</b> Ноутбук';
 function markDesk(){
  consoleHUD.hidden=true;
  if(clean||!walking||!active||!inBay()||inHand05||carry>=0)return;
- if(deskNear())$('hint').textContent='E   /   Ноутбук     ·     Авто и тюнинг';
+ if(deskNear())$('hint').textContent='E   /   Ноутбук     ·     Машины и тюнинг';
  let pos=V(deskX,1.684,deskZ).project(cam);
  if(pos.z>1||pos.z<0||Math.abs(pos.x)>.86||Math.abs(pos.y)>.73)return;
  consoleHUD.hidden=false;consoleHUD.style.left=(pos.x*.5+.5)*100+'%';consoleHUD.style.top=(.5-pos.y*.5)*100+'%'
@@ -3591,15 +3650,15 @@ function markDesk(){
 // in a separate scene and never changes the car on the road or the save.
 const styles05={
  cars:{title:'Авто'},
- color:{title:'Кузов',caption:'Эмаль для кузова',price:650},
- rim:{title:'Диски',caption:'Комплекты дисков',options:[['Заводские','Стандарт',0],['Bronze 10','10 спиц',2100],['Graphite 6','6 спиц',1950],['Mesh 18','Плетёные',2950],['Rally Aero','Турбо',2600],['Rotor 5','5 лопастей',2450]]},
- rimPaint:{title:'Цвет дисков',caption:'Эмаль для дисков',price:350},
- wing:{title:'Спойлеры',caption:'Задний спойлер',options:[['Без спойлера','Снять',0],['Street','Низкий',1200],['Ducktail','Утиный хвост',1700],['GT Wide','Высокий',2900]]},
- turbo:{title:'Турбина',caption:'Турбина',options:[['Без турбины','',0],['Турбина 1','',2800],['Турбина 2','',5600],['Турбина 3','',8400]]}
+ color:{title:'Кузов',price:650},
+ rim:{title:'Диски',options:[['Заводские','Стандарт',0],['Bronze 10','10 спиц',2100],['Graphite 6','6 спиц',1950],['Mesh 18','Плетёные',2950],['Rally Aero','Турбо',2600],['Rotor 5','5 лопастей',2450]]},
+ rimPaint:{title:'Цвет дисков',price:350},
+ wing:{title:'Спойлеры',options:[['Без спойлера','Заводской вид',0],['Street','Низкий',1200],['Ducktail','Утиный хвост',1700],['GT Wide','Высокий',2900]]},
+ turbo:{title:'Турбина',options:[['Без турбины','',0],['Турбина 1','',2800],['Турбина 2','',5600],['Турбина 3','',8400]]}
 };
 const paints05=[['Снежный','#f4f3ef'],['Серебро','#b0bdc9'],['Асфальт','#454c56'],['Ночь','#13151b'],['Алый','#d92b2b'],['Вишня','#922440'],['Апельсин','#fc641f'],['Лимон','#ffcb2b'],['Бирюза','#00a6a4'],['Лесной','#216455'],['Мята','#8fe4bd'],['Лайм','#a3e136'],['Лазурь','#32a2ea'],['Кобальт','#2453d2'],['Ирис','#8042b7'],['Сакура','#ee71a4']];
 const rub05=v=>v.toLocaleString('ru-RU')+' ₽';
-const label05=(key,value)=>styles05[key].options?styles05[key].options[value][0]:paints05.find(([_,hex])=>hex===value)?.[0]||value.toUpperCase();
+const label05=(key,value)=>styles05[key].options?styles05[key].options[value][0]:paints05.find(([_,hex])=>hex===value)?.[0]||(!value||key==='color'&&value===colors[save.index]?'Заводской':value.toUpperCase());
 function partIcon05(key,n){
  let svg='';
  if(key==='rim'){
@@ -3611,11 +3670,11 @@ function partIcon05(key,n){
   // Улитка растёт со ступенью, без турбины остаётся прямая труба.
   if(n){
    const r=15+n*3;svg='<path d="M40 '+(32-r)+'H74V'+(32-r+13)+'H40Z" fill="#a8bac9"/><circle cx="36" cy="32" r="'+r+'" fill="#d7e2ee"/><circle cx="36" cy="32" r="'+(r-6)+'" fill="#202a34"/>';
-   for(let i=0;i<9;i++)svg+='<path transform="rotate('+i*40+' 36 32)" d="M34.500 32Q32 '+(32-r*.35)+' 37 '+(39-r)+'L40 '+(40-r)+'Q36 '+(32-r*.3)+' 37.500 32Z" fill="#fd6444"/>';
+   for(let i=0;i<9;i++)svg+='<path transform="rotate('+i*40+' 36 32)" d="M34.500 32Q32 '+(32-r*.35)+' 37 '+(39-r)+'L40 '+(40-r)+'Q36 '+(32-r*.3)+' 37.500 32Z" fill="#25caff"/>';
    svg+='<circle cx="36" cy="32" r="4" fill="#e9ede9"/>'
   }else svg='<rect x="8" y="25" width="64" height="14" fill="#536679"/><rect x="14" y="21" width="6" height="22" fill="#a8bac9"/><rect x="60" y="21" width="6" height="22" fill="#a8bac9"/>'
  }else{
-  svg='<path d="M6 48L19 37 29 32 71 32 75 38 73 49 69 51H6Z" fill="#536679"/><path d="M28 34H71L74 38H24Z" fill="#a8bac9"/><rect x="59" y="39" width="15" height="4" fill="#fd6444"/>';
+  svg='<path d="M6 48L19 37 29 32 71 32 75 38 73 49 69 51H6Z" fill="#536679"/><path d="M28 34H71L74 38H24Z" fill="#a8bac9"/><rect x="59" y="39" width="15" height="4" fill="#ff3237"/>';
   if(n===1)svg+='<path d="M31 32L31 24 68 23 73 26 68 27H43V32Z" fill="#dbe9f5"/>';
   if(n===2)svg+='<path d="M24 33L52 28 72 22 73 32Z" fill="#e1eaf2"/>';
   if(n===3)svg+='<path d="M40 32L49 14H53L45 32M63 32L55 13H59L67 32" fill="#99aab7"/><path d="M17 8L74 5 76 16 31 16Z" fill="#d7e2ed"/><path d="M24 11H71" stroke="#394a56" stroke-width="2"/>'
@@ -3623,31 +3682,51 @@ function partIcon05(key,n){
  return '<svg viewBox="0 0 80 64" aria-hidden="true">'+svg+'</svg>'
 }
 let notebook=false,sample05=null,browse05='color',choice05='',inHand05=null,fitTime05=0,applying05=false;
-const catalog=document.createElement('section');catalog.id='notebook';catalog.hidden=true;document.body.appendChild(catalog);
+const catalog=document.createElement('section');catalog.id='notebook';catalog.className='ui';catalog.hidden=true;document.body.appendChild(catalog);
 catalog.innerHTML=`
-<header><strong>БОКОВОЙ<span>.</span></strong><em>АВТО И ТЮНИНГ</em><div id="pcCash"></div><button id="leavePC">Esc &nbsp; ✕</button></header>
-<div id="showcase"><div class="sampleLabel"><small>ПРИМЕРКА</small><h2 id="sampleCar"></h2></div>
-<div class="sampleTools"><button id="pcReset" title="Исходный ракурс">↻ Ракурс</button><span>ЛКМ &nbsp; Вращать &nbsp; · &nbsp; Колесо &nbsp; Приблизить</span></div></div>
-<aside id="catalogPanel"><nav id="categories"></nav><div id="shelf05"></div><footer><div id="buyInfo"></div><button id="buy05"></button><div id="buyTip"></div></footer></aside>`;
+<div id="showcase"></div><div id="sampleCar" class="plate"></div><div id="pcCash" class="plate"></div>
+<div class="sampleTools"><button id="pcReset" class="btn" title="Вернуть машину в исходное положение">Ракурс</button><span>Зажми мышь и крути, колесо приближает</span></div>
+<aside id="catalogPanel" class="shield"><header><h2>Ноутбук</h2><small>машины и тюнинг</small><button id="leavePC" class="btn"><kbd>Esc</kbd>Закрыть</button></header>
+<nav id="categories">${Object.entries(styles05).map(([k,v])=>'<button class="pickable" data-kind="'+k+'">'+v.title+'</button>').join('')}</nav>
+<div id="shelf05"></div><footer><div id="buyInfo" class="plate"></div><button id="buy05" class="btn hot"></button><small id="buyTip"></small></footer></aside>`;
 const studio05=new T.Scene(),lens05=new T.PerspectiveCamera(36,1,.04,110);
 let yaw05=2.3,pitch05=.254,zoom05=1,spin05=false;
-studio05.background=new T.Color(0x263344);studio05.fog=new T.FogExp2(0x263344,.076);
-studio05.add(new T.HemisphereLight(0xebf3ff,0xa9b8cb,1.58));
-for(let [x,z,c,a] of [[-5,-3,0xfff0e2,1.44],[4,2,0xb3deff,1.42],[3,-5,0xffffff,.53]]){
- let key=new T.DirectionalLight(c,a);key.position.set(x,5,z);studio05.add(key)
+studio05.background=new T.Color(0x070b16);
+studio05.add(new T.HemisphereLight(0xc3d0f2,0x39415c,1.2));
+// Белый свет показывает цвет краски, сзади тёплый и спереди голубой отсвет, как от неона в меню.
+for(let [x,y,z,c,a] of [[6,5,-1,0xfff6ea,1.5],[1,3,7,0xff7436,1.1],[-3,3,-6,0x2fc2ff,1.5]]){
+ let key=new T.DirectionalLight(c,a);key.position.set(x,y,z);studio05.add(key)
 }
 {
- let floor=tex(1024,1024,(ctx,w,h)=>{
- let g=ctx.createRadialGradient(512,512,0,512,512,504);
- for(let [t,col] of [[0,'#556673'],[.46,'#3a4855'],[1,'#0e1722']])g.addColorStop(t,col);
- ctx.fillStyle=g;ctx.fillRect(0,0,w,h);ctx.strokeStyle='#cbe5fd13';ctx.lineWidth=1;
- for(let i=0;i<=w;i+=64){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,w);ctx.moveTo(0,i);ctx.lineTo(w,i);ctx.stroke()}
- for(let r of [318,323]){ctx.beginPath();ctx.strokeStyle='#ccdcec43';ctx.arc(512,512,r,0,pi*2);ctx.stroke()}
- for(let i=0;i<60;i++){let a=pi*i/30;ctx.beginPath();ctx.strokeStyle=i%5?'#b1bccb33':'#ebefe899';ctx.arc(512,512,328,a,a+.022);ctx.stroke()}
+ const shine=(g,x,y,r,col)=>{let s=g.createRadialGradient(x,y,0,x,y,r);s.addColorStop(0,col+'90');s.addColorStop(1,col+'00');g.fillStyle=s;g.fillRect(x-r,y-r,r*2,r*2)};
+ const floor=tex(1024,1024,(g,w)=>{
+  const m=w/20,mid=w/2;
+  g.fillStyle='#0b101b';g.fillRect(0,0,w,w);
+  shine(g,mid,mid,m*6,'#2b3548');shine(g,mid+m*2,mid+m*7,m*6,'#7a3316');shine(g,mid-m*2,mid-m*7,m*6.5,'#0b5f86');
+  g.strokeStyle='#0006';g.lineWidth=2;
+  for(let i=0;i<=20;i+=2.5){g.beginPath();g.moveTo(i*m,0);g.lineTo(i*m,w);g.moveTo(0,i*m);g.lineTo(w,i*m);g.stroke()}
+  g.strokeStyle='#c07a2c';g.lineWidth=m*.1;g.strokeRect(mid-m*1.75,mid-m*3.1,m*3.5,m*6.2)
  });
- floor.anisotropy=4;
- let plane=shape(studio05,new T.PlaneGeometry(10,10),new T.MeshBasicMaterial({map:floor}),0,-.004,0,1,1,1);plane.rotation.x=-pi/2;
- let base=shape(studio05,new T.PlaneGeometry(60,60),new T.MeshBasicMaterial({color:0x0e1722}),0,-.02,0,1,1,1);base.rotation.x=-pi/2;
+ floor.anisotropy=8;
+ let plane=shape(studio05,new T.PlaneGeometry(20,20),new T.MeshBasicMaterial({map:floor}),0,-.004,0,1,1,1);plane.rotation.x=-pi/2;
+ let base=shape(studio05,new T.PlaneGeometry(80,80),new T.MeshBasicMaterial({color:0x0b101b}),0,-.02,0,1,1,1);base.rotation.x=-pi/2;
+ // Стена со стеллажами по кругу. Видна только изнутри, поэтому ближняя сторона не закрывает камеру.
+ // Рисунок мелкий, чтобы стена вышла чуть размытой и не спорила с машиной.
+ const wall=tex(1024,128,g=>{
+  const w=2048,h=256,m=h/5.4,row=w/32;g.scale(.5,.5);
+  g.fillStyle='#121829';g.fillRect(0,0,w,h);g.fillStyle='#0d2a36';g.fillRect(0,h-m*2,w,m*2);g.fillStyle='#8a4a1c';g.fillRect(0,h-m*2,w,3);
+  for(let i=0;i<32;i++){
+   g.fillStyle='#5c2413';g.fillRect(i*row,h-m*3,5,m*3);
+   for(let k=0;k<4;k++){
+    const y=h-m*(.35+k*.75);g.fillStyle='#2a3448';g.fillRect(i*row,y,row,3);
+    for(let n=0;n<3;n++){const a=((i*7+k*5+n*11)%9)/9;g.fillStyle=['#1d2536','#28303f','#3a2a24'][(i+k+n)%3];g.fillRect(i*row+9+n*18,y-4-a*15,8+a*8,4+a*15)}
+   }
+  }
+  for(const [x,col] of [[0,'#ff5a24'],[w,'#ff5a24'],[w/2,'#25caff']]){
+   shine(g,x,h*.3,w*.17,col);g.fillStyle=col;g.shadowColor=col;g.shadowBlur=14;g.fillRect(x-w*.12,h*.2,w*.24,4);g.shadowBlur=0
+  }
+ });
+ shape(studio05,new T.CylinderGeometry(10,10,5.4,64,1,true),new T.MeshBasicMaterial({map:wall,side:T.BackSide}),0,2.7,0,1,1,1);
  castSoft(studio05,0,.022,0,5.08,9.3,.94)
 }
 function samplePose05(){
@@ -3655,23 +3734,23 @@ function samplePose05(){
  pitch05=browse05==='wing'?.251:.193;zoom05=1
 }
 function drawStudio05(now,dt){
- let rect=$('showcase').getBoundingClientRect(),w=rect.width,h=rect.height;
- if(!sample05||!w||!h)return;
- let dist=Math.max(5.88,9.62/(w/h))*zoom05;
- lens05.aspect=w/h;lens05.updateProjectionMatrix();
- let center=browse05==='wing'?.52:0;
+ if(!sample05)return;
+ // Кадр на весь экран, а машина стоит посередине места, свободного от щита.
+ let w=innerWidth,h=innerHeight,free=$('catalogPanel').offsetLeft;
+ let dist=Math.max(5.88,9.62*h/free)*zoom05,center=browse05==='wing'?.52:0;
+ lens05.setViewOffset(w,h,(w-free)/2,0,w,h);
  lens05.position.set(Math.sin(yaw05)*dist*Math.cos(pitch05),.712+Math.sin(pitch05)*dist,center+Math.cos(yaw05)*dist*Math.cos(pitch05));
  lens05.lookAt(0,.71,center);
  display(sample05,0,0,0,0,0,false,dt);sample05.driver.visible=false;
- ren.setViewport(rect.left,innerHeight-rect.bottom,w,h);
- ren.render(studio05,lens05);
- ren.setViewport(0,0,innerWidth,innerHeight)
+ ren.render(studio05,lens05)
 }
 function preview05(){
  let i=browse05==='cars'?choice05:save.index;let c=browse05==='cars'?save.cars[i]:{...cfg(),[browse05]:choice05};
  if(sample05)disposeCar(sample05);
  sample05=car(i,c);studio05.add(sample05.root);
- setLights(sample05,c)
+ setLights(sample05,c);
+ $('sampleCar').innerHTML='<b>'+models[i].replace(' • ',' ')+'</b><small>Примерка · '+hp(i,c)+' л.с.</small>';
+ $('pcCash').innerHTML='<b>'+rub05(save.cash)+'</b>'
 }
 function owned05(key,val){
  let c=cfg();return styles05[key].options?val===0||!!c.owned[key+val]:c.cans[key+val]>0
@@ -3684,24 +3763,29 @@ function price05(key,val){
  let base=0;if(key==='turbo')for(let n=1;n<val;n++)if(owned05(key,n))base=kind.options[n][2];
  return kind.options[val][2]-base
 }
+// Что с товаром: подпись и вид ярлыка.
+function status05(key,val){
+ if(val===cfg()[key])return ['На машине','on'];
+ if(owned05(key,val))return [val?'На складе':'Бесплатно','have'];
+ return [rub05(price05(key,val)),price05(key,val)>save.cash?'low':'']
+}
+const tag05=([text,look])=>'<em class="'+look+'">'+text+'</em>';
 function vehicles06(){
  const list=sale06.map(i=>{
-  let c=save.cars[i],owned=hasCar06(i),name=models[i].split(' • ');
-  return '<button data-pick="'+i+'" style="--finish:'+c.color+'"><div><b>'+name[0]+'</b> <span>'+name[1]+'</span><small>'+hp(i,c)+' л.с.  ·  '+(i===flatSix?'Полный':'Задний')+' привод</small></div><strong>'+(owned?(save.right05===i?'В боксе':'Куплено'):rub05(prices06[i]))+'</strong></button>'
+  let c=save.cars[i],owned=hasCar06(i);
+  return '<button class="pickable" data-pick="'+i+'"><i style="--enamel:'+c.color+'"></i><span><b>'+models[i].replace(' • ',' ')+'</b><small>'+hp(i,c)+' л.с. · '+(i===flatSix?'полный':'задний')+' привод</small></span>'
+   +tag05(i===save.index?['В работе','on']:owned?[save.right05===i?'В боксе':'Куплено','have']:[rub05(prices06[i]),prices06[i]>save.cash?'low':''])+'</button>'
  }).join('');
- $('shelf05').innerHTML='<h2>Автомобили</h2><p>В комплекте все детали для сборки. Готовая машина показана для примера.</p><div id="autos06">'+list+'</div>';
+ $('shelf05').innerHTML='<p>В комплекте все детали для сборки. Готовая машина показана для примера.</p><div id="autos06">'+list+'</div>';
  $('shelf05').scrollTop=0;samplePose05();
  select05(sale06.find(i=>!hasCar06(i))??save.right05)
 }
 function updateCar06(){
  let i=choice05,owned=hasCar06(i),cost=owned?0:prices06[i],low=save.cash<cost,here=i===save.index,btn=$('buy05');
- $('sampleCar').textContent=models[i].split(' • ')[0];
- $('pcCash').textContent=rub05(save.cash);
- $('buyInfo').innerHTML='<b>'+models[i]+'</b><b>'+(owned?completed05(i)+' / '+listFor(i).length:rub05(cost))+'</b>';
+ $('buyInfo').innerHTML='<div><b>'+models[i].replace(' • ',' ')+'</b><small>'+(owned?'Собрано '+completed05(i)+' из '+listFor(i).length:'Деталей: '+listFor(i).length)+'</small></div><b>'+(here?'В работе':owned?'Куплено':rub05(cost))+'</b>';
  btn.disabled=low||here;
  btn.textContent=here?'Уже в работе':low?'Не хватает '+rub05(cost-save.cash):owned?'Перейти к машине в боксе 02':'Купить за '+rub05(cost);
- $('buyTip').textContent=low?'J • Дальнобой 5 000 ₽, курьер 1 500 ₽. Дрифт тоже приносит деньги.':here?'Tab переключает боксы в гараже.':owned?'Сборка предыдущей машины сохранится.':'Детали появятся на полках. Сборка начнётся с нуля.';
- for(let el of $('shelf05').querySelectorAll('[data-pick]'))el.classList.toggle('picked',Number(el.dataset.pick)===i)
+ $('buyTip').textContent=low?'Заработай дрифтом или по J: дальнобой 5 000 ₽, курьер 1 500 ₽.':here?'Tab переключает боксы в гараже.':owned?'Сборка предыдущей машины сохранится.':'Детали появятся на полках. Сборка начнётся с нуля.'
 }
 function purchase06(){
  const i=choice05;
@@ -3716,45 +3800,41 @@ function purchase06(){
  notice(carName05(i)+(cost?'   ·   Куплено за '+rub05(cost):'')+'   ·   Бокс 02   /   '+parts.length+' деталей')
 }
 function updateOrder05(){
+ const cards=[...$('shelf05').querySelectorAll('[data-pick]')],mix=$('shelf05').querySelector('.custom05');
+ for(let b of cards)b.classList.toggle('picked',b.dataset.pick===String(choice05));
+ if(mix)mix.classList.toggle('picked',!!choice05&&!cards.some(b=>b.dataset.pick===choice05));
  if(browse05==='cars')return updateCar06();
  const key=browse05,kind=styles05[key],val=choice05,c=cfg();
  let paint=!kind.options,installed=val===c[key];
  const price=price05(key,val);
- let buy=$('buy05'),desc=paint?(key==='color'?'Кузов':'Диски')+' · '+val.toUpperCase():key==='turbo'?hp(save.index,{turbo:val})+' л.с.':kind.options[val][1];
- $('buyInfo').innerHTML='<div><b>'+label05(key,val)+'</b><br><span>'+desc+'</span></div><b>'+(installed?'Установлено':price?rub05(price):'В наличии')+'</b>';
+ let buy=$('buy05'),desc=paint?'Краска для '+(key==='color'?'кузова':'дисков'):key==='turbo'?hp(save.index,{turbo:val})+' л.с.':kind.options[val][1];
+ $('buyInfo').innerHTML='<div><b>'+label05(key,val)+'</b><small>'+desc+'</small></div><b>'+status05(key,val)[0]+'</b>';
  buy.disabled=installed||price>save.cash;
  buy.textContent=installed?(paint?'Уже окрашено':'Уже установлено'):price>save.cash?'Не хватает '+rub05(price-save.cash):price?'Заказать за '+rub05(price):(key==='wing'||key==='turbo')&&val===0?'Снять у машины':paint?'Взять баллончик':'Взять со склада';
- $('buyTip').textContent=installed?'Выбери другой вариант для примерки.':price>save.cash?'Заработай на дрифте или выполни доставку по J.':key==='turbo'?'После заказа подойди к мотору и удерживай E.':'После заказа подойди к своему подъёмнику и удерживай E.';
- $('pcCash').textContent=rub05(save.cash);
- $('shelf05').querySelectorAll('[data-pick]').forEach(b=>b.classList.toggle('picked',String(val)===b.dataset.pick));
- $('sampleCar').textContent=models[save.index].split(' • ')[0]
+ $('buyTip').textContent=installed?'Выбери другой вариант для примерки.':price>save.cash?'Заработай на дрифте или выполни доставку по J.':key==='turbo'?'После заказа подойди к мотору и удерживай E.':'После заказа подойди к своему подъёмнику и удерживай E.'
 }
 function select05(value){choice05=value;preview05();updateOrder05()}
 function category05(key){
  browse05=key;let kind=styles05[key],c=cfg();
- $('categories').innerHTML=Object.entries(styles05).map(([k,v])=>'<button data-kind="'+k+'" class="'+(k===key?'picked':'')+'">'+v.title+'</button>').join('');
- document.querySelector('.sampleLabel small').textContent=key==='cars'?'АВТОМОБИЛИ   /   БОКС 02':'ПРИМЕРКА';
+ for(let b of $('categories').children)b.classList.toggle('picked',b.dataset.kind===key);
  if(key==='cars')return vehicles06();
- let html='<h2>'+kind.caption+'</h2>';
+ let html;
  if(kind.options){
-  html+='<p>'+(key==='rim'?'Четыре диска в комплекте. Цвет меняется отдельно.':'Можно снять и поставить снова бесплатно.')+'</p><div class="products05">';
-  for(let [i,[name]] of kind.options.entries()){
-   let text=c[key]===i?'На машине':owned05(key,i)?i?'На складе':'Бесплатно':rub05(price05(key,i));
-   html+='<button data-pick="'+i+'">'+partIcon05(key,i)+'<b>'+name+'</b><span>'+text+'</span></button>'
-  }
-  html+='</div>';
-  if(key==='rim'&&c.rimPaint)html+='<p>На дисках сохранится краска '+label05('rimPaint',c.rimPaint)+'.</p>'
+  html='<p>'+(key==='rim'?'Четыре диска в комплекте. '+(c.rimPaint?'Краска '+label05('rimPaint',c.rimPaint)+' на них сохранится.':'Цвет меняется отдельно.'):'Можно снять и поставить снова бесплатно.')+'</p><div class="products05">';
+  for(let [i,[name]] of kind.options.entries())html+='<button class="pickable" data-pick="'+i+'">'+partIcon05(key,i)+'<b>'+name+'</b>'+tag05(status05(key,i))+'</button>';
+  html+='</div>'
  }else{
-  html+='<p>Баллончик · 400 мл &nbsp; / &nbsp; '+rub05(kind.price)+' за '+(key==='color'?'весь кузов':'четыре диска')+'</p><div class="paints05">';
-  const saved=Object.keys(c.cans).filter(k=>k.startsWith(key+'#')&&c.cans[k]).map(k=>k.slice(key.length)).filter(k=>/^#[0-9a-f]{6}$/.test(k)&&!paints05.some(a=>a[1]===k));
-  for(let [name,v] of [...paints05,...saved.map(v=>[v.toUpperCase(),v])]){
-   html+='<button data-pick="'+v+'" title="'+name+'" style="--enamel:'+v+'"><i></i>'+name+(owned05(key,v)?' ✓':'')+'</button>'
+  html='<p>Баллончик на '+(key==='color'?'весь кузов':'четыре диска')+' стоит '+rub05(kind.price)+'.</p><div class="paints05">';
+  // Свой цвет на машине и купленные баллончики, которых нет в готовом наборе.
+  const own=[c[key],...Object.keys(c.cans).filter(k=>k.startsWith(key+'#')&&c.cans[k]).map(k=>k.slice(key.length))];
+  for(let v of new Set([...paints05.map(a=>a[1]),...own.filter(v=>/^#[0-9a-f]{6}$/.test(v))])){
+   html+='<button class="pickable" data-pick="'+v+'"><i style="--enamel:'+v+'">'+(owned05(key,v)||v===c[key]?tag05(status05(key,v)):'')+'</i>'+label05(key,v)+'</button>'
   }
-  html+='</div><label class="custom05">Свой цвет <input id="mix05" type="color" value="'+(c[key]||'#b7bdc8')+'"></label>'
+  html+='<label class="pickable custom05"><input id="mix05" type="color" value="'+(c[key]||'#b7bdc8')+'">Свой цвет</label></div>'
  }
  $('shelf05').innerHTML=html;$('shelf05').scrollTop=0;samplePose05();
  if($('mix05'))$('mix05').oninput=e=>{let v=e.target.value;if(key==='color')sample05.paint.color.set(v);else sample05.rimcol.color.set(v);choice05=v;updateOrder05()};
- select05(c[key]||(kind.options?0:'#b7bdc8'))
+ select05(c[key]||(kind.options?0:''))
 }
 
 function openPC05(key='color'){
@@ -3764,14 +3844,26 @@ function openPC05(key='color'){
  if(!inBay()||!isShopPoint(state.x,state.z))enterGarage();
  putAway05();carry=-1;liveTurn=0;refreshBay();drag=false;held={};
  lighting.hidden=true;notebook=true;active=false;document.exitPointerLock?.();$('notice').textContent='';
- $('hud').hidden=true;catalog.hidden=false;category05(key);
+ $('hud').hidden=true;catalog.hidden=false;category05(key);gameMenu.sound('open');
  if(gain){gain.gain.setTargetAtTime(0,audio.currentTime,.03);hiss.gain.setTargetAtTime(0,audio.currentTime,.03)}
 }
 function closePC05(){
  if(!notebook)return;
  if(sample05){disposeCar(sample05);sample05=null}
- notebook=false;spin05=false;catalog.hidden=true;active=true;held={};drag=false;$('hud').hidden=clean;
- ren.setViewport(0,0,innerWidth,innerHeight);lastUI=-100
+ notebook=false;spin05=false;catalog.hidden=true;active=true;held={};drag=false;$('hud').hidden=clean;lastUI=-100
+}
+function leavePC05(){closePC05();gameMenu.sound('back')}
+function keyPC05(e){
+ if(e.code==='Escape'||e.code==='KeyN'){e.preventDefault();if(!e.repeat)leavePC05();return}
+ if(e.target.id==='mix05')return;
+ const cards=[...$('shelf05').querySelectorAll('[data-pick]')],at=cards.findIndex(b=>b.classList.contains('picked'));
+ if(e.code.startsWith('Arrow')){
+  e.preventDefault();
+  const row=getComputedStyle(cards[0].parentNode).gridTemplateColumns.split(' ').length;
+  const next=cards[at<0?0:at+{ArrowLeft:-1,ArrowRight:1,ArrowUp:-row,ArrowDown:row}[e.code]];
+  if(next){next.focus();next.click()}
+ // Enter заказывает только товар в фокусе. Сразу после открытия фокуса нет ни на одном, и случайной покупки не будет.
+ }else if(e.key==='Enter'&&at>=0&&e.target===cards[at]){e.preventDefault();if(!e.repeat)takeOrder05()}
 }
 function takeOrder05(){
  if(!notebook||$('buy05').disabled)return;
@@ -3788,12 +3880,12 @@ function takeOrder05(){
  inHand05={key,val,index:save.index,id};showPackage05();
  notice((due?'Заказ получен   ·   ':'В руках   ·   ')+label05(key,val)+'    /    Q вернуть на склад')
 }
-$('leavePC').onclick=closePC05;$('pcReset').onclick=samplePose05;$('buy05').onclick=takeOrder05;
-$('categories').onclick=e=>{let b=e.target.closest('button');if(b)category05(b.dataset.kind)};
+$('leavePC').onclick=leavePC05;$('pcReset').onclick=samplePose05;$('buy05').onclick=takeOrder05;
+$('categories').onclick=e=>{let b=e.target.closest('button');if(b){category05(b.dataset.kind);gameMenu.sound('move')}};
 $('shelf05').onclick=e=>{let b=e.target.closest('[data-pick]');if(!b)return;
- let v=b.dataset.pick;if($('mix05'))$('mix05').value=v;select05(v.startsWith('#')?v:Number(v))};
+ let v=b.dataset.pick;if($('mix05'))$('mix05').value=v;select05(v.startsWith('#')?v:Number(v));gameMenu.sound('move')};
 const touch05=$('showcase');
-touch05.onpointerdown=e=>{if(e.target.closest('button'))return;spin05=true;touch05.setPointerCapture(e.pointerId)};
+touch05.onpointerdown=e=>{spin05=true;touch05.setPointerCapture(e.pointerId)};
 touch05.onpointermove=e=>{if(spin05){yaw05-=e.movementX*.009;pitch05=clamp(pitch05+e.movementY*.006,.025,1.22)}};
 touch05.onlostpointercapture=touch05.onpointerup=()=>spin05=false;
 touch05.onwheel=e=>{e.preventDefault();zoom05=clamp(zoom05*Math.exp(e.deltaY*.0011),.47,1.6)};
@@ -3993,10 +4085,7 @@ onkeydown=e=>{
  if(!lighting.hidden&&e.code==='Escape'){e.preventDefault();toggleLights();return}
  if(e.code==='KeyK'&&active&&!shop&&!notebook){e.preventDefault();if(!e.repeat)toggleLights();return}
  if(!lighting.hidden&&['KeyN','KeyG','Tab','KeyH','KeyF'].includes(e.code))lighting.hidden=true;
- if(notebook){
-  if(e.code==='Escape'||e.code==='KeyN'){e.preventDefault();if(!e.repeat)closePC05()}
-  return
- }
+ if(notebook){keyPC05(e);return}
  if(shop){bookKey(e);return}
  if(e.code==='KeyG'&&active){e.preventDefault();if(!e.repeat)openBook();return}
  if(active&&project&&e.code==='KeyV'&&!e.repeat&&Math.abs(state.v)<.6){hoodOpen=!hoodOpen;notice(hoodOpen?(auto.lid?'Багажник спереди, мотор сзади':'Капот открыт')+'   ·   V — закрыть':'Капот закрыт')}
@@ -4036,7 +4125,7 @@ if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;document.exitPointerLock?.()}else notice('Подойди к машине')}
 else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;payDrift();outside()}else notice('Сначала остановись')}
 };
-onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true);else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
+onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
 // Обзор мышью. Фильтр копит движение до кадра, не пускает скачки курсора и сообщает, если скачки идут подряд.
 function filter40(){
@@ -4160,11 +4249,24 @@ function ui(now){
 let prev=0;
 // Winter driver, local wardrobe and articulated walking rig.
 const wardrobe13=new T.Scene(),lens13=new T.PerspectiveCamera(33,1,.04,20);
-wardrobe13.background=new T.Color(0x1b2b40);
-wardrobe13.add(new T.HemisphereLight(0xfff7ee,0x829dc6,1.85));
+// Ночной гараж, как в меню: тёмные ворота, слева оранжевая лампа, справа голубая.
+wardrobe13.background=new T.Color(0x070b18);
+wardrobe13.add(new T.HemisphereLight(0xfff7ee,0x829dc6,1.7));
 for(let [x,z,c] of [[-3,4,0xffe6ca],[3,-2,0xa9d9ff]]){
  const l=new T.DirectionalLight(c,2.4);l.position.set(x,3,z);wardrobe13.add(l)
 }
+{
+ const steel=new T.MeshStandardMaterial({color:0x0b1020,roughness:.62});
+ box(wardrobe13,steel,0,-.05,0,16,.1,9);
+ for(let y=0;y<8;y++)box(wardrobe13,steel,0,.24+y*.46,-2.6,16,.43,.1);
+ for(let [x,c] of [[-.2,0xff5a24],[2.85,0x25caff]]){
+  box(wardrobe13,lit(c),x,1.75,-2.45,.05,3.5,.05);
+  const l=new T.PointLight(c,16,7,1.35);l.position.set(x,1.5,-1.9);wardrobe13.add(l)
+ }
+}
+// Мягкая тень под ногами
+const shade13=new T.Mesh(new T.PlaneGeometry(1.1,.8),new T.MeshBasicMaterial({transparent:true,map:tex(128,128,g=>{const r=g.createRadialGradient(64,64,8,64,64,62);r.addColorStop(0,'#000d');r.addColorStop(1,'#0000');g.fillStyle=r;g.fillRect(0,0,128,128)})}));
+shade13.rotation.x=-pi/2;wardrobe13.add(shade13);
 const coat13=new T.MeshStandardMaterial({roughness:.72}),pants13=new T.MeshStandardMaterial({roughness:.82}),trim13=new T.MeshStandardMaterial({roughness:.48}),skin13=new T.MeshLambertMaterial(),hair13=new T.MeshLambertMaterial();
 const base13={hands:0,iris:'#597969',shoes:0,neck:0,scarf:'#303748',coat:'#ca4927',pants:'#243145',trim:'#f9e3b2',skin:'#bd8162',hair:'#392521',jeanColor:'#69696c',curls18:true,fit:0,cut:0,hat:0,glasses:0,style:0};
 if(save.outfit13?.jeanColor==='#6282ac')save.outfit13.jeanColor='#69696c';
@@ -4584,37 +4686,47 @@ function pose13(v,seat=false){
  }
 }
 const closet13=document.createElement('section');
-closet13.hidden=true;document.body.appendChild(closet13);
-closet13.style.cssText='position:fixed;z-index:210;top:50%;left:4%;transform:translateY(-50%);width:min(355px,42vw);max-height:96vh;overflow:auto;scrollbar-color:#50687e #101e2d;scrollbar-width:thin;background:#0d1623ed;border:1px solid #53677d;border-radius:20px;padding:20px;color:#f1f5fb;font:15px Segoe UI;box-sizing:border-box';
-closet13.innerHTML='<small style="letter-spacing:3px;color:#ffad6a">БОКОВОЙ　 /　 ГАРАЖ</small><h2 style="margin:4px 0 8px">Мой персонаж</h2>';
-for(let [k,name,values] of [['cut','Причёска',cuts14],['hat','Головной убор',['Без шапки','Шапка','Кепка']],['glasses','Очки',['Без очков','Спортивные']],['iris','Цвет глаз'],['neck','На шею',['Без аксессуара','Снуд','Шарф']],['scarf','Цвет шарфа / снуда'],['style','Верх',['Куртка с полосами','Куртка','Лонгслив','Худи','Бомбер']],['fit','Низ',['Карго','Джинсы клёш']],['hands','Руки',['Варежки','Без перчаток','Спортивные']],['shoes','Обувь',['Ботинки','Белые NB']],['coat','Цвет верха'],['pants','Цвет карго'],['jeanColor','Деним'],['trim','Акценты'],['hair','Цвет волос'],['skin','Тон кожи']]){
- const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;justify-content:space-between;margin:4px 0;gap:4px';row.textContent=name;
- const field=document.createElement(values?'select':'input');field.dataset.part=k;field.style.cssText='background:#25364a;border:1px solid #475970;color:white;border-radius:7px;margin:0;padding:0 3px;width:47%;height:clamp(23px,3.3vh,31px);font:14px Segoe UI';
- if(values)values.forEach((v,i)=>field.add(new Option(v,i)));else field.type='color';
- field.oninput=()=>{outfit13[k]=values?+field.value:field.value;if(k==='cut'){outfit13.hat=0;closet13.querySelector('[data-part=hat]').value='0'}if(['cut','hair','hat','glasses','skin','iris','neck','scarf'].includes(k))focus14(true);else focus14(false);dress13()};row.appendChild(field);closet13.appendChild(row)
+closet13.id='closet';closet13.className='ui';closet13.hidden=true;document.body.appendChild(closet13);
+closet13.innerHTML='<div class="shield"><h2>Мой персонаж</h2><div class="rows"></div><div class="acts"><label>Поворот<input type="range" min="-180" max="180"></label><button class="btn"></button><button class="btn hot"><kbd>O</kbd>Сохранить</button><button class="btn"><kbd>Esc</kbd>Отмена</button></div></div>';
+const rows13=closet13.querySelector('.rows'),turn13=closet13.querySelector('input'),[zoomBtn14,saveBtn13,undoBtn13]=closet13.querySelectorAll('button');
+for(let [title,fields] of [
+ ['Лицо и волосы',[['cut','Причёска',cuts14],['glasses','Очки',['Без очков','Спортивные']],['hair','Волосы'],['iris','Глаза'],['skin','Кожа']]],
+ ['Одежда',[['hat','Головной убор',['Без шапки','Шапка','Кепка']],['neck','На шею',['Без аксессуара','Снуд','Шарф']],['style','Верх',['Куртка с полосами','Куртка','Лонгслив','Худи','Бомбер']],['fit','Низ',['Карго','Джинсы клёш']],['hands','Руки',['Варежки','Без перчаток','Спортивные']],['shoes','Обувь',['Ботинки','Белые NB']]]],
+ ['Цвета одежды',[['coat','Верх'],['pants','Карго'],['jeanColor','Джинсы'],['trim','Акценты'],['scarf','Шарф, снуд']]]
+]){
+ const head=document.createElement('h3'),tints=document.createElement('div');head.textContent=title;tints.className='tints';rows13.append(head);
+ for(let [k,name,values] of fields){
+  const row=document.createElement('label'),field=document.createElement(values?'select':'input');row.append(name,field);field.dataset.part=k;
+  if(values)values.forEach((v,i)=>field.add(new Option(v,i)));else field.type='color';
+  field.oninput=()=>{
+   outfit13[k]=values?+field.value:field.value;
+   if(values)gameMenu.sound('move');
+   if(k==='cut'){outfit13.hat=0;closet13.querySelector('[data-part=hat]').value='0'}
+   focus14(['cut','hair','hat','glasses','skin','iris','neck','scarf'].includes(k));dress13()
+  };
+  (values?rows13:tints).append(row)
+ }
+ if(tints.firstChild)rows13.append(tints)
 }
-dress13();const zoomBtn14=document.createElement('button');zoomBtn14.style.cssText='display:block;width:100%;margin:7px 0;background:#314962;color:white;font:14px Segoe UI;border-radius:8px;padding:7px';closet13.appendChild(zoomBtn14);
+dress13();
 function focus14(v){zoom14=v;zoomBtn14.textContent=v?'Показать в полный рост':'Приблизить лицо'}
 zoomBtn14.onclick=()=>focus14(!zoom14);
-const turn13=document.createElement('input');turn13.type='range';turn13.min=-180;turn13.max=180;turn13.style.cssText='width:100%;accent-color:#ff9754';turn13.oninput=()=>spin13=pi+turn13.value*pi/180;
-closet13.append('↻  Повернуть модель',turn13);
+turn13.oninput=()=>{spin13=pi+turn13.value*pi/180;turn13.style.setProperty('--p',(+turn13.value+180)/3.6+'%')};
+saveBtn13.onclick=()=>close13(true);undoBtn13.onclick=()=>close13(false);
 function close13(ok){
  if(ok){save.outfit13={...outfit13};persist()}else{outfit13={...base13,...save.outfit13};dress13()}
- editing13=false;closet13.hidden=true;scene.add(man13);$('hud').hidden=clean;held={};lastUI=0
-}
-for(let ok of [true,false]){
- const btn=document.createElement('button');btn.textContent=ok?'Сохранить':'Отмена';btn.style.cssText='width:47%;margin:12px 3% 0 0;padding:10px 0;border-radius:9px;font:bold 14px Segoe UI;background:'+(ok?'#ff9b59;color:#172131':'#263649;color:white');btn.onclick=()=>close13(ok);closet13.appendChild(btn)
+ gameMenu.sound(ok?'open':'back');editing13=false;closet13.hidden=true;scene.add(man13);$('hud').hidden=clean;held={};lastUI=0
 }
 function open13(){
  if(!walking&&Math.hypot(state.v,state.side)>.5)return notice('Сначала остановись');
- document.exitPointerLock?.();drag=false;held={};lighting.hidden=true;editing13=true;closet13.hidden=false;$('hud').hidden=true;
+ document.exitPointerLock?.();drag=false;held={};lighting.hidden=true;gameMenu.sound('open');editing13=true;closet13.hidden=false;rows13.scrollTop=0;$('hud').hidden=true;
  for(let el of closet13.querySelectorAll('[data-part]'))el.value=outfit13[el.dataset.part];
  for(let m of [coat13,pants13,trim13,skin13,fabric18,raglan18,denim18])m.emissive.set(0);
  focus14(true);turn13.value=-16;turn13.oninput();wardrobe13.add(man13);man13.scale.setScalar(1);man13.visible=true;for(let m of limbs13)m.leg.visible=true;pose13(0);
 }
 function render13(){
  lens13.aspect=innerWidth/innerHeight;lens13.position.set(0,zoom14?1.64:1.02,zoom14?1.21:3.55);lens13.lookAt(0,zoom14?1.624:.92,0);lens13.updateProjectionMatrix();
- man13.rotation.y=spin13;man13.position.set(Math.min(.97,lens13.aspect*.46)*(zoom14?.326:1),0,0);ren.render(wardrobe13,lens13)
+ man13.rotation.y=spin13;man13.position.set(Math.min(.97,lens13.aspect*.46)*(zoom14?.326:1),0,0);shade13.position.set(man13.position.x,.004,0);ren.render(wardrobe13,lens13)
 }
 let follow13=false,reach13=1.12,near13=0;
 // Взгляд всегда совпадает с наклоном мыши. Стены, пол и потолок меняют только расстояние до персонажа.

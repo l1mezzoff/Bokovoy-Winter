@@ -1,1 +1,38 @@
-/* Диспетчер (J) и гардероб (O). Разметку создаёт game.js, общие детали в panels.css. */
+/* Диспетчер (J) и гардероб (O). Общие детали щита лежат в panels.css. */
+
+/* Диспетчер стоит между верхним щитом экрана езды и надписями внизу */
+#jobs{
+ position:fixed;z-index:140;left:50%;top:calc(var(--u)*25);translate:-50% -50%;width:calc(var(--u)*50);
+ & .shield{display:grid;gap:calc(var(--u)*1.2);animation:work-in .2s var(--out)}
+ & header{display:flex;align-items:center;justify-content:space-between;gap:1em}
+ & svg{width:calc(var(--u)*3.4);height:calc(var(--u)*3.4);fill:currentColor;transform:skewX(-9deg)}
+ & b{font:400 calc(var(--u)*1.75)/1.1 Russo,sans-serif}
+ & .plate{font:400 calc(var(--u)*1.75)/1.1 Russo,sans-serif;white-space:nowrap;& i{font:700 .92em/1 "Segoe UI",sans-serif}}
+
+ /* Две работы */
+ & .offers{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*1)}
+ & .pickable{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;align-items:center;gap:calc(var(--u)*.9);padding:calc(var(--u)*1.2)}
+ & .pickable small{grid-column:1/-1;align-self:start;font-size:max(14px,calc(var(--u)*.95));color:#d5e2ff}
+ & .pickable b{grid-column:2/-1}
+ & .pickable .plate{grid-area:3/1/auto/3;justify-self:start}
+ & .pickable kbd{grid-area:3/3;font-size:1.2em}
+ & .pickable:active{filter:brightness(.88)}
+
+ /* Заказ в работе */
+ & .now{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:calc(var(--u)*.7) calc(var(--u)*1.1)}
+ & .now p{grid-column:1/-1}
+ & .acts{display:grid;grid-template-columns:1.5fr 1fr;gap:.6em}
+}
+
+/* Гардероб: прокручиваются только строки, заголовок и кнопки всегда на виду */
+#closet{
+ position:fixed;z-index:210;left:calc(var(--u)*4.4);top:50%;translate:0 -50%;width:calc(var(--u)*36);
+ & .shield{display:flex;flex-direction:column;gap:.7em;max-height:calc(100vh - var(--u)*5);animation:work-in .2s var(--out)}
+ & .rows{min-height:0;overflow-y:auto;margin-right:-.5em;padding-right:.5em}
+ & h3{font-size:calc(var(--u)*1.25);color:var(--cold2);margin:.75em 0 .3em;&:first-child{margin-top:0}}
+ & .rows>label{padding:.12em 0 .12em .6em;border-radius:4px;&:is(:hover,:focus-within){background:#25caff33}}
+ & select{width:54%;padding-block:.25em}
+ & .tints{display:flex;gap:.6em;& label{flex:1;flex-direction:column;align-items:stretch;gap:.2em;padding-left:.6em}& input{width:100%}}
+ & .acts{display:grid;grid-template-columns:1fr 1fr;gap:.6em;padding-top:.7em;border-top:1px solid #ffffff38;& label{gap:.8em;padding-left:.6em}}
+}
+@keyframes work-in{from{transform:translateY(calc(var(--u)*1.5));opacity:0}}
