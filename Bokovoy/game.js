@@ -23,8 +23,8 @@ function clock12(now){
 
 const fogRGB=0xc2ccda;
 scene.background=new T.Color(fogRGB);scene.fog=new T.FogExp2(fogRGB,.0082);
-const sky=new T.Mesh(new T.SphereGeometry(380,30,18),new T.ShaderMaterial({uniforms:{airG:{value:air.G},...air.sky},side:T.BackSide,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:air.glsl+air.out+`
-uniform vec3 top,mid,cloudC,sunAt,sunC;uniform float clear,dark;
+const sky=new T.Mesh(new T.SphereGeometry(380,30,18),new T.ShaderMaterial({uniforms:{airG:{value:air.G},gem:weather.U.gem,...air.sky},side:T.BackSide,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:air.glsl+air.out+`
+uniform vec3 top,mid,cloudC,sunAt,sunC;uniform float clear,dark,gem;
 varying vec3 v;
 float h(vec2 p){return fract(sin(dot(mod(p,300.),vec2(34.15,59.23)))*3498.73);}
 float n(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(h(i),h(i+vec2(1.,0.)),u.x),mix(h(i+vec2(0.,1.)),h(i+1.),u.x),u.y);}
@@ -32,7 +32,7 @@ void main(){
 vec3 d=normalize(v);float a=smoothstep(-.02,.58,d.y);
 vec2 p=3.*d.xz/(.25+abs(d.y));float f=.54*n(p)+.31*n(2.4*p)+.15*n(6.6*p);
 float halo=max(0.,dot(d,sunAt)),r=length(d-sunAt);
-float cloud=mix(1.,smoothstep(.35,.76,f+.054*n(p*14.)),clear);
+float cloud=mix(1.,smoothstep(.35,.76,f+.054*n(p*14.)-.22*gem),clear);
 vec3 c=mix(mid,top,smoothstep(.12,.6,d.y));
 c=mix(c,mix(cloudC,airG[1].rgb,.7*pow(halo,3.)),cloud*(.25+.75*a)*.83);
 float cirrus=smoothstep(.41,.78,n(p*vec2(1.7,8.))+f*.25);
@@ -40,7 +40,7 @@ c=mix(c,cloudC,cirrus*a*.12);
  float moon=length(d-normalize(vec3(-.44,.36,-1.)));
  c+=dark*vec3(.75,.84,1.)*(.23*exp(-moon*10.)+.87*(1.-smoothstep(.017,.021,moon)))*(1.-cloud*.68);
  vec2 star=d.xz/(.36+max(d.y,0.))*270.;
- c+=dark*smoothstep(.996,1.,h(floor(star)))*(1.-smoothstep(.0,.28,length(fract(star)-.5)))*a*(1.-cloud)*.67;
+ c+=dark*(1.+.5*gem)*smoothstep(.996-.003*gem,1.,h(floor(star)))*(1.-smoothstep(.0,.28,length(fract(star)-.5)))*a*(1.-cloud)*.67;
  // У горизонта небо того же цвета, что и воздух перед землёй и лесом, поэтому линии между ними нет.
  c=airTown(d,mix(airHaze(d),c,smoothstep(.0,.24,d.y)));
  c+=sunC*(.5*pow(halo,24.)*.4+.6*exp(-r*13.)+1.-smoothstep(.013,.023,r))*smoothstep(-.03,.03,d.y);
@@ -304,10 +304,10 @@ const relief=new T.DataTexture(snowData,512,512,T.RGBAFormat);
 relief.minFilter=relief.magFilter=T.LinearFilter;relief.needsUpdate=true;
 const snowTiles=new Map(),snowStep=12.8;
 const snowLife13=300000;
-let nextSnow13=0;
+let nextSnow13=0,snowRush=0; // snowRush — на сколько мс погода состарила следы
 function thaw13(time){
  if(time<nextSnow13)return;
- nextSnow13=time+250;
+ nextSnow13=time+250;time+=snowRush;
  let dirty=false;
  for(const [id,d] of snowTiles){
   if(time<d.next)continue;
@@ -360,7 +360,7 @@ function driftDepth(x,z){
  return .097+.012*Math.sin(x*1.72+z*.43)+.009*Math.cos(z*2.7-x*.81)+.126*h*h*(3-2*h)
 }
 function packSnow(x,z,load,time=performance.now(),rub=0){
- const end=Math.ceil(time+snowLife13);
+ const end=Math.ceil(time+snowRush+snowLife13);
  let X=x*snowStep-.5,Z=z*snowStep-.5;
  for(let v=Math.floor(Z)-3;v<=Math.ceil(Z)+3;v++)for(let u=Math.floor(X)-3;u<=Math.ceil(X)+3;u++){
   let r=Math.sqrt((X-u)**2+(Z-v)**2)/snowStep;if(r>.275)continue;
@@ -487,7 +487,7 @@ function ground(x,z,w,d,c,y){box(world,c,x,y-.06,z,w,.12,d)}
 const noiseBytes=new Uint8Array(512*512*4);for(let i=0;i<noiseBytes.length;i++)noiseBytes[i]=rand()*256;
 const grain=new T.DataTexture(noiseBytes,512,512,T.RGBAFormat);
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-const snowU={airG:{value:air.G},...air.ground,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)}};
+const snowU={airG:{value:air.G},...air.ground,gem:weather.U.gem,blow:weather.U.blow,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)}};
 const roadMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:snowU,vertexShader:`
 
 uniform vec4 loc; uniform sampler2D pressed;
@@ -547,6 +547,7 @@ uniform vec3 underTint;
 varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 float n(vec2 p){return texture2D(t,p/512.).r-.5;}
 float bell(float f){return exp(-f*f);}
+`+weather.ground+`
 void main(){
  vec2 p=worldPos.xz;
  vec3 ray=worldPos-cameraPosition;
@@ -599,6 +600,7 @@ void main(){
  float sunpath=pow(max(0.,facing+.016*seam),25.);
  float crust36=smoothstep(.17,.61,macro+.16*seam+.09*fine);
  col+=vec3(.074,.077,.081)*crust36*icy*(1.-shade*.6);
+ if(blow.w>.01){float gale=gale12(p,depth);col=mix(col*(1.-.15*min(blow.w,1.)*(.35+.65*icy)),vec3(1.05,1.07,1.09),min(gale*.8,.8));slick*=1.-min(gale,.9);}
  vec3 albedo=max(col,0.);
  // Склон, отвёрнутый от солнца или луны, лежит в собственной тени.
  float sunlit=(1.-shade)*mix(1.,smoothstep(-.3,light.y*.75,dot(bankNormal,light)),.8*airG[2].w);
@@ -609,13 +611,14 @@ void main(){
  if(detailed>.5&&depth<32.){
   vec4 flake=texture2D(t,p*.14);
   glint=smoothstep(.785,.957,flake.g)*smoothstep(.35,.86,flake.b+eye.x*.17+eye.z*.19);
-  col+=lit*glint*sunlit*.5*airG[2].w;
+  glint*=1.-smoothstep(20.,31.,depth);
+  col+=lit*glint*sunlit*(.3+.4*gem)*airG[2].w;
   col*=1.+.08*(flake.a-.5)*(1.-smoothstep(3.,16.,depth));
  }
  float ao=bell(pow(abs(lat)*.846,2.))*bell(pow(abs(lng)*.396,2.));
  col*=1.-.83*ao;col*=1.-.5*bell((abs(lat)-.83)*4.3)*bell((abs(lng)-1.316)*2.8);
  // Фары, фонари и стопы складываются в линейном свете, а квадрат и корень заменяют перевод из цвета экрана.
- vec3 glow=airLight(worldPos,normalize(bankNormal+vec3(fine,0.,seam)*.12))*(1.+.35*seam+.3*fine)*(1.+gloss*(.4+fres)+glint*4.);
+ vec3 glow=airLight(worldPos,normalize(bankNormal+vec3(fine,0.,seam)*.12))*(1.+.35*seam+.3*fine)*(1.+gloss*(.4+fres)+glint*(3.+2.5*gem));
  float edgeGlow=exp(-3.9*pow(max(abs(lat)-.79,0.),2.)-3.1*pow(max(abs(lng)-1.96,0.),2.));
  glow+=.6*underTint*edgeGlow*edgeGlow;
  float back=lng-2.;
@@ -1380,32 +1383,11 @@ blocks36.clear();
 const signs36=world.children.filter(m=>m.isMesh&&!m.isInstancedMesh&&m.material.map&&m.geometry.type==='PlaneGeometry'&&m.position.y>.36&&m.scale.x<9);
 for(const m of signs36)m.userData.distance36=m.scale.x<1?1300:m.scale.x<4?4100:15400;
 world.traverse(m=>{if(m.isMesh&&!m.material.map){m.castShadow=true;m.receiveShadow=true}});
-const particles=new T.BufferGeometry(),flakeArray=new Float32Array(13500*3);
-for(let i=0;i<flakeArray.length;i++)flakeArray[i]=rand()*40;
+const particles=new T.BufferGeometry(),flakeArray=new Float32Array(weather.FLAKES*3);
+for(let i=0;i<flakeArray.length;i++)flakeArray[i]=40*(i<40500?rand():Math.random());
 particles.setAttribute('position',new T.BufferAttribute(flakeArray,3));
 const snowTime={airG:{value:air.G},flake:air.flake,day:day12,tm:{value:0},screenH:{value:768}};
-const snowfall=new T.Points(particles,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:air.glsl+`
- uniform float tm,screenH;uniform vec3 flake;
- varying float alpha;varying float slope;varying vec3 tint;
- void main(){
-  float g=fract(position.x*.27+position.y);
-  vec3 p=position+vec3(1.08+g*.7,-.76-g*1.48,.24+sin(tm*.67+position.z)*.18)*tm;
-  p.x+=sin(position.z+tm*1.4)*.31;
-  p=mod(p-cameraPosition+20.,40.)-20.;
-  vec4 v=viewMatrix*vec4(p+cameraPosition,1.);
-  gl_Position=projectionMatrix*v;
-  gl_PointSize=clamp(screenH*(.025+.076*g*g)/max(1.,-v.z),1.,35.);
-  alpha=(.61+.36*g)*smoothstep(.85,3.8,-v.z)*(1.-smoothstep(12.,20.,length(p)))*smoothstep(0.,.26,p.y+cameraPosition.y);
-  vec3 wp=p+cameraPosition;if(wp.x>-11.&&wp.x<7.&&wp.z>23.4&&wp.z<37.5&&wp.y<5.)alpha=0.;
-  // Хлопок светлеет в луче фар и под фонарём, в темноте почти гаснет.
-  tint=sqrt(flake*flake+airLight(wp,vec3(0.))*2.2);alpha*=min(1.,.22+.85*max(tint.r,tint.b));tint=min(tint,1.);slope=viewMatrix[0].x*(.09+g*.31);
- }`, fragmentShader:air.glsl+air.out+`
- varying float alpha;varying float slope;varying vec3 tint;
- void main(){
-  vec2 p=gl_PointCoord-.5;
-  float a=length(vec2((p.x-p.y*slope)*1.31,p.y));
-  gl_FragColor=vec4(airOut(tint),alpha*(1.-smoothstep(.093,.5,a)));
- }`}));
+const snowfall=new T.Points(particles,weather.flakes(snowTime));
 snowfall.frustumCulled=false;snowfall.renderOrder=8;scene.add(snowfall);
 const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),dust=Array.from({length:dustN},()=>({ttl:0}));
 cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));
@@ -1419,27 +1401,10 @@ const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:snowTime,transpar
  gl_FragColor=vec4(airOut(tint),a*(1.-smoothstep(.0,.5,v)));}`}));
 plume.frustumCulled=false;plume.renderOrder=6;scene.add(plume);
 let dustCursor=0,sprayClock=0;
-// Fast faceted crystals pin depth close to the camera. Distant flakes use streaks.
-const crystals=new T.InstancedMesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xf5f9ff}),435);
-crystals.frustumCulled=false;scene.add(crystals);
-let crystalTime=-1;
-function flutter(t){
- if(t-crystalTime<1/80)return;crystalTime=t;
- let n=economy?145:391;
- crystals.count=0;
- for(let j=0;j<n;j++){
- let a=j*3,r=.005+.015*(flakeArray[a]%1),c=cam.position;
- let x=(flakeArray[a]*.41+.56*t-c.x+100006)%10+c.x-5;
- let y=(flakeArray[a+1]*.29-t*(1.55+r*35)-c.y+100005)%10+c.y-5;
- let z=(flakeArray[a+2]*.306+.17*t-c.z+100005)%10+c.z-5;
- if(y<.075||(isShopPoint(x,z)&&y<5)||(x-c.x)**2+(y-c.y)**2+(z-c.z)**2<1.6)continue;
- tempM.makeRotationZ(t*1.83+a);tempM.scale(resizeScale.set(r*.56,r,r*.49));tempM.setPosition(x,y,z);crystals.setMatrixAt(crystals.count++,tempM)
- }crystals.instanceMatrix.needsUpdate=true
-}
-function winterFX(t,dt){flutter(t);
+function winterFX(t,dt){
  let a=state,c=Math.cos(a.yaw),s=Math.sin(a.yaw);
  snowTime.tm.value=t;snowTime.screenH.value=ren.domElement.height;
- particles.setDrawRange(0,economy?6500:13500);
+ particles.setDrawRange(0,weather.U.lots.value.z);
  snowU.underTint.value.copy(auto.effects.neon).multiplyScalar(auto.effects.enabled?1:0);snowU.headTint.value.copy(auto.effects.head);snowU.beam.value=auto.lift;snowU.loc.value.set(a.x,a.z,s,c);snowU.braking.value=active&&!walking&&(held.KeyS||held.ArrowDown||held.Space)?1:0;
  if(active&&!walking&&Math.abs(a.v)>3){
  sprayClock+=dt*(.24+.96*snowFresh)*(17+Math.min(94,Math.abs(a.v)*.84+Math.abs(a.side)*9));
@@ -2359,7 +2324,7 @@ for(let s of [0,-1,1]){
  mirrors04.push({s,target,mirror})
 }
 let mirrorMS=-200,mirrorIndex=0;
-const irisAxis=V(0,.265,.964).normalize();
+const irisAxis=V(0,.265,.964).normalize(),wipeAxis=V(0,-.835,.55).normalize();
 let cranking=0,pedalMouse='',crankCar=null;
 function turnKey(){
  if(!project||walking||!active)return;
@@ -2387,7 +2352,7 @@ function irisTick(dt){
  j.tach.rotation.z=4.46*(.12-rpm/8000);
  j.speed.rotation.z=-4.46*clamp(Math.abs(state.v)*3.6/160,0,1);
  if(wipe||wiper>0){wiper+=dt*5.6;if(wiper>=2*pi)wiper=wipe?wiper-2*pi:0}
- for(let m of [j.wipeL,j.wipeR]){m.rotation.z=-(1-Math.cos(wiper))*.39;m.rotation.y=-m.rotation.z*1.35}
+ for(let m of [j.wipeL,j.wipeR])m.quaternion.setFromAxisAngle(wipeAxis,(1-Math.cos(wiper))*.66)
 }
 function irisPose(a,r,dt){
  if(!drag)lookY*=Math.exp(-dt*5);
@@ -4867,7 +4832,7 @@ doorTick10(dt);
 const shopInside=indoors10();
 room12.intensity=(1-day12.value)*(shopInside?12:0);
 room12.position.set(cam.position.x,3.15,cam.position.z);
-snowfall.visible=crystals.visible=!shopInside;
+snowfall.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;

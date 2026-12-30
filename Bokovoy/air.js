@@ -183,7 +183,7 @@ frame(dt,now){
  // Доли времени суток и высота солнца.
  const [a,b,f]=step(DAY,hour);w.fill(0);w[a]+=1-f;w[b]+=f;
  const [e0,e1,k]=step(SUN,hour),el=e0+(e1-e0)*k,byMoon=hour>17.05||hour<7.95;
- const over=smooth(weather.dim,0,.7),clear=1-over,dull=1-.3*weather.dim;
+ const over=smooth(weather.dim,0,.7),clear=1-over,dull=1-.12*weather.dim;
  power=(byMoon?hour>12?smooth(hour,17.2,17.9):1-smooth(hour,7.1,7.8):smooth(el,-.6,3))*clear;
  if(byMoon)dir.copy(moon);else{const y=Math.max(el,3)*Math.PI/180;dir.set(.4327*Math.cos(y),Math.sin(y),-.9015*Math.cos(y))}
  // В посёлке ночь теплее и темнее, чтобы работали фонари и окна.
@@ -227,7 +227,6 @@ frame(dt,now){
  for(const b of bulbs12){b.material.opacity=.93-.65*d;b.scale.setScalar(6.7-3*d)}
  paneLight.color.setHex(0x16213f).lerp(tone.setHex(0x86a7ba),d).lerp(tone.setHex(0xd08a5c),gold12.value*.5);
  sunIn.intensity=.19+1.12*d;dash12.intensity=.47+1.43*d;bonnetColor.envMapIntensity=.74*(.18+.82*d);
- crystals.material.color.setRGB(flake.value.x,flake.value.y,flake.value.z,T.SRGBColorSpace);
  cones.visible=!economy&&lamp>.01;cones.material.uniforms.snowy.value=Math.min(1.5,.55+.45*weather.snow);
 },
 // Солнце или луна над точкой x, z. Карта теней сдвигается целыми текселями, поэтому края теней не дрожат.
