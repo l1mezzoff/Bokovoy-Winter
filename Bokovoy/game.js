@@ -4096,7 +4096,7 @@ try{conn.send([NET43,Math.round(now),...conn.lag.echo(now),rows])}catch{}}
 for(let [id,p] of guests){if(now-p.last>5000){drop(id);continue}
 const o=p.ride;o.frame(now,dt);
  const dx=o.x-p.x,dz=o.z-p.z,dy=Math.atan2(Math.sin(o.yaw-p.yaw),Math.cos(o.yaw-p.yaw)),h=p.yaw+.5*dy;
- const ang=clamp(p.steer,-1,1)*.53;
+ const ang=clamp(p.steer,-1,1)*carPhysics.CARS[p.i].lock;
  if(Math.hypot(dx,dz)<Math.max(4,dt*100))roll33(p.auto,-dx*Math.sin(h)-dz*Math.cos(h),dx*Math.cos(h)-dz*Math.sin(h),dy,ang,false);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
  display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt)}}
