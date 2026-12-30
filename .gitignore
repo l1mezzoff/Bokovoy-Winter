@@ -1,0 +1,25 @@
+# Архивы с игрой: в репозитории лежат сами файлы, zip не нужен
+*.zip
+*.rar
+*.7z
+
+# Случайные копии файлов
+*копия*
+*- Copy*
+
+# Файлы, которые игра создаёт сама
+Bokovoy/failure.txt
+Bokovoy/drive.png
+Bokovoy/preview.png
+
+# Автокопии Blender
+*.blend[0-9]*
+
+# Пароли и ключи
+.env
+.env.*
+*.pem
+
+# Служебные файлы Windows
+Thumbs.db
+desktop.ini
