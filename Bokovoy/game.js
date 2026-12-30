@@ -11,9 +11,11 @@ function setEconomy(on){economy=on;try{localStorage.bokLight=on?'1':'0'}catch{}s
 // Winter sky and snow material. Packed noise keeps the surface to a single pass.
 const day12={value:1},gold12={value:0},fog12={value:V(.76,.8,.855)},bulbs12=[],lamps12=[];
 let hourText12='',next12=-1;
+// Время в игре московское на любом компьютере: у друзей в одной комнате одно и то же время суток.
+function mskHour(){const m=new Date(Date.now()+108e5);return m.getUTCHours()+m.getUTCMinutes()/60+m.getUTCSeconds()/3600}
 function clock12(now){
  if(now<next12)return;next12=now+800;
- const date=new Date(),hour=date.getHours(),min=date.getMinutes(),h=hour+(min+date.getSeconds()/60)/60;
+ const h=mskHour(),hour=Math.floor(h),min=Math.floor(h%1*60);
  hourText12=String(hour).padStart(2,'0')+':'+String(min).padStart(2,'0');
  const smooth=(x,a,b)=>{let f=clamp((x-a)/(b-a),0,1);return f*f*(3-2*f)};
  const d=smooth(h,7,9)*(1-smooth(h,14.5,16.33)),gold=4*d*(1-d);
@@ -2544,7 +2546,7 @@ function cabin09(){
  for(const [j,obj] of cabins09.entries())if(obj)obj.g.visible=i===j;
  const {hands,labels}=cabins09[i];
  for(let label of labels)label.scale.x=Math.abs(label.scale.x)*cabinRoot05.scale.x;
- if(i===0){const t=new Date(),m=t.getMinutes()+t.getSeconds()/60;hands[0].rotation.z=-m*pi/30;hands[1].rotation.z=-(t.getHours()+m/60)*pi/6}
+ if(i===0){const h=mskHour();hands[0].rotation.z=-h%1*2*pi;hands[1].rotation.z=-h*pi/6}
  if(i===1)[rpm/8000,Math.hypot(state.v,state.side)*3.6/240,motor?Math.abs(state.steer):0].forEach((v,n)=>hands[n].rotation.z=2.3-4.6*clamp(v,0,1))
 }
 const lighting=document.createElement('div');lighting.id='irisLights';lighting.hidden=true;
