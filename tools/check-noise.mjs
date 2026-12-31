@@ -69,12 +69,12 @@ const one=withGame({w:640,h:360,life:420},async game=>{
  say('\nПрепятствие и сила слышны в самих записях');
  ok('все записи готовы вскоре после «Играть»',loaded[0]===95&&loaded[1]<30&&loaded[2]==='running',loaded[0]+' за '+loaded[1].toFixed(1)+' с');
  // Chaser пока не теряет деталей: слышен только сам удар.
- const OWN={tree:['wood','crack'],post:['hard'],wall:['hard','bang','stone'],car:['hard','bang'],snow:['snow']},NOT={tree:['bang','stone'],post:['wood','crack','bang','stone'],wall:['wood','crack'],car:['wood','crack','stone'],snow:['wood','crack','hard','bang','click','stone','smash']};
- const NAME={tree:'дерево',post:'столб',wall:'стена',car:'машина',snow:'снег'},all=[];
+ const OWN={tree:['wood','crack'],post:['hard'],wall:['hard','bang','stone'],car:['hard','bang']},NOT={tree:['bang','stone'],post:['wood','crack','bang','stone'],wall:['wood','crack'],car:['wood','crack','stone']};
+ const NAME={tree:'дерево',post:'столб',wall:'стена',car:'машина'},all=[];
  for(const kind of Object.keys(OWN)){
   const [a,b,c]=[await crash(1,kind,13),await crash(1,kind,38),await crash(1,kind,85)];all.push(a,b,c);
   ok(NAME[kind]+': свои записи, чужих нет',has(c.blow,...OWN[kind])&&[a,b,c].every(l=>!layers(l.blow).some(n=>NOT[kind].includes(n))),layers(c.blow).join(' '));
-  ok('  на 13, 38 и 85 км/ч разные',(kind==='snow'?!has(a.blow,'crunch')&&has(c.blow,'crunch'):has(a.blow,'tap')&&!has(a.blow,'crunch')&&!has(a.blow,'smash')&&has(b.blow,'crunch','dent')&&!has(b.blow,'smash')&&has(c.blow,'smash'))&&top(a.blow)<top(b.blow)&&top(b.blow)<top(c.blow)+2,'громче всего '+[a,b,c].map(l=>top(l.blow).toFixed(0)).join(', ')+' дБ')
+  ok('  на 13, 38 и 85 км/ч разные',has(a.blow,'tap')&&!has(a.blow,'crunch')&&!has(a.blow,'smash')&&has(b.blow,'crunch','dent')&&!has(b.blow,'smash')&&has(c.blow,'smash')&&top(a.blow)<top(b.blow)&&top(b.blow)<top(c.blow)+2,'громче всего '+[a,b,c].map(l=>top(l.blow).toFixed(0)).join(', ')+' дБ')
  }
  ok('корма упала на колёса — слышно',has(all[8].later,'tap','snow'),layers(all[8].later).join(' '));
 
@@ -90,7 +90,7 @@ const one=withGame({w:640,h:360,life:420},async game=>{
  for(const i of [0,2,3,4,5,6,'truck']){const l=await crash(i,'tree',62,i==='truck'?1.6:1);l.car=i;all.push(l)}
  // На 100 км/ч стекло может утонуть: мест для звуков 24, самые тихие среди громких не играют.
  const quiet=all.filter(l=>!l.broke.length),loud=all.filter(l=>l.broke.length&&l!==wall);
- ok('ничего не разбилось — ни одного звука стекла',quiet.length>15&&quiet.every(l=>!l.heard.some(q=>GLASS.test(q.name))),quiet.length+' ударов без разбитого');
+ ok('ничего не разбилось — ни одного звука стекла',quiet.length>12&&quiet.every(l=>!l.heard.some(q=>GLASS.test(q.name))),quiet.length+' ударов без разбитого');
  ok('разбились фары — слышны фары, лобовое — лобовое, окно — окно',loud.length>2&&loud.every(l=>l.broke.some(n=>/lamp|tail/.test(n))===has(l.heard,'lamp')&&l.broke.some(n=>/^glass/.test(n))===has(l.heard,'pop')&&l.broke.includes('screen')===has(l.heard,'shield')),[...new Set(loud.flatMap(l=>l.broke))].join(' '));
 
  say('\nДругие машины в дерево на 62 км/ч');
@@ -144,9 +144,9 @@ const two=withGame({w:640,h:360,life:420},async game=>{
     let free=edge>0;for(let t=edge-2;t<edge+9&&free;t+=.8){const x=X+s*t,z=Z+c*t;if(solidsNear(x,z,1.5).some(o=>o.id)||isShopPoint(x,z)||t>edge+1&&Math.abs(ground46(x,z))>.1)free=false}
     if(free)return{x:X+s*(edge+5),z:Z+c*(edge+5),yaw}}}
   });
-  const go=async kmh=>{await game.seat(0,{...w,speed:0});return game.run(kmh=>ram(kmh,1.8),kmh)},a=await go(25),b=await go(60);
-  ok('слышно, как машина вошла и роет снег',[a,b].every(l=>has(l.heard,'snow','loop-snow')),layers(a.heard).join(' ')+' | '+layers(b.heard).join(' '));
-  ok('мягко: ни щелчка, ни звона, быстрее — громче',[a,b].every(l=>!layers(l.blow).some(n=>/^(click|hard|bang|stone|wood|crack|smash|roof)$/.test(n)))&&top(b.blow)>top(a.blow)+4,top(a.blow).toFixed(0)+' и '+top(b.blow).toFixed(0)+' дБ')
+  const go=async kmh=>{await game.seat(0,{...w,speed:0});return game.run(kmh=>ram(kmh,1.8),kmh)},a=await go(25),b=await go(60),c=await go(95);
+  ok('слышно, как машина вошла и роет снег',[a,b,c].every(l=>has(l.heard,'snow','loop-snow')),[a,b,c].map(l=>layers(l.heard).join(' ')).join(' | '));
+  ok('мягко: ни щелчка, ни звона, быстрее — громче',[a,b,c].every(l=>!layers(l.blow).some(n=>/^(click|hard|bang|stone|wood|crack|smash|roof)$/.test(n)))&&top(b.blow)>top(a.blow)+4,[a,b,c].map(l=>top(l.blow).toFixed(0)).join(', ')+' дБ')
  }
 
  say('\nЛомкое');

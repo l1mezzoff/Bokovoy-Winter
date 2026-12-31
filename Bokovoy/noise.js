@@ -308,8 +308,8 @@ return{
  hit(h,p,thing){
   if(!can())return;
   if(h.broke&&THINGS[thing])duck(live.knock(thing,{...h,p}));
-  // О землю бьётся с настоящей скоростью real: speed у таких ударов пересчитана для вмятины. Без real снег — куча на пути: мягко, даже если помялась.
-  else duck(live.hit({speed:h.real??h.speed,kind:h.kind,zone:h.zone,step:h.kind==='snow'&&h.real===undefined?0:h.step,met:h.met,p}))
+  // О землю бьётся с настоящей скоростью real: speed у таких ударов пересчитана для вмятины. Куча на пути — мягко, даже если машина помялась.
+  else duck(live.hit({speed:h.real??h.speed,kind:h.kind,zone:h.zone,step:h.pile?0:h.step,met:h.met,p}))
  },
  torn({what,part,speed},p){
   if(!can())return;

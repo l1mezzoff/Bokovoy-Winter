@@ -5084,7 +5084,7 @@ function torn07(auto,e){carParts.torn(auto,e);crashSound.torn(e,auto.root.localT
 function noise09(a,{snow,hits,rub,slam,dug},dt,now){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),at=([x,y,z])=>[a.x+x*c+z*s,snowH+y,a.z+z*c-x*s];
  for(const h of hits)crashSound.hit(h,at(h.p),h.broke&&fragile20.items.get(h.id)?.kind);
- // Мягкое, в список ударов не попавшее: глубокий снег на краю мира. Касание длится много шагов, звуку отдаём только начало или более сильный удар.
+ // Мягкое, в список ударов не попавшее: большая куча и глубокий снег на краю мира. Касание длится много шагов, звуку отдаём только начало или более сильный удар.
  const soft=moves.run?0:snow*.5;
  if(soft>.6){if(!hits.length&&(now-touch09.t>150||soft>touch09.v*1.2))crashSound.hit({kind:'snow',speed:soft},at([0,.5,0]));if(now-touch09.t>150||soft>touch09.v)touch09.v=soft;touch09.t=now}
  if(dug)crashSound.dig(dug.v/dt);if(rub)crashSound.rub(rub.v,rub.kind);if(slam)crashSound.slam(slam,at([0,.3,0]))
