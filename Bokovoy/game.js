@@ -2635,7 +2635,7 @@ let secure50=false;
 work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
 // Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
 const saltPay=750000;
-work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Соль без накладной. Два патруля на кольце. Уходи от погони — 4 секунды рядом с ДПС, и заказ сорван.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
+work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Рейс нелегальный. Везёшь соль без накладной. На кольце два патруля. Если ДПС продержится рядом 4 секунды, груз заберут и денег не будет.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
 const saltBadge=group(freight10);
 sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',0,2.48,3.966,2,.56,'#103e60','#ffffff');
 for(const s of [-1,1])sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',s*1.29,2.05,1.21,3.36,.88,'#103e60','#ffffff',s*pi/2);
@@ -2717,11 +2717,11 @@ const dispatchers63=[
  {name:'Степан',x:-10,z:13,coat:0xd67424,hat:0x273c55},
  {name:'Лена',x:-2,z:13,coat:0x187660,hat:0xffbd46},
  {name:'Виктор',x:5.7,z:13,coat:0x294c91,hat:0x253147},
- {name:'Руслан',x:9.4,z:13,coat:0x843839,hat:0x343a42}
+ {name:'Руслан',x:2.8,z:38.65,coat:0x482832,hat:0x343a42,secret:true}
 ];
 const staff63=[];
 function makeWorker63(i,x,z,side=1,counter=false){
- const {name,coat,hat}=dispatchers63[i],root=group(scene,x,counter?.27:0,z);
+ const {name,coat,hat,secret}=dispatchers63[i],root=group(scene,x,counter?.27:0,z);
  const m=group(root);m.rotation.y=side<0?pi:0;
  const skin=[0xd69972,0xffc7a2,0xce906f,0xbb825f][i],boots=0x202230;
  for(const s of [-1,1]){
@@ -2746,9 +2746,9 @@ function makeWorker63(i,x,z,side=1,counter=false){
   box(m,boots,.3,.57,.125,.133,.38,.54);
   box(m,metal,.3,.77,.125,.065,.09,.19)
  }else{
-  for(const s of [-1,1])box(m,0xffdf75,s*.147,1.1,.174,.059,.49,.033)
+  if(!secret)for(const s of [-1,1])box(m,0xffdf75,s*.147,1.1,.174,.059,.49,.033)
  }
- const label=counter?null:sign(root,work10[i][0],0,2.58,0,2.4,.43,'#102443','#ffde88');
+ const label=counter||secret?null:sign(root,work10[i][0],0,2.58,0,2.4,.43,'#102443','#ffde88');
  if(label)sign(label,name,0,-.86,0,.52,.62,'#eef4ff','#132446');
  staff63.push({root,label})
 }
@@ -2761,9 +2761,14 @@ function drawStaff63(){
  }
 }
 function nearWorker63(){
- if(!walking||jobActive||walk.z<10||walk.z>16)return -1;
+ if(!walking||jobActive)return -1;
  let best=-1,dist=2.35;
- dispatchers63.forEach(({x,z},i)=>{const d=Math.hypot(walk.x-x,walk.z-z);if(d<dist){best=i;dist=d}});
+ dispatchers63.forEach(({x,z,secret},i)=>{
+  if(Math.abs(walk.z-z)>dist)return;
+  const d=Math.hypot(walk.x-x,walk.z-z);
+  if(secret&&(walk.z<37.95||d>1.65))return;
+  if(d<dist){best=i;dist=d}
+ });
  return best
 }
 let offer63=null;
@@ -2858,7 +2863,7 @@ function counter10(){
 function use10(act){
  if(night44)return '';
  const i=nearWorker63();
- if(i>=0){if(act)talk63(i);return 'E  ·  '+dispatchers63[i].name+'  /  '+work10[i][0]+'  ·  '+work10[i][1]+' ₽'}
+ if(i>=0){if(act)talk63(i);if(dispatchers63[i].secret)return 'E  ·  Поговорить';return 'E  ·  '+dispatchers63[i].name+'  /  '+work10[i][0]+'  ·  '+work10[i][1]+' ₽'}
  let b=closeDoor10();
  if(b){if(act)b.open=!b.open;return 'E  ·  '+(b.open?'Закрыть':'Открыть')+' дверь   /   '+b.name}
  b=counter10();if(!b)return '';
@@ -5141,7 +5146,7 @@ let f=(held.KeyW||0)-(held.KeyS||0),s=(held.KeyD||0)-(held.KeyA||0),k=dt*(held.S
 let x=walk.x+k*(s*Math.cos(heading)-f*Math.sin(heading)),z=walk.z-k*(s*Math.sin(heading)+f*Math.cos(heading)),q=state.yaw;
 let dx=x-state.x,dz=z-state.z;
 // Кто уже оказался внутри препятствия, может из него выйти.
-const shut=(x,z)=>{if(z>12&&z<14&&dispatchers63.some(p=>Math.hypot(p.x-x,p.z-z)<.49))return true;const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
+const shut=(x,z)=>{if(dispatchers63.some(p=>Math.abs(p.z-z)<.49&&Math.hypot(p.x-x,p.z-z)<.49))return true;const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
 if(!shut(x,z)||shut(walk.x,walk.z)){walk.x=x;walk.z=z}
 const end=1.89*engineEnd();
 let near=Math.hypot(walk.x-state.x+end*Math.sin(q),walk.z-state.z+end*Math.cos(q))<2;
