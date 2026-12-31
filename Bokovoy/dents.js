@@ -501,10 +501,10 @@ function behind(src,d,dirt){
 // models — заготовки моделей, metals — металл каждой побитой машины: он переживает перекраску и новый обвес.
 const models={},metals=new WeakMap(),looks=new Map();
 function* model(i){const m=models[i]??={job:build(i,{rows:sedanPacks[i].rows,bytes:sedanBytes[i]})};while(!m.M){const r=m.job.next();if(r.done)m.M=r.value;else yield}return m.M}
-// За что держатся части, которые игра собирает сама: бейки, спойлер, номера, салон. Имя — userData.part в sedanCar().
+// За что держатся части, которые игра собирает сама: бейки, спойлер, номера, салон. Имя — userData.detail в sedanCar().
 const PARTS={plateF:{panel:15,near:['15'],cut:.05},plateR:{panel:14,near:['14'],cut:.05},kitF:{panel:15,near:['15']},kitR:{panel:14,near:['14']},fins:{panel:14,near:['14'],mode:'rigid'},wing:{panel:13,near:['13'],mode:'rigid'},
  sillL:{panel:5,near:['5a','5b','0']},sillR:{panel:6,near:['6a','6b','0']},cabin:{panel:19,mode:'field',cut:.2,under:['0','3','4','5a','5b','6a','6b']}};
-const partOf=(m,top)=>{for(;m&&m!==top;m=m.parent)if(m.userData.part)return m.userData.part};
+const partOf=(m,top)=>{for(;m&&m!==top;m=m.parent)if(m.userData.detail)return m.userData.detail};
 const keyOf=(name,P)=>{let h=P.length;for(const v of P)h=Math.imul(h,31)+Math.round(v*2e3)|0;return name+h};
 const BALL=T&&new T.Sphere(new T.Vector3(0,.7,0),3.2),still=(a,w)=>new T.BufferAttribute(a,w),live=(a,w)=>{const b=still(a,w);b.setUsage(T.DynamicDrawUsage);return b};
 // Удары для прогона: четыре стороны и крыша.
