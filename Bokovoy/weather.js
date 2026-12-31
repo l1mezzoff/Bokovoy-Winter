@@ -151,6 +151,11 @@ void main(){
  bulbs12.forEach((b,i)=>{m.setPosition(b.position.x,7.2,b.position.z);pillars.setMatrixAt(i,m)});
  pillars.frustumCulled=false;pillars.renderOrder=96;scene.add(pillars)
 }
+// Фонарь i погас или сдвинулся: столб света стоит над лампой.
+function lamp(i,[x,y,z],out){
+ if(!pillars)return;
+ const m=new T.Matrix4();m.setPosition(x,out?-999:y+.1,z);pillars.setMatrixAt(i,m);pillars.instanceMatrix.needsUpdate=true
+}
 
 // ---------- Снег на лобовом стекле ----------
 // Видно только из салона. Щётки (клавиша P) чистят два сектора, вокруг них снег остаётся.
@@ -212,7 +217,7 @@ function glass(dt){
 const seen=new T.Vector3(),step=new T.Vector3(),wrap=(v,n)=>{v.x%=n;v.y%=n;v.z%=n};
 return{
 fog:1,dim:0,snow:1,drift:0,wind:{x:1.2,z:.4},frost:0,
-at,U,ground,flakes,FLAKES,
+at,U,ground,flakes,FLAKES,lamp,
 // Время погоды. Проверка подменяет его, игра всегда берёт настоящее.
 clock:()=>Date.now(),
 frame(dt,now){

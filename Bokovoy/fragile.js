@@ -6,6 +6,7 @@
 //   w.piece(()=>{…},gone)                внутри add(): нарисовать отдельную часть, от удара она полетит сама
 //   w.start(список сеток)                мир собран: раздать номера и найти куски предметов в готовых сетках
 //   w.knock(h,a,now,body)                машина a сбила предмет: h — удар с broke из carCrash.move()
+//   w.lean(h,a,now)                      то же, если предмет устоял: фонарь от такого удара гнётся
 //   w.frame(now)                         каждый кадр: падение и возврат
 //   w.items, w.down                      номер → предмет, номер → запись о сбитом
 //
@@ -15,6 +16,7 @@
 //   У рассыпавшегося ещё e и wide — где прошла машина и на сколько она торчит в стороны: полёт каждой части считает scatter().
 //   У сдвинутого целым — turn, на сколько он повернулся, и x, z, yaw — откуда поехал. Они же есть у рассыпавшегося, если до
 //   этого его сдвинули.
+// У высокого — фонаря и столба линии — way всегда 0, а v и bend значат другое, см. раздел «Высокое».
 // Номер предмета — номер его твёрдого (firm в game.js), одинаковый на всех компьютерах. Он не зависит от настроек и сохранения.
 //
 // Как это устроено. Мелочь слита в большие сетки, и целой она там и остаётся: ни лишних предметов, ни лишней прорисовки.
@@ -35,11 +37,13 @@
 //    пролётом следующий уже не держит.
 // 4. Предмет рисуется не сеткой, а своим кодом (деревья, свет фонаря, провода) — дать ему item.show=(поза,запись)=>{…}. Зовётся,
 //    пока предмет падает, когда под лежащим сменилась высота снега, и с null, когда он встал на место.
+//    Провод или другая деталь, которая держится за предмет: fragile.place(поза,item.shape.c,точка) — где эта точка теперь.
 // 5. Рассыпается — bits:true в KINDS и части через piece(). Большой предмет, который пропадает и открывает спрятанные в нём
 //    куски, — piece(…,true).
 // 6. Едет целым и остаётся твёрдым — slide, kick и grip в KINDS, твёрдое с hw и hl. Без частей быстрее slide ему делать нечего,
 //    поэтому тогда slide:1e9. Пока он едет, item.spot — его твёрдое на новом месте, vx и vz в нём — скорость.
-// 7. Строка в THINGS из tools/check-fragile.mjs. Там же проверяется, что номера одинаковые, а упавшее не висит и не в стене.
+// 7. Высокое падает стержнем, а не кувырком: в KINDS у него есть top и tip, в разделе «Высокое» — item.cut и item.hang.
+// 8. Строка в THINGS из tools/check-fragile.mjs. Там же проверяется, что номера одинаковые, а упавшее не висит и не в стене.
 'use strict';
 const fragile=(()=>{
 const {boxBox,boxRound}=typeof module==='object'?require('./impact.js'):carImpact;
@@ -82,7 +86,7 @@ function table(t,x){
 function yields(kind,v,m,loose){
  const k=KINDS[kind];if(!loose&&v*3.6<(k.from||0))return null;
  const [slow,least]=k.loss[0],lost=k.slide?Math.min(table(k.loss,v*3.6),v*3.6*least/slow):table(k.loss,v*3.6);
- return{lost:Math.min(lost/3.6*1300/m,v/2),turn:k.turn}
+ return{lost:Math.min(lost/3.6*(1300/m)**(k.by||1),v/2),turn:k.turn}
 }
 
 // ---------- Куда упадёт ----------
@@ -93,6 +97,7 @@ function launch(o,h,a,now,body,spot){
  const k=KINDS[o.kind],s=Math.sin(a.yaw),c=Math.cos(a.yaw),X=h.p[0]*c+h.p[2]*s,Z=h.p[2]*c-h.p[0]*s;
  let vx=c*a.side-s*a.v+a.spin*Z,vz=-c*a.v-s*a.side-a.spin*X,V=hyp(vx,vz);
  if(V<.5){V=.5;vx=-(h.dir[0]*c+h.dir[2]*s)*V;vz=-(h.dir[2]*c-h.dir[0]*s)*V}
+ if(k.top!==undefined)return felled(o,h.broke,-h.dir[0]*c-h.dir[2]*s,h.dir[0]*s-h.dir[2]*c,vx,vz,X,Z,now,body);
  const id=o.solid.id,round=x=>Math.round(x*1e3)/1e3,n=[-vz/V,vx/V],wide=body.hw*Math.abs(c*n[0]-s*n[1])+body.hl*Math.abs(s*n[0]+c*n[1])+Math.abs(body.off||0);
  const {x:ox,z:oz,yaw=0}=spot||o.solid,from=spot&&{x:round(ox),z:round(oz),yaw:round(yaw)};
  if(h.broke*3.6<k.slide){
@@ -159,10 +164,11 @@ const lift=(pts,q)=>{const m=grid(q);let y=0;for(const p of pts)y=Math.max(y,-(m
 // shape={c:[x,y,z],pts} — середина и крайние точки от неё, ground(x,z) — высота снега.
 function pose(o,r,t,shape,ground){
  const {x,z}=o,[cx,cy,cz]=shape.c,dx=Math.cos(r.dir),dz=Math.sin(r.dir);t=Math.max(0,t);
+ if(o.track&&r.bend<=0)return tower(o,r,t,shape,ground);
  if(r.bend){
   // Согнутый держится за землю, бампер кладёт его под себя.
-  const a=Math.min(r.bend,Math.atan(r.v*t/.45)),q=around(dz,0,-dx,a),m=grid(q),X=cx-x,Z=cz-z;
-  return{p:[x+m[0]*X+m[1]*cy+m[2]*Z,m[3]*X+m[4]*cy+m[5]*Z,z+m[6]*X+m[7]*cy+m[8]*Z],q,done:a>=r.bend}
+  const a=holds(o,r)?r.bend*(1-Math.exp(-6*t)*Math.cos(11*t)):Math.min(r.bend,Math.atan(r.v*t/.45)),q=around(dz,0,-dx,a),m=grid(q),X=cx-x,Z=cz-z;
+  return{p:[x+m[0]*X+m[1]*cy+m[2]*Z,m[3]*X+m[4]*cy+m[5]*Z,z+m[6]*X+m[7]*cy+m[8]*Z],q,done:holds(o,r)?t>1.2:a>=r.bend}
  }
  // Кувыркается вокруг своей ширины, чтобы щит знака лёг плашмя, и заодно крутится на снегу.
  const s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0),f=dx*s+dz*c<0?-1:1,{lie=Math.PI/2,hop=1}={...KINDS[o.kind],...o.lie!==undefined&&{lie:o.lie}};
@@ -174,6 +180,103 @@ function pose(o,r,t,shape,ground){
  if(t>=T)return{p:[X,low,Z],q:spun(1,1),done:true};
  const e=1-(1-t/T)**2,k=t<t2?1-(1-t/t2)**1.5:1,q=spun(k,e),px=cx+dx*r.way*e,pz=cz+dz*r.way*e,h=t<t1?cy+up*t-G/2*t*t:t<t2?low+vb*(t-t1)-G/2*(t-t1)**2:low;
  return{p:[px,Math.max(h,ground(px,pz)+lift(shape.pts,q)),pz],q,done:false}
+}
+
+// ---------- Высокое: фонари и столбы линии ----------
+// Падают не кувырком, как мелочь, а настоящим стержнем: машина выбивает низ, верх отстаёт, и всё это валится или повисает
+// на проводах. Поэтому падение считается по шагам: topple() отдаёт кадр за кадром, pose() складывает их в item.track.
+// Числа по записи одни и те же, значит, у всех игроков столб лежит одинаково. В самой записи v — скорость, с которой
+// выбит низ, bend: 0 — упал, больше 0 — фонарь согнулся, но стоит и остаётся твёрдым, −1 — толкнул грузовик: он выше, под столб
+// не проедет, поэтому гонит его перед собой.
+// Что ещё можно дать предмету: item.cut — на какой высоте он ломается, м, ниже остаётся пень; item.hang — провода, которые
+// его держат: [[x,y,z,длина],…], где другой конец и сколько провода между ними. Без них он падает на землю.
+// by — степень, с которой потеря зависит от массы: с 1, как у мелочи, лёгкая и тяжёлая легковые не уложились бы в 15–20 и
+// 20–25 км/ч. top — какую долю скорости низа получает верх, tip — сколько от оси до края наверху, м: у фонаря там плафон.
+Object.assign(KINDS,{
+ lamp:{loss:[[50,16.6],[90,18]],by:.5,turn:.3,from:50,lean:.4,top:-.3,tip:.35},
+ line:{loss:[[50,22.1],[90,23]],by:.5,turn:.3,from:50,top:0,tip:.1}
+});
+const HZ=60,SUB=4;
+const len3=v=>Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]),between=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f);
+// Самый короткий поворот от направления a к b, оба длиной 1.
+function arc([a,b,c],[x,y,z]){const q=[b*z-c*y,c*x-a*z,a*y-b*x,1+a*x+b*y+c*z],l=Math.hypot(...q)||1;return q.map(v=>v/l)}
+// Не пускает точку p дальше size от места x,y,z.
+function tie(p,x,y,z,size){const a=p[0]-x,b=p[1]-y,c=p[2]-z,l=Math.sqrt(a*a+b*b+c*c);if(l>size){const k=1-size/l;p[0]-=a*k;p[1]-=b*k;p[2]-=c*k}}
+// Низ и верх стержня — две точки, расстояние между ними не меняется. Крепкие стены и крыши он не протыкает.
+// Отдаёт кадры падения по одному, 60 в секунду: считать всё сразу дорого для кадра, в котором машина ударилась.
+function* topple(o,r,near){
+ const k=KINDS[o.kind],low=o.cut||0,high=o.hang?o.hang[0][1]:o.solid.top,L=high-low,dx=Math.cos(r.dir),dz=Math.sin(r.dir),truck=r.bend<0,dt=1/HZ/SUB;
+ const kick=truck&&o.hang?1.5:1,top=truck&&!o.hang?1.1:k.top,P=[[o.x,low,o.z],[o.x,high,o.z]],v=[[dx*r.v*kick,.5+.05*r.v,dz*r.v*kick],[dx*r.v*top,0,dz*r.v*top]],floor=[.1,k.tip];
+ const walls=near(o.x,o.z,L+r.v).filter(b=>b.hw&&!b.breaks&&b.id>0).map(b=>({...b,s:Math.sin(b.yaw||0),c:Math.cos(b.yaw||0),far:hyp(b.hw,b.hl)+.2}));
+ // Проводов к соседу несколько, считать хватит одного. С двух сторон верх они держат крепко и на повороте линии.
+ const ropes=[];for(const h of o.hang||[])if(ropes.every(e=>hyp(e[0]-h[0],e[2]-h[2])>5))ropes.push(h);
+ const grip=ropes.length>1&&(ropes[0][0]-o.x)*(ropes[1][0]-o.x)+(ropes[0][2]-o.z)*(ropes[1][2]-o.z)<0?2.3:0;
+ let q=[0,0,0,1],was=[0,1,0],calm=0;
+ for(let n=0;n<(o.hang?5:7)*HZ*SUB&&calm<15;n++){
+  if(n%SUB===0){const [A,B]=P,u=A.map((a,i)=>(B[i]-a)/L),l=len3(u);for(let i=0;i<3;i++)u[i]/=l;q=times(arc(was,u),q);was=u;yield{A:[...A],B:[...B],q}}
+  const t=n*dt,old=P.map(p=>[...p]),up=(P[1][1]-P[0][1])/L;
+  // Встал на попа — перевесит туда, куда уже клонится.
+  if(!o.hang&&t>.5&&Math.abs(up)>.75){const e=up>0?1:0,x=P[e][0]-P[1-e][0],z=P[e][2]-P[1-e][2],l=hyp(x,z);v[e][0]+=(l>.05?x/l:dx)*4*dt;v[e][2]+=(l>.05?z/l:dz)*4*dt}
+  P.forEach((p,e)=>{v[e][1]-=G*dt;for(let i=0;i<3;i++)p[i]+=v[e][i]*dt});
+  const X=(P[0][0]+P[1][0])/2,Z=(P[0][2]+P[1][2])/2,beside=walls.filter(b=>hyp(X-b.x,Z-b.z)<L/2+b.far);
+  for(let it=0;it<6;it++){
+   const [A,B]=P,d=A.map((a,i)=>B[i]-a),l=len3(d),m=(l-L)/l/2;for(let i=0;i<3;i++){A[i]+=d[i]*m;B[i]-=d[i]*m}
+   // Провод не тянется, но и не толкает.
+   if(o.hang)B[1]=Math.min(B[1],high+.3);
+   for(const [x,y,z,rope] of ropes)tie(B,x,y,z,rope);if(grip)tie(B,o.x,high,o.z,grip);
+   for(const b of beside)for(let s=0;s<=1;s+=.2){
+    const p=between(A,B,s);if(p[1]>b.top)continue;
+    const X=p[0]-b.x,Z=p[2]-b.z,x=X*b.c-Z*b.s,z=X*b.s+Z*b.c,ex=b.hw+.1-Math.abs(x),ez=b.hl+.1-Math.abs(z),ey=b.top-p[1];if(ex<0||ez<0)continue;
+    const g=x<0?-1:1,h=z<0?-1:1,to=ey<ex&&ey<ez?[0,ey,0]:ex<ez?[ex*g*b.c,0,-ex*g*b.s]:[ez*h*b.s,0,ez*h*b.c],w=(1-s)**2+s**2;
+    for(let i=0;i<3;i++){A[i]+=to[i]*(1-s)/w;B[i]+=to[i]*s/w}
+   }
+   P.forEach((p,e)=>p[1]=Math.max(p[1],floor[e]*Math.min(1,t*4)))
+  }
+  let fast=0,slam=1;
+  P.forEach((p,e)=>{for(let i=0;i<3;i++)v[e][i]=(p[i]-old[e][i])/dt;if(p[1]<floor[e]+.01&&old[e][1]-p[1]>2*dt)slam=o.hang?.35:.6});
+  P.forEach((p,e)=>{
+   // В снегу он скользит недалеко, удар о него гасит полёт. Провода не дают закинуть низ выше верха.
+   const down=p[1]<floor[e]+.01,flat=hyp(v[e][0],v[e][2]),drag=down?Math.max(0,1-9*dt/Math.max(flat,1e-6)):1;
+   const air=slam*(1-dt*((o.hang?!e&&v[0][1]>0?.3+14*clamp(1.6-up*2.6,0,1):.5:t>.25?.1+(truck?.15:.05)*len3(v[e]):.1)+(o.hang||Math.abs(up)<.2?Math.max(0,t-3)*4:0)));
+   v[e][0]*=drag*air;v[e][2]*=drag*air;v[e][1]*=air;fast=Math.max(fast,len3(v[e]))
+  });
+  // Замер стоймя — это ещё не лёг, сейчас упадёт.
+  calm=fast<.08&&t>1&&(o.hang||Math.abs(up)<.3)?calm+1:0
+ }
+}
+// Поза высокого: стержень на своём месте в воздухе, а касается настоящего снега, у каждого конца своего.
+function tower(o,r,t,shape,ground){
+ const {steps,list:T}=o.track;while(o.track.steps&&T.length<t*HZ+2){const s=steps.next();if(s.done)o.track.steps=null;else T.push(s.value)}
+ const at=Math.min(t*HZ,T.length-1),i=Math.floor(at),a=T[i],b=T[Math.min(i+1,T.length-1)],f=at-i,k=KINDS[o.kind];
+ const A=between(a.A,b.A,f),B=between(a.B,b.B,f),soon=Math.min(1,t*3);let q=between(a.q,b.q,f);
+ const line=()=>{const d=A.map((v,i)=>B[i]-v),l=len3(d);return d.map(v=>v/l)},u=line();
+ for(const [p,e] of [[A,.1],[B,k.tip]])p[1]+=ground(p[0],p[2])*soon*clamp(1.2-(p[1]-e),0,1);
+ const n=Math.hypot(...q),w=line();q=times(arc(u,w),q.map(v=>v/n));
+ // Лёжа плафон ложится на бок, а перекладина — вдоль снега, а не втыкается в него.
+ const lies=clamp((Math.sqrt(Math.max(0,1-w[1]*w[1]))-.75)*5,0,1);
+ if(lies){
+  const m=grid(q),s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0),turn=([x,z])=>{const a=[m[0]*x+m[2]*z,m[3]*x+m[5]*z,m[6]*x+m[8]*z],by=w[2]*a[0]-w[0]*a[2];let f=Math.atan2(-a[1],by);if(f>Math.PI/2)f-=Math.PI;if(f<-Math.PI/2)f+=Math.PI;return f};
+  let f=turn([c,-s]);if(o.kind==='lamp'){const g=turn([s,c]);if(Math.abs(g)<Math.abs(f))f=g}
+  q=times(around(...w,f*lies),q)
+ }
+ const m=grid(q),[X,Y,Z]=[shape.c[0]-o.x,shape.c[1]-(o.cut||0),shape.c[2]-o.z];
+ return{p:[0,1,2].map(i=>A[i]+m[i*3]*X+m[i*3+1]*Y+m[i*3+2]*Z),q,done:!o.track.steps&&t*HZ>=T.length-1}
+}
+// Куда летит высокое: низ уходит прочь от бампера чуть быстрее, чем машина ехала до удара, а вбок — вместе с ней.
+// Грузовик высокий и под столбом не проедет: фонарь он отбрасывает вбок, в ту сторону, которой задел.
+// V — скорость удара, n — прочь от бампера, v — скорость задетого места, X и Z — где оно от середины машины.
+function felled(o,V,nx,nz,vx,vz,X,Z,now,body){
+ const e=V*1.15-vx*nx-vz*nz,b=body.hl>3&&!o.hang?(Z*nx-X*nz<0?-1:1)*V*.55:0,x=vx+nx*e-nz*b,z=vz+nz*e+nx*b,round=v=>Math.round(v*1e3)/1e3;
+ return{id:o.solid.id,at:now,dir:round(Math.atan2(z,x)),way:0,v:round(hyp(x,z)),bend:body.hl>3?-1:0}
+}
+const holds=(o,r)=>r.bend>0&&!!KINDS[o.kind].lean;
+// Где точка предмета, если он стоит в позе P: за неё держится провод. c — середина предмета, item.shape.c.
+const place=(P,c,p)=>{const m=grid(P.q),d=p.map((v,i)=>v-c[i]);return[0,1,2].map(i=>P.p[i]+m[i*3]*d[0]+m[i*3+1]*d[1]+m[i*3+2]*d[2])};
+// Провод длиной size от a до b из n отрезков: концы отрезков подряд, x,y,z. Лишняя длина провисает и ложится на снег.
+function cable(a,b,size,n,ground){
+ const l=len3(a.map((v,i)=>b[i]-v)),sag=Math.sqrt(Math.max(0,3*l*(size-l)/8)),out=[];
+ for(let i=0;i<n;i++)for(const u of [i/n,(i+1)/n]){const p=between(a,b,u);p[1]-=4*u*(1-u)*sag;if(u&&u<1)p[1]=Math.max(p[1],ground(p[0],p[2])+.04);out.push(...p)}
+ return out
 }
 
 // Рассыпался: у каждой части своё падение. Всё берётся из общей записи и номера части, поэтому у всех игроков одинаково.
@@ -250,7 +353,7 @@ function move(q,P,c,spans){
 //   number(o)      дать твёрдому вид и постоянный номер, stand(o) — поставить его в мир
 //   take(o)        убрать твёрдое отовсюду: из езды, из ходьбы и с карты; возвращает функцию, которая ставит его обратно
 //   near(x,z,r)    твёрдое рядом, height(x,z) — высота снега, на который ложится сбитое
-//   seen(x,z)      есть ли кто-нибудь рядом с этим местом и видно ли его
+//   seen(x,z,top)  есть ли кто-нибудь рядом с этим местом и видно ли там предмет высотой top
 //   moved(item)    картинка сменилась надолго: предмет лёг или вернулся
 //   park(o)        поставить твёрдое {x,z,hw,hl,yaw} там, куда предмет сдвинули; убирает его тоже take(). Пока он едет, x, z и yaw
 //                  меняются на ходу, а vx и vz — его скорость
@@ -299,7 +402,7 @@ function world({number,stand,take,near,height,seen,moved,park}){
    for(const o of all){o.pieces=join(o.pieces);for(const b of o.bits||[]){b.pieces=join(b.pieces);o.pieces.push(...b.pieces)}}
   },
   knock(h,a,now,body){
-   const o=items.get(h.id);if(!o||down.has(h.id)&&!o.spot)return null;
+   const o=items.get(h.id);if(!o||down.has(h.id)&&!o.spot&&!holds(o,down.get(h.id)))return null;
    const r=launch(o,h,a,now,body,o.spot);o.shape??=shapeOf(o);
    if(r.turn!==undefined){
     const k=room(o,r,near),round=x=>Math.round(x*1e3)/1e3;
@@ -308,16 +411,23 @@ function world({number,stand,take,near,height,seen,moved,park}){
     r.way=round(r.way*k);r.turn=round(r.turn*k)
    }
    else if(r.bend)r.bend=KINDS[o.kind].broad?reach(o,r):r.bend;
-   else if(!KINDS[o.kind].bits)r.way=path(o,r,near);
+   else if(r.way&&!KINDS[o.kind].bits)r.way=path(o,r,near);
    return w.put(r)
+  },
+  // Удар, который предмет выдержал: фонарь от него гнётся, но стоит.
+  lean(h,a,now){
+   const o=items.get(h.id),k=o&&KINDS[o.kind];if(!k?.lean||h.speed<3||down.has(h.id))return null;
+   const s=Math.sin(a.yaw),c=Math.cos(a.yaw),round=x=>Math.round(x*1e3)/1e3;
+   return w.put({id:h.id,at:now,dir:round(Math.atan2(h.dir[0]*s-h.dir[2]*c,-h.dir[0]*c-h.dir[2]*s)),way:0,v:round(h.speed),bend:round(k.lean*Math.min(1,h.speed/14))})
   },
   // Запись о сбитом, своя или чужая. Кто сбил первым, тот и прав. Сдвинутое целым сбивают ещё раз: новая запись вместо старой.
   put(r){
-   const o=items.get(r.id),was=o&&down.get(r.id);if(!o||was&&!(o.spot&&r.at>=was.at))return null;
-   o.shape??=shapeOf(o);if(!was)o.back=take(o.solid);
+   const o=items.get(r.id),was=o&&down.get(r.id);if(!o||was&&!(o.spot&&r.at>=was.at)&&!(holds(o,was)&&!holds(o,r)))return null;
+   o.shape??=shapeOf(o);if(!was||holds(o,was))o.back=holds(o,r)?()=>{}:take(o.solid);
    if(r.turn!==undefined){if(!o.spot)park(o.spot={...o.solid,reach:hyp(o.solid.hw,o.solid.hl)});down.set(r.id,r);drive(o,r,0)}
    else if(o.spot){take(o.spot);o.spot=null}
    if(r.turn===undefined&&KINDS[o.kind].bits&&o.bits)scatter(o,r,near,height);
+   if(KINDS[o.kind].top!==undefined&&r.bend<=0)o.track={steps:topple(o,r,near),list:[]};
    o.still=false;down.set(r.id,r);return r
   },
   frame(now){
@@ -332,7 +442,8 @@ function world({number,stand,take,near,height,seen,moved,park}){
     const o=items.get(id);
     // Снег под лежащим примяли колёсами или он виден теперь вблизи, где его высота точнее.
     if(o.still&&(o.spot||!KINDS[o.kind].bits)){const P=o.spot?stood(o,o.spot,height):pose(o,r,1e9,o.shape,height);if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}}
-    if(now-r.at<LIFE||seen(o.x,o.z)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
+    if(now-r.at<LIFE||seen(o.x,o.z,o.solid.top)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
+    if(o.track){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
     if(o.spot){if(seen(o.spot.x,o.spot.z))continue;take(o.spot);o.spot=null;o.jam=false}
     show(o,null);down.delete(id);o.back();moved(o)
    }
@@ -340,6 +451,6 @@ function world({number,stand,take,near,height,seen,moved,park}){
  };
  return w
 }
-return{KINDS,LIFE,yields,launch,path,pose,world}
+return{KINDS,LIFE,yields,launch,path,pose,place,cable,world}
 })();
 if(typeof module==='object')module.exports=fragile;
