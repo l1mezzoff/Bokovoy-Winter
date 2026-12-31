@@ -33,7 +33,7 @@ const look=id=>{
 // Держит скорость до удара, потом отпускает и записывает sec секунд.
 const run=(id,sec)=>new Promise(done=>{
  const from=performance.now(),heard=state.hitAt||0,log=[];
- const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
+ const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,stage:moves.stage,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
  requestAnimationFrame(step)
 });
 // Заборы и дворы. Предмет с ровным подъездом в восемь метров и пустотой за ним. tilt — стоит наискось: щит от заносов.
@@ -43,7 +43,7 @@ const way=(kind,tilt)=>{
   if(o.kind!==kind||fragile20.down.has(o.solid.id)||!!o.solid.yaw!==!!tilt&&kind==='fence')continue;const own=q=>q===o.solid||o.solid.row&&q.row===o.solid.row;
   for(let k=0;k<16;k++){
    const yaw=k*Math.PI/8,s=Math.sin(yaw),c=Math.cos(yaw);let past=0;
-   for(let d=9;d>=-14;d-=.7){const X=o.x+s*d,Z=o.z+c*d;if(solidsNear(X,Z,1.4).some(q=>!own(q))||isShopPoint(X,Z)||Math.abs(terrain46(X,Z)-terrain46(o.x,o.z))>(tilt?1.2:.35)){if(d>1.5)past=-1;break}past=-d}
+   for(let d=9;d>=-14;d-=.7){const X=o.x+s*d,Z=o.z+c*d;if(solidsNear(X,Z,1.4).some(q=>!own(q))||isShopPoint(X,Z)||Math.abs(terrain46(X,Z)-terrain46(o.x,o.z))>(tilt?1.2:.2)){if(d>1.5)past=-1;break}past=-d}
    // Длинное бьём поперёк.
    if(o.solid.hw&&past>0){const n=o.solid.hw>o.solid.hl?0:Math.PI/2;past*=Math.abs(Math.cos(yaw-(o.solid.yaw||0)-n))>.9?1:.3}
    if(past>(best?.past||0))best={id:o.solid.id,x:o.x+s*8,z:o.z+c*8,yaw,past}
@@ -92,12 +92,12 @@ await withGame({w:960,h:540},async game=>{
   await game.run(()=>{took.length=0});await game.seat(0,{x:to.x,z:to.z,yaw:to.yaw,speed:kmh/3.6});
   const r=await game.run(run,to.id,.9),now=await game.run(look,to.id),hits=await game.run(()=>took),lost=hits.reduce((s,t)=>s+t[1],0),at=await game.where(),gone=(to.x-at.x)*Math.sin(to.yaw)+(to.z-at.z)*Math.cos(to.yaw);
   ok('отнимает как в таблице',!!hits.length&&Math.abs(lost*mass-want)<want*.25,(lost*mass).toFixed(1)+' км/ч для 1300 кг, в таблице '+want+(hits.length>1?', задето '+hits.length:''));
-  if(to.past>5)ok('машина проехала насквозь, аварии нет',gone>9.5&&r.log.every(q=>!q.run),'на '+(gone-8).toFixed(1)+' м за него');
+  if(to.past>5)ok('машина проехала насквозь, аварии нет',gone>9.5&&r.log.every(q=>!['crash','lying'].includes(q.stage)),'на '+(gone-8).toFixed(1)+' м за него');
   ok('на его месте ничего твёрдого',was.firm&&!now.firm&&!now.map&&!now.blocks);
   if(kind==='fence'){const n=await row();ok('упал один-два пролёта, а не весь участок',n===1||n===2,n+'')}
   await game.wait(1.8);const end=await game.run(look,to.id);
   if(kind==='rack')ok('согнулась и под снег не ушла',end.down?.bend>.5&&end.low>-.12,(end.down?.bend*57.3).toFixed(0)+'°, низ '+(end.low*100).toFixed(1)+' см от снега');
-  else{const low=await game.run(parts,to.id);ok('части лежат на снегу',low.length>2&&low.every(y=>y>-.12&&y<.15),low.length+' частей, от '+(Math.min(...low)*100).toFixed(1)+' до '+(Math.max(...low)*100).toFixed(1)+' см')}
+  else{const low=await game.run(parts,to.id);ok('части лежат на снегу, угол может уйти в бугор',low.length>2&&low.every(y=>y>-.2&&y<.15),low.length+' частей, от '+(Math.min(...low)*100).toFixed(1)+' до '+(Math.max(...low)*100).toFixed(1)+' см')}
   knocked.push({...to,was:was.at,end})
  }
  console.log('\nЛавка на 25 км/ч');

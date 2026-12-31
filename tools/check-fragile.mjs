@@ -237,6 +237,17 @@ console.log('\nЛавку сдвигает, и она остаётся твёр�
  ok('машина толкает её перед собой, а не проезжает насквозь',deep<.3,'глубже всего '+f(deep*100)+' см')
 }
 
+{
+ // Тяжёлое без частей: так поедет машина под снегом. Вид здесь временный, числа — из таблицы исследования.
+ F.KINDS.test={loss:[[30,15],[60,30],[90,45]],turn:1,far:1,slide:1e9,kick:1.1,grip:.35};
+ const go=(kmh,more,o={})=>{const w=town(more);w.add('test',{x:0,z:-7,hw:.9,hl:2.2,yaw:Math.PI/2,top:1.4,kind:'car',...o});w.start();const c=C.car(0),m=C.motion(),W=C.world({solids:w.near}),a={x:.3,z:0,yaw:0,v:kmh/3.6,side:0,spin:0,steer:0};let first=0,deep=0;const item=[...w.items.values()][0];
+  for(let t=0;t<3;t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke){first||=h.speed*3.6*I.bodies[0].m/1300;w.knock(h,a,t*1000,I.bodies[0])}w.frame(t*1000);if(item.spot){const q=I.boxBox({...I.bodies[0],x:a.x,z:a.z,yaw:a.yaw},item.spot);if(q)deep=Math.max(deep,...q.P.map(p=>p.p))}}return{w,item,a,first,deep,m}};
+ const free=[30,60,90].map(kmh=>go(kmh)),stuck=go(30,[{x:0,z:-10,hw:8,hl:1,top:4,kind:'wall',id:7}]);
+ ok('тяжёлое без частей тоже едет и остаётся твёрдым',free.every(q=>q.item.spot&&q.w.list.length===1&&q.item.spot.z<-7.5&&q.deep<.4),free.map(q=>f(q.first)+' км/ч, '+f(-7-q.item.spot.z)+' м').join('; ')+'; глубже всего '+f(Math.max(...free.map(q=>q.deep))*100)+' см');
+ ok('прижатое к стене держит машину',stuck.w.list.length===2&&stuck.a.z>-7&&!I.boxBox(stuck.item.spot||stuck.item.solid,stuck.w.list[0]),'машина в '+f(stuck.a.z+7)+' м');
+ delete F.KINDS.test
+}
+
 console.log('\nГнётся и рассыпается кучей');
 {
  const w=[30,60,110].map(kmh=>{const w=town(),[item]=drawn(w,[['rack',{x:0,z:-6,yaw:.3,...YARD.rack[1]}]]),r=ride(w,0,{kmh,off:.5,slip:.4});for(let t=0;t<4e3;t+=20)w.frame(t);return{w,item,r,rec:[...w.down.values()][0],low:Math.min(...BOXES.rack.map((_,k)=>crate(w,k).low)),high:Math.max(...BOXES.rack.map((_,k)=>crate(w,k).high))}});
