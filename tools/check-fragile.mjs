@@ -235,6 +235,24 @@ console.log('\nЛавку сдвигает, и она остаётся твёр�
  let deep=0;for(const kmh of [15,30,38])for(const off of [-1.4,-.5,0,1])for(const slip of [0,.8]){const w=town(),[item]=drawn(w,[['bench',{x:0,z:-6,...B}]]),c=C.car(0),m=C.motion(),W=C.world({solids:w.near}),V=kmh/3.6,a={x:off,z:-1,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0};
   for(let t=0;t<2;t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke)w.knock(h,a,t*1000,I.bodies[0]);w.frame(t*1000);if(item.spot){const q=I.boxBox({...I.bodies[0],x:a.x,z:a.z,yaw:a.yaw},item.spot);if(q)deep=Math.max(deep,...q.P.map(p=>p.p))}}}
  ok('машина толкает её перед собой, а не проезжает насквозь',deep<.3,'глубже всего '+f(deep*100)+' см')
+ // Запись аварии уже взяла сдвинутую лавку в соседи, и тут лавку толкают ещё раз, к машине и с поворотом.
+ // Машина должна задеть её на новом месте.
+ const gap=[0,.4,-.9].map(yaw=>{
+  const w=town(),[item]=drawn(w,[['bench',{x:0,z:-9,...B}]]),id=item.solid.id,put=(at,way,turn,s)=>{w.put({id,at,dir:Math.PI/2,way,v:Math.sqrt(2*way*.6*9.8),bend:0,turn,x:s.x,z:s.z,yaw:s.yaw||0});for(let k=0;k<3e3;k+=50)w.frame(at+k)};
+  put(0,1,0,item.solid);const a={x:0,z:-2.5,yaw:0,v:12,side:0,spin:0,steer:0},r=C.begin(0,C.motion(),a,C.world({solids:w.near}),[]);C.extend(r,2);const held=r.s.near.includes(item.spot);
+  put(1e4,1.7,yaw,item.spot);C.extend(r,60);const h=r.hits.find(h=>h.id===id),p=h&&C.sample(r,h.t);if(!held||!p)return 9;
+  // Нос в миг касания против самой близкой к машине точки лавки.
+  const {hl,off}=I.bodies[0],{z,hw,hl:d}=item.spot;return Math.abs(p.z-hl+off-(z+Math.abs(Math.sin(yaw))*hw+Math.cos(yaw)*d))
+ });
+ ok('запись аварии видит лавку там, где она стоит сейчас',gap.every(g=>g<.25),gap.map(g=>g>8?'не задела':f(g*100)+' см').join(', '));
+ // Лавка едет, а машину уже ведёт запись: рядом дерево. Координаты машины остаются числами.
+ let q=11,lost=0,both=0;const rnd=(a,b)=>a+(b-a)*((q=q*16807%2147483647)/2147483647);
+ for(let k=0;k<350;k++){
+  const i=k%7,V=rnd(20,115)/3.6,slip=rnd(0,1)<.5?rnd(-.3,.3):rnd(-1.6,1.6),a={x:rnd(-1.6,1.6),z:0,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0},w=town([{x:rnd(-1.5,1.5),z:-6-rnd(1.5,9),r:.2,top:8,kind:'tree',id:7}]),[item]=drawn(w,[['bench',{x:0,z:-6,...B,yaw:rnd(-1.5,1.5)}]]),c=C.car(i),m=C.motion(),W=C.world({solids:w.near});let seen=false;
+  for(let t=0;t<2&&Number.isFinite(a.x+a.z+a.yaw+a.v);t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke)w.knock(h,a,t*1000,I.bodies[i]);w.frame(t*1000);seen||=!!m.run&&!!item.spot}
+  if(!Number.isFinite(a.x+a.z+a.yaw+a.v))lost++;if(seen)both++
+ }
+ ok('лавка едет, а машину ведёт запись: координаты целы',!lost&&both>20,both+' таких случаев, пропала '+lost)
 }
 
 {

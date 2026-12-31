@@ -268,8 +268,9 @@ function world({number,stand,take,near,height,seen,moved,park}){
   send(spans);return done
  };
  // Сдвинутое целым: твёрдое на новом месте едет вместе с картинкой.
+ // c и s — косинус и синус поворота. Их пишем сразу: запись аварии держит это же твёрдое у себя и сама его не пересчитает.
  const drive=(o,r,t)=>{
-  const g=glide(r,t),s=o.spot;Object.assign(s,{x:g.x,z:g.z,yaw:g.yaw,vx:g.done?undefined:g.vx,vz:g.done?undefined:g.vz,c:undefined});
+  const g=glide(r,t),s=o.spot;Object.assign(s,{x:g.x,z:g.z,yaw:g.yaw,vx:g.done?undefined:g.vx,vz:g.done?undefined:g.vz,c:Math.cos(g.yaw),s:Math.sin(g.yaw)});
   const P=stood(o,g,height,r.x===o.x&&r.z===o.z?Math.min(1,t*5):1);show(o,P);o.y=P.p[1];return g.done
  };
  // Соседний пролёт того же ряда уже лежит.
