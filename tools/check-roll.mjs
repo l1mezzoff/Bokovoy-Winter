@@ -1,0 +1,93 @@
+// Переворот и возврат по R в настоящей игре, в скрытом окне: node tools/check-roll.mjs. Меньше минуты, нужны Edge и Windows.
+// Когда машина ложится и когда нет, проверяет check-crash.mjs. Здесь — настоящий рельеф, подсказка на экране и место для R.
+import {withGame} from './game.mjs';
+let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
+
+// Прямой кусок лесной дороги с высоким валом справа, где за валом меньше всего деревьев.
+const straight=()=>{
+ let best=null;
+ for(let k=40;k<loop.length-60;k++){
+  const p=loop[k],f=curveFrame(loop,k,true),at=(s,d)=>[p.x+f.x*s-Math.sin(f.yaw)*d,p.z+f.z*s-Math.cos(f.yaw)*d],right=f.x*Math.cos(f.yaw)-f.z*Math.sin(f.yaw)>0?1:-1;
+  const a=curveFrame(loop,k+20,true).yaw-f.yaw,bend=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(bend>.12)continue;
+  let free=true;for(let d=-6;d<34&&free;d+=2)if(terrain46(...at(8.1*right,d))<.25||[0,5].some(s=>solidsNear(...at(s*right,d),1.6).length))free=false;
+  if(!free)continue;const trees=new Set();for(let d=4;d<34;d+=3)for(const s of [9,12,15])for(const o of solidsNear(...at(s*right,d),2))trees.add(o);
+  if(!best||trees.size<best.trees){const [x,z]=at(1.5*right,0);best={x,z,yaw:f.yaw,trees:trees.size}}
+ }
+ return best
+};
+// Машину несёт боком под углом path к дороге. Записывает каждый кадр до sec секунд или пока не ляжет.
+const slide=(at,kmh,path,slip,sec)=>new Promise(done=>{
+ const R=Math.PI/180,V=kmh/3.6;Object.assign(state,{x:at.x,z:at.z,yaw:at.yaw-path*R+slip*R,v:V*Math.cos(slip*R),side:V*Math.sin(slip*R),spin:0});calm03();settle46();chain=50;grace=9;
+ const log=[],from=performance.now(),up=V3();function V3(){return new THREE.Vector3()}
+ const look=()=>{
+  auto.root.updateMatrixWorld();up.setFromMatrixColumn(auto.root.matrixWorld,1);
+  log.push({t:(performance.now()-from)/1000,stage:moves.stage,run:!!moves.run,up:up.y,x:state.x,z:state.z,y:auto.root.position.y,chain,tip:tip()});
+  if(performance.now()-from<sec*1000&&!(moves.stage==='lying'&&log.at(-20)?.stage==='lying'))requestAnimationFrame(look);else done(log)
+ };
+ // Подсказка, какой её видит игрок.
+ const tip=()=>{const e=document.querySelector('#ride .tip');return e&&getComputedStyle(e).display!=='none'?e.textContent:''};
+ requestAnimationFrame(look)
+});
+const tip=()=>{const e=document.querySelector('#ride .tip');return e&&getComputedStyle(e).display!=='none'?e.textContent:''};
+// Стоит ли машина на дороге и ничего ли не задевает: те же препятствия и машины друзей, что видит расчёт удара.
+const parked=()=>{
+ const a=state,body={...carImpact.bodies[truckMode?carImpact.TRUCK:save.index],x:a.x,z:a.z,yaw:a.yaw};
+ const hits=solidsNear(a.x,a.z,6).filter(o=>o.r?carImpact.boxRound(body,o):carImpact.boxBox(body,o)).map(o=>o.kind),friends=[...guests.values()].filter(g=>carImpact.boxBox(body,g.ride)).length;
+ const road=projectRoad(a.x,a.z,true).dist<3||roads.some(r=>Math.abs(a.x-r.x)<=r.w&&Math.abs(a.z-r.z)<=r.d);
+ return{road,hits,friends,x:a.x,z:a.z,yaw:a.yaw,v:Math.hypot(a.v,a.side),run:!!moves.run,stage:moves.stage}
+};
+const good=p=>p.road&&!p.hits.length&&!p.friends&&!p.run&&!p.stage&&p.v<.5;
+
+await withGame({w:960,h:540},async game=>{
+ console.log('Боком на настоящий вал');
+ const at=await game.run(straight);ok('нашлась прямая с валом',!!at,JSON.stringify(at));
+ await game.seat(0,{...at,speed:0});
+ {
+  const slow=await game.run(slide,at,45,40,80,2.5,{limit:30});ok('на 45 км/ч стоит на колёсах, руль у игрока',slow.every(q=>!q.run&&q.up>.9));
+  const log=await game.run(slide,at,115,40,80,9,{limit:30}),end=log.at(-1),side=Math.min(...log.map(q=>q.up)),stages=[...new Set(log.map(q=>q.stage))].join(' → ');
+  ok('на 115 км/ч ложится',side<.25&&end.stage==='lying',stages+', до '+Math.round(Math.acos(side)*57.3)+'°, за '+end.t.toFixed(1)+' с');
+  ok('авария сжигает серию заноса',log.find(q=>q.stage==='crash')?.chain===0);
+  ok('лежит на снегу, не под ним и не в воздухе',end.y>-.4&&end.y<1.7,'начало осей на '+end.y.toFixed(2)+' м');
+  ok('подсказки нет, пока летит, и есть, когда лежит',log.every(q=>q.stage==='lying'||!q.tip)&&/лежит/i.test(await game.run(tip))&&/R/.test(await game.run(tip)),await game.run(tip));
+  const was=await game.run(()=>JSON.stringify(carDamage().zones));await game.press('KeyR');await game.wait(.3);
+  const p=await game.run(parked),now=await game.run(()=>JSON.stringify(carDamage().zones));
+  ok('R ставит на дорогу на колёса, подсказки больше нет',good(p)&&await game.run(()=>Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z))<.05&&!await game.run(tip));
+  ok('повреждения остались',was===now&&/[1-4]/.test(was),now);
+  const go=await game.drive('KeyW',1.5);ok('после R машина едет',go.kmh>8,go.kmh.toFixed(0)+' км/ч')
+ }
+
+ console.log('\nЗастряла');
+ {
+  // Носом в стену дома: газ держат, а ехать некуда.
+  const wall=await game.run(()=>{for(const b of buildings08)if(!b.store&&b.w>14)for(const s of [1,-1]){const z=b.z+s*(b.d/2+2.9);if(!solidsNear(b.x,z,2.2).some(o=>o.x!==b.x||o.z!==b.z)&&Math.abs(terrain46(b.x,z))<.3)return{x:b.x,z,yaw:s>0?0:Math.PI}}});
+  await game.seat(0,{...wall,speed:0});await game.hold('KeyW');await game.wait(1.5);const early=await game.run(tip);await game.wait(2.6);const late=await game.run(tip);
+  ok('газ держат, а машина стоит — подсказка',!early&&/застряла/i.test(late)&&/R/.test(late),late);
+  await game.drive('KeyS',2.5);ok('отъехала сама — подсказки нет',!await game.run(tip))
+ }
+
+ console.log('\nR ставит на свободное место');
+ {
+  // Вся карта: посёлок, лес, кольцо. Для каждой машины своя длина, у грузовика тоже.
+  for(const car of [0,5,'truck']){
+   await game.seat(car);
+   const r=await game.run(`(()=>{const parked=${parked},good=${good};let n=0,far=0;const bad=[];for(let x=-1150;x<=1150;x+=115)for(let z=-1150;z<=1150;z+=115)for(const [X,Z] of [[x,z],[x*.17,z*.17]]){Object.assign(state,{x:X,z:Z,yaw:(x*7+z)%6,v:9,side:2,spin:1});nearest();const p=parked();n++;if(!good(p))bad.push([Math.round(X),Math.round(Z),p.hits.join(),p.road]);}return{n,bad}})()`);
+   ok((car==='truck'?'грузовик':'машина '+car)+': из любого места карты на свободную дорогу',!r.bad.length,r.n+' мест'+(r.bad.length?', плохих '+r.bad.length+': '+JSON.stringify(r.bad.slice(0,4)):''))
+  }
+  ok('рейс при этом не сорван',await game.run(()=>truckMode&&jobActive));
+  await game.seat(0,{x:0,z:60,yaw:.1,speed:12});await game.press('KeyR');await game.wait(.1);const p=await game.run(parked);
+  ok('в обычной езде R на пустой улице оставляет машину на месте',good(p)&&Math.hypot(p.x,p.z-60)<4&&Math.abs(p.yaw-.1)<.05,'сдвиг '+Math.hypot(p.x,p.z-60).toFixed(1)+' м')
+ }
+ {
+  // Друг стоит ровно там, куда R поставил бы машину: на улице и на лесной дороге.
+  for(const [name,from] of [['на улице',{x:0,z:60,yaw:0}],['на лесной дороге',{...at}]]){
+   await game.seat(0,{...from,speed:0});await game.press('KeyR');await game.wait(.1);const free=await game.run(parked);
+   await game.run(p=>receive('друг',(window.packet=(window.packet||0)+1),0,[p.x,p.z,p.yaw,0,1,0xffffff,0,0,0,0,0,0,-1,0xffffff,-1,0,0,0,0,1,0]),free);
+   await game.run(p=>{Object.assign(state,{x:p.x+1,z:p.z+1,v:0,side:0,spin:0})},free);await game.press('KeyR');
+   const p=await game.run(parked),far=Math.hypot(p.x-free.x,p.z-free.z);
+   ok('друг стоит '+name+': машина рядом с ним, а не в нём',good(p)&&far>1.8&&far<25,far.toFixed(1)+' м от друга');
+   await game.run(()=>drop('друг'))
+  }
+ }
+ ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
+});
+console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0);

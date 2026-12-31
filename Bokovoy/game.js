@@ -2727,11 +2727,31 @@ function use10(act){
 
 // Задевает ли препятствие машина (или грузовик), если поставить её в эту точку.
 function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode?1.26:.88))}
-function nearest(){let a=state,best=Infinity,p;
-for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b.z+b.d-3),d=Math.hypot(a.x-x,a.z-z);if(d<best&&!isShopPoint(x,z)&&!bump(x,z,a.yaw)){best=d;p={x,z}}}
-let near=projectRoad(a.x,a.z,true);if(near.dist<best){
- p={x:near.x,z:near.z,yaw:near.yaw+(Math.cos(near.yaw-a.yaw)<0?pi:0)}
+// Свободно ли место под машину: ни стен, ни деревьев, ни машин друзей. Препятствия те же, что видит удар.
+function free03(x,z,yaw){
+ if(isShopPoint(x,z)||bump(x,z,yaw))return false;
+ const b=carImpact.bodies[truckMode?carImpact.TRUCK:save.index],A={...b,x,z,yaw,hw:b.hw+.1,hl:b.hl+.1};
+ return !solidsNear(x,z,b.hl+1).some(o=>o.r?carImpact.boxRound(A,o):carImpact.boxBox(A,o))&&![...guests.values()].some(g=>carImpact.boxBox(A,g.ride))
 }
+// Возврат по R: ближайшее свободное место на улице посёлка или на лесной дороге. Занято — ищет дальше вдоль дороги.
+function nearest(){
+ const a=state,same=q=>q+(Math.cos(q-a.yaw)<0?pi:0);let best=Infinity,p=null;
+ for(const b of roads){
+  const wide=b.w>b.d,X=clamp(a.x,b.x-b.w+3,b.x+b.w-3),Z=clamp(a.z,b.z-b.d+3,b.z+b.d-3);
+  // Машина сохраняет поворот. Если так она не помещается, встаёт вдоль улицы.
+  for(let n=0;n<350;n++){
+   const s=(n&1?.75:-.75)*(n+(n&1)),x=wide?X+s:X,z=wide?Z:Z+s,d=Math.hypot(a.x-x,a.z-z);if(d>=best)break;
+   if(Math.abs(x-b.x)>Math.max(0,b.w-3)+.01||Math.abs(z-b.z)>Math.max(0,b.d-3)+.01)continue;
+   const yaw=[a.yaw,same(wide?pi/2:0)].find(q=>free03(x,z,q));if(yaw!==undefined){best=d;p={x,z,yaw};break}
+  }
+ }
+ // Лесная дорога: от ближайшей точки вперёд и назад.
+ const near=projectRoad(a.x,a.z,true);
+ if(near.dist<best)for(const way of [1.5,-1.5])for(let q=near,n=0;n<80;n++){
+  const d=Math.hypot(a.x-q.x,a.z-q.z),yaw=same(q.yaw);if(d>=best)break;
+  if(free03(q.x,q.z,yaw)){best=d;p={x:q.x,z:q.z,yaw};break}
+  q=projectRoad(q.x-Math.sin(q.yaw)*way,q.z-Math.cos(q.yaw)*way,true)
+ }
 last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
@@ -4746,8 +4766,11 @@ function drive(dt){
  // Пока машину ведёт удар, шины и мотор её не толкают.
  if(moves.run){moveCar(dt,a,0);coast(dt,a)}
  else{const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);scoreDrift(dt,a,speed,street,hit)}
+ stuck03=carCrash.stuck(moves,a,dt,motor&&!held.Space&&!(manual&&(chosen===0||held.ShiftLeft))&&!!(held.KeyW||held.ArrowUp)!==!!(held.KeyS||held.ArrowDown))&&!isShopPoint(a.x,a.z);
  if(!truckMode)roll33(auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
 }
+// Газ держат, а машина стоит: гаснет, когда она сдвинется.
+let stuck03=false;
 // Машину ведёт удар: колёса на снегу катятся с ней, в воздухе крутятся по инерции, мотор остаётся на холостых.
 function coast(dt,a){
  const k=1-Math.exp(-dt*(moves.pose.down>1?14:.8)),v=moves.pose.down>1?a.v:0;a.wF=mix(a.wF,v,k);a.wR=mix(a.wR,v,k);
@@ -4770,12 +4793,19 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const fell=moves.lying,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now(),speed=Math.max(hard,snow*.5);
+ const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now(),speed=Math.max(hard,snow*.5);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
- if(moves.lying&&!fell)notice('R  ·  Вернуться на дорогу');
+ if(moves.stage!==was)stage03(was,run||moves.run);
  return hard>.6
+}
+// Единое место, где авария начинается и кончается, в том числе по R и в гараже. Сюда подключаются сцена, звук и камера.
+// Состояния — moves.stage: '' едет сама, 'loose' подбросило, 'crash' авария, 'lying' лежит и ждёт R. was — что было до этого.
+// run — запись аварии. run.flip — на какой секунде машина ложится на бок, −1 — не ложится. Что будет дальше, известно заранее:
+// carCrash.extend(run,шагов) досчитывает, пока run.done не станет true, carCrash.sample(run,секунда) отдаёт позу в любой миг.
+function stage03(was,run){
+ if(moves.stage==='crash'){if(chain>5)gameHud.lost();chain=0}
 }
 let touchAt=-1e4;
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
@@ -4809,7 +4839,7 @@ function carDamage(){if(truckMode)return truckDamage;const c=cfg();if(!damages.h
 // Как машина движется прямо сейчас: moves.run не пуст, пока удар ведёт её сам.
 let moves=carCrash.motion();
 // Машину переставили: прошлый удар кончился, она стоит спокойно.
-function calm03(){moves=carCrash.motion();carPhysics.reset(state)}
+function calm03(){const {stage:was,run}=moves;moves=carCrash.motion();carPhysics.reset(state);if(was)stage03(was,run)}
 // Номер колеса в расчёте аварии: переднее левое, переднее правое, заднее левое, заднее правое.
 const corner=w=>(w.a<0?0:2)+(w.mount.position.x>0?1:0);
 // Показывает машину игрока так, как решил расчёт: в ударе — позу из записи, в обычной езде — качку кузова на подвеске.
