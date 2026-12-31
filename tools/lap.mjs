@@ -1,7 +1,7 @@
 // Езда без браузера: машины из Bokovoy/drive.js, клавиши, настоящий снег и лесное кольцо из Bokovoy/game.js и водитель, который
 // проезжает по нему круг. Сам файл ничего не проверяет: им пользуются check-drive.mjs и check-limp.mjs.
 //   const p=make(i),s=start(14);ride(p,s,'WA',5,{each:s=>…})   пять секунд с зажатыми W и A
-//   lap(i,{car:p=>p,ground:g=>g})                             круг: {t, ok, hits — касаний края, angle, speed}; car и ground портят машину
+//   lap(i,{car:p=>p,ground:g=>g})                             круг: {t, ok, hits — касаний края, angle, speed}; car(p) и ground(g,s) портят машину и снег под ней
 import fs from 'fs';
 import {createRequire} from 'module';
 const dir=new URL('../Bokovoy/',import.meta.url),require=createRequire(dir),warn=console.warn;
@@ -57,7 +57,7 @@ function lap(i,{lateral=.3,car=p=>p,ground=g=>g}={}){
    for(let d=0;d<3*V+20;d+=4)max=Math.min(max,Math.sqrt(lateral*9.81/bend[Math.round(here+d/ds)%N]+4.4*Math.max(0,d-.3*V)));
    const k=(need>.1?'A':need<-.1?'D':'')+(V<max-.3?'W':V>max+1.2?'S':'');if(k!==keys){keys=k;hold=.09}
   }
-  D.step(s,p,input(keys,{}),ground(snow.ground(s,dt,Math.abs(off)<5.64)),dt);move(s,dt);t+=dt;cool-=dt;if(n++%2)snow.press(t*1000+1);
+  D.step(s,p,input(keys,{}),ground(snow.ground(s,dt,Math.abs(off)<5.64),s),dt);move(s,dt);t+=dt;cool-=dt;if(n++%2)snow.press(t*1000+1);
   const r=near(s.x,s.z,idx);let d=r.i-idx;if(d>N/2)d-=N;if(d<-N/2)d+=N;done+=d;idx=r.i;off=r.off;angle=Math.max(angle,Math.abs(slip(s)));
   let out=0;for(const k of truck?[-1.95,1.95]:[-1,1]){const o=near(s.x+k*1.38*Math.sin(s.yaw),s.z+k*1.38*Math.cos(s.yaw),idx).off;if(Math.abs(o)-edge>Math.abs(out))out=o-Math.sign(o)*edge}
   if(out){if(cool<=0)hits++;cool=1;s.x-=Math.cos(r.yaw)*out;s.z+=Math.sin(r.yaw)*out;s.v*=.98;s.side*=.5;s.spin*=.5}
