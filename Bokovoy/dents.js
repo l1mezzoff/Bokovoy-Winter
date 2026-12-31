@@ -9,7 +9,7 @@
 // видна обычная машина. Верхняя половина файла обходится без three.js, поэтому проверяется в Node: tools/check-dents.mjs.
 'use strict';
 const dents=(()=>{
-const {field,noise,hash,dented,pressed}=typeof require==='function'?require('./crash.js'):carCrash;
+const {field,noise,hash,dented,pressed,car,hit}=typeof require==='function'?require('./crash.js'):carCrash;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)},hyp=Math.hypot;
 
 // ---------- Данные машин ----------
@@ -513,7 +513,7 @@ const DRILL=[[[.25,.5,-2.25],[0,0,1],18.3,'tree',.2,.45],[[-.89,.5,-.25],[1,0,0]
 const flows=new WeakMap(),PRESS=.08;let keep=null,drilled=null;
 // Первый удар не должен ждать, пока браузер разгонит расчёт: в свободное время прогоняем его на черновике.
 function* drill({metal:{M,tails}}){
- const draft=new Metal(M);for(const [k,{b,scar}] of tails)draft.tail(k,b,scar);
+ const draft=new Metal(M),c=car(M.i);for(const h of DRILL){hit(c,{...h,panel:-1});yield}for(const [k,{b,scar}] of tails)draft.tail(k,b,scar);
  for(let n=0;n<2;n++){for(const h of DRILL){yield* draft.hit([h]);for(const t of draft.tails.values()){t.update(draft.fields);yield}}draft.reset();yield}
 }
 let DOT=null;

@@ -12,7 +12,8 @@ const T=THREE,clamp=(v,a,b)=>v<a?a:v>b?b:v,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 // piece — какой детали принадлежит треугольник: p — номер панели из sedans-data.js, k — отделка или имя из sedanCar(),
 //   x, y, z — его место на целом кузове. Кроме имён из расчёта есть bowl и lens: чаша и линза фары, они остаются в машине.
 // hang — как висит деталь: to — куда уходит свободный край [от машины вбок, вверх, назад], turn — угол от едва сорванной до почти оторванной, рад.
-// guts — нутро под сорванными панелями: [материал, центр, размер, наклон], both — такое же справа, bar — балка бампера, z = at + bow·x².
+// guts — нутро под сорванными панелями: [материал, центр, размер, наклон], both — такое же справа, bar — балка бампера, z = at + bow·x²;
+//   motor — простой мотор для машины, под капотом которой нет собранного.
 const CARS={0:{
  piece(p,k,x,y,z){
   const S=x<0?'L':'R',a=Math.abs(x);
@@ -37,6 +38,7 @@ const CARS={0:{
   both:[['steel',[.5,.45,-1.96],[.085,.1,.2]],['steel',[.5,.43,-1.45],[.08,.12,.95]],['steel',[.4,.55,-1.88],[.05,.36,.04]],['steel',[.575,.63,-1.38],[.018,.3,.92]],
    ['black',[.58,.68,-1.83],[.3,.11,.08]],['steel',[.63,.755,-1.3],[.05,.03,.8],-.12],['black',[.7,.5,-1.79],[.16,.34,.02]],
    ['steel',[.52,.44,2.3],[.08,.09,.16]],['steel',[.66,.6,1.95],[.016,.36,.66]],['black',[.6,.79,2.3],[.34,.1,.03]]],
+  motor:[['steel',[0,.52,-1.38],[.46,.4,.7]],['black',[.03,.745,-1.38],[.3,.07,.64]],['raw',[-.27,.6,-1.38],[.1,.16,.5]],['black',[-.42,.62,-1.02],[.3,.2,.2]],['black',[.45,.68,-1.02],[.2,.19,.24]]],
   bar:{y:.475,at:-2.085,bow:.16,half:.65},
   wire:[['black',.022,[[-.3,.7,-1.82],[-.32,.78,-1.7],[-.2,.8,-1.55],[-.1,.76,-1.45]]]],
   wires:[['black',.008,[[.46,.7,-1.86],[.52,.6,-1.95],[.6,.55,-1.93],[.66,.62,-1.86]]],['red',.0045,[[.48,.69,-1.87],[.56,.58,-1.98],[.63,.6,-1.9]]],['yellow',.0045,[[.45,.68,-1.88],[.5,.54,-1.99],[.58,.5,-1.96]]]]}
@@ -127,7 +129,8 @@ class Rig{
  *dress(M,tail,bondOf){
   const {L,view}=this;if(!view||!this.data)return;const store=M.pieces??=new Map(),mats=materials(),own=m=>{L.own.push(m);return m};
   this.guts=new T.Group();this.guts.visible=false;L.root.add(this.guts);const from=L.meshes.length;
-  for(const [k,o] of Object.entries(M.guts??=insides(view.guts))){tail('guts'+k,yield* bondOf('guts'+k,()=>({...o,mode:'field',cut:.12,uvOf:k==='rad'?(x,y)=>[x*5,y*5]:null})),mats.guts[k],-1,'guts');yield}
+  M.guts??=insides(view.guts);const sets=Object.entries(M.guts).map(([k,o])=>['guts'+k,k,o]);if(!L.kit)for(const [k,o] of Object.entries(M.motor??=insides({box:view.guts.motor})))sets.push(['motor'+k,k,o]);
+  for(const [key,k,o] of sets){tail(key,yield* bondOf(key,()=>({...o,mode:'field',cut:.12,uvOf:k==='rad'?(x,y)=>[x*5,y*5]:null})),mats.guts[k],-1,'guts');yield}
   for(const m of L.meshes.slice(from))this.guts.add(m);
   // Место на целом кузове: у листов оно в самой сетке, у остального — в привязке.
   const bonds=new Map(L.tails.map(a=>[a.position,a.t.b]));
@@ -222,8 +225,6 @@ class Rig{
   if(this.todo.length){
    this.still=quiet;this.age+=dt;const from=performance.now();while(this.todo.length&&(quiet||k>=this.todo[0].at||this.age>.3)){this.todo.shift().run();if(!quiet&&performance.now()-from>2)break}
    this.guts.visible=this.bare();if(!this.todo.length)this.told=[]
-   // Мотор у машины без проекта — в отсеке, который игра показывает только под открытым капотом.
-   if(this.gone.has('hood')&&!this.L.kit&&this.L.auto.bay)this.L.auto.bay.visible=true
   }
   this.dim.color.copy(this.L.auto.lens.color).multiplyScalar(.45);
   // Висящее качается: на ходу его треплет ветром и кочками, на месте оно успокаивается.
@@ -241,7 +242,7 @@ class Rig{
   if(!this.guts)return;const {L}=this;for(const id of this.cuts.keys())this.free(id);this.cuts.clear();
   for(const m of L.meshes)if(m.userData.off?.size){m.userData.off.clear();this.trim(m)}
   for(const n of Object.values(this.nest)){n.on=n.swing=false;n.hold=null;n.a=n.w=0;n.g.quaternion.identity();if(n.g.parent!==n.home)n.home.add(n.g)}
-  this.gone.clear();this.todo=[];this.told=[];this.key='';this.guts.visible=false;for(const v of this.crackAt)v.set(0,0,0,0);if(this.L.auto.bay)this.L.auto.bay.visible=false
+  this.gone.clear();this.todo=[];this.told=[];this.key='';this.guts.visible=false;for(const v of this.crackAt)v.set(0,0,0,0)
  }
  release(){this.reset();for(const m of this.spare)if(m!==inner&&!debris.models().includes(m))m.removeFromParent();rigs.delete(this.L.auto)}
 }
