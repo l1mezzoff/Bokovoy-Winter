@@ -648,7 +648,7 @@ for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]
   // Тонкие ветки на картинке закрывают лишь часть точки. Со сглаживанием так и рисуем, в Bokovoy-Fast его нет, там порог.
   // Без centroid цвет на краю тонкой ветки считается уже за ней, и вдали берёзы сыплют белыми искрами.
   const color=k==='far'?'':'centroid varying vec3 vColor;';
-  shader.vertexShader='uniform vec4 airG[16],treeStep;uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader='uniform vec4 airG['+air.G.length/4+'],treeStep;uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
   ${k==='far'?far.treeVertex:`
   vec3 branch11=mat3(instanceMatrix)*position;
   float side11=dot(branch11.xz,normalize(airG[2].xz));
@@ -682,7 +682,7 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,'post',o.top),stand:hard46,take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+ number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
 });
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
@@ -690,6 +690,11 @@ function unfirm(o){
  for(const list of [obstacles,village.walls]){const i=list.indexOf(o);if(i>=0){list.splice(i,1);back.push(()=>list.push(o))}}
  for(const set of hardGrid.values())if(set.delete(o))back.push(()=>set.add(o));
  return()=>back.forEach(put=>put())
+}
+// Ставит в мир новое твёрдое: столбик, а длинное — ровно или под углом yaw.
+function stand23(o){
+ if(o.r)return hard46(o);
+ if(o.yaw)village.walls.push(Object.assign(o,{reach:Math.hypot(o.hw,o.hl)}));else obstacles.push(Object.assign(o,{w:o.hw,d:o.hl}))
 }
 // Твёрдая точка: ствол дерева или столб. r — радиус на высоте бампера.
 function hard46(a){
@@ -1207,29 +1212,87 @@ function warning(root,turn){
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
  let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79),post=firm({x:p.x+n.x*6.79,z:p.z+n.z*6.79,yaw:n.yaw-.22,r:.06,post:true},'post',2.8);g.rotation.y=post.yaw;hard46(post);fragile20.add('sign',post,()=>warning(g,d))
 }
+// ---------- Фонари, столбы и провода ----------
+// Провод знает оба своих конца: [предмет, x, y, z] — за что держится и где, пока всё цело. Сдвинулся предмет — концы едут с ним.
+// s — {a,b,n,sag}: концы, на сколько отрезков разбит, на сколько метров провисает.
 const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
-let sections=[];
+const deep24=()=>-99;
+function hang24(root,list){
+ const P=[],g=new T.BufferGeometry();
+ for(const s of list){
+  const {a,b}=s,l=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);s.size=l+8*s.sag**2/(3*l);s.g=g;s.from=P.length/3;P.push(...fragile.cable(a.slice(1),b.slice(1),s.size,s.n,deep24));
+  for(const [p,q] of [[a,b],[b,a]]){
+   const o=p[0];(o.wires??=[]).push(s);
+   // Столб линии держится верхом за соседние, фонарь провода не держат.
+   if(o.kind==='line')(o.hang??=[]).push([q[1]-p[1]+o.x,q[2],q[3]-p[3]+o.z,s.size])
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.computeBoundingSphere();g.boundingSphere.radius+=12;root.add(new T.LineSegments(g,cableMat))
+}
+// Предмет o теперь в позе P, null — на своём месте.
+function pull24(o,P){
+ o.pose24=P;
+ for(const {a,b,g,n,size,from} of o.wires||[]){
+  const [p,q]=[a,b].map(([o,...p])=>o.pose24?fragile.place(o.pose24,o.shape.c,p):p),at=g.attributes.position;
+  at.array.set(fragile.cable(p,q,size,n,a[0].pose24||b[0].pose24?village.surface:deep24),from*3);at.addUpdateRange(from*3,n*6);at.needsUpdate=true
+ }
+}
+// Щепа на изломе: на пне и на обломке. Материал обычный, поэтому в миг удара ничего не готовится и кадр не дёргается.
+const chips24=(()=>{
+ const P=[],N=[],v=V(),m=new T.Matrix4(),q=new T.Quaternion();
+ for(const [x,z,h,lean] of [[-.06,-.05,.3,.1],[.05,-.06,.17,-.2],[.06,.04,.38,.06],[-.05,.06,.22,.24],[0,0,.27,-.1],[-.01,-.08,.12,.3]]){
+  const g=new T.ConeGeometry(.034,h,4).toNonIndexed();m.compose(V(x,h/2-.03,z),q.setFromEuler(new T.Euler(lean,x*9,-lean)),V(1,1,1));g.applyMatrix4(m);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array)
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));return g
+})();
+// Столб линии: ниже cut остаётся пень, остальное висит на проводах.
+function line24(post,cut,draw){
+ const o=fragile20.add('line',post,draw),flip=new T.Quaternion(1,0,0,0),one=V(1,1,1);o.cut=cut;
+ o.show=P=>{
+  pull24(o,P);
+  if(!P){o.chips.forEach(m=>scene.remove(m));o.chips=null;return}
+  o.chips??=[0,1].map(()=>{const m=new T.Mesh(chips24,mat(0xb99763));m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);return m});
+  o.chips[0].matrix.makeTranslation(o.x,cut,o.z);
+  o.chips[1].matrix.compose(V(...fragile.place(P,o.shape.c,[o.x,cut,o.z])),new T.Quaternion(...P.q).multiply(flip),one);
+  for(const m of o.chips)m.matrixWorld.copy(m.matrix)
+ };
+ return o
+}
+function lamp(x,z){
+ const i=bulbs12.length;let o;
+ // Внутри светлого плафона спрятан тёмный: его видно, когда лампа погасла.
+ const draw=()=>{box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);box(world,0x565c66,x,7.35,z,.46,.4,.46)};
+ solid(x,z,.3,.3,7.6,'post');o=fragile20.add('lamp',obstacles.at(-1),draw);
+ const bulb=glow(world,x,7.1,z,4,0xffb05e);bulbs12.push(bulb);bulb.userData.lamp=o;
+ o.show=(P,r)=>{
+  const down=!!P&&r.bend<=0,t=P?(performance.now()-r.at)/1000:0,out=down&&(t>.5||Math.sin(t*50)<.3),head=P?fragile.place(P,o.shape.c,[x,7.1,z]):[x,7.1,z];
+  for(const m of [bulb.matrix,bulb.matrixWorld])head.forEach((v,k)=>m.elements[12+k]=v);bulb.visible=!out;
+  // Погасший плафон не светится, а снег с фонаря осыпался.
+  for(const {mesh,from,count} of o.pieces)if(out&&mesh.material===cream||down&&mesh.name.startsWith('village')){const a=mesh.geometry.attributes.position.array;for(let k=from*3;k<(from+count)*3;k++)a[k]=a[from*3+k%3]}
+  air.lamp(i,head,out);weather.lamp(i,head,out);village.lamp(x,z,out);pull24(o,P)
+ }
+}
+const spans24=[];
 for(let pts of [loop,access]){
  let poles=[],side=pts===loop?1:-1;
  for(let i=pts===loop?23:14;i<pts.length;i+=23){
  let p=pts[i],n=curveFrame(pts,i,pts===loop),x=p.x+n.x*side*8.15,z=p.z+n.z*side*8.15;if(projectRoad(x,z).dist<7.7)continue;
- let g=group(verge,x,0,z);g.rotation.y=n.yaw;hard46(firm({x,z,r:.11,post:true},'post',9));
- box(g,0x47454a,0,4.52,0,.2,9.04,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
- let row=[];for(let t of [-1.52,-.65,.65,1.52]){
- tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push(V(x+n.x*t,8.81,z+n.z*t))}
+ let g=group(verge,x,0,z);g.rotation.y=n.yaw;const post=firm({x,z,yaw:n.yaw,r:.11,post:true},'post',9),pole=line24(post,.9);hard46(post);box(g,0x47454a,0,.45,0,.2,.9,.2);
+ let row=[];
+ fragile20.more(pole,()=>{
+ box(g,0x47454a,0,4.97,0,.2,8.14,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
+ for(let t of [-1.52,-.65,.65,1.52]){
+ tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push([pole,x+n.x*t,8.81,z+n.z*t])}});
  poles.push(row)
  }
  if(pts===loop)poles.push(poles[0]);
- for(let i=1;i<poles.length;i++)for(let j=0;j<4;j++)for(let step=0;step<7;step++)for(let h=step;h<=step+1;h++){
- let u=h/7,v=poles[i-1][j].clone().lerp(poles[i][j],u);v.y-=4*u*(1-u)*.92;sections.push(v)
- }
+ for(let i=1;i<poles.length;i++)for(let j=0;j<4;j++)spans24.push({a:poles[i-1][j],b:poles[i][j],n:7,sag:.92});
  for(let i=3;i<pts.length-1;i+=15)for(let k of [-1,1]){
  let a=pts[i],n=curveFrame(pts,i,pts===loop),x=a.x+n.x*6.08*k,z=a.z+n.z*6.08*k;if(projectRoad(x,z).dist<5.9)continue;
  let g=group(verge,x,0,z);g.rotation.y=n.yaw;
  fragile20.add('marker',{x,z,yaw:n.yaw,r:.06,top:1.15},()=>{box(g,0xdedede,0,.58,0,.106,1.15,.095);box(g,0x1a232a,0,1.02,0,.111,.197,.101);box(g,k>0?red:cream,0,1.017,.055,.07,.092,.008)})
  }}
-scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(sections),cableMat));bake(verge);
-function lamp(x,z){box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);bulbs12.push(glow(world,x,7.1,z,4,0xffb05e));solid(x,z,.3,.3,7.6,'post')}
+hang24(scene,spans24.splice(0));bake(verge);
 // Berezovka • dimensions in metres. Bake static trim, batch repeated facade panels.
 const stores10=[];
 const shopGlass36=new T.MeshBasicMaterial({transparent:true,opacity:.43,depthWrite:false,side:T.DoubleSide,map:tex(512,256,(c,w,h)=>{
@@ -1372,7 +1435,7 @@ function store10(x,z,w,d,h,side,name,col,accent){
  block(0xffefd7,.59*side,1.52,-5.453,.281,.154,.018);
  for(let j=0;j<8;j++)block(iron,side*(.483+j*.028),1.531,-5.441,j%2?.008:.017,.083,.01);
  sign(world,'ВЫДАЧА',x,2.63,Z(-d+.27),3.12,.66,bg,'#fff5db',ang);
- sign(world,'КУРЬЕР  /  J',x,.849,Z(-5.256),1.95,.36,'#223142','#ffd991',ang);
+ sign(world,'КУРЬЕР  /  E',x,.849,Z(-5.256),1.95,.36,'#223142','#ffd991',ang);
  for(let j=-4;j<=4;j++)block(0x8c867e,j*1.6,.268,-d/2,.015,.006,d);
  for(let j=1;j<d;j++)block(0x8c867e,0,.268,-j,w,.006,.018);
  const door=group(scene,x-.89,0,front);
@@ -1622,10 +1685,26 @@ function pile08(x,z,w,d,h){
 function bench08(x,z,s){
  solid(x,z,2.35,.61,1.15);
  soft08(x,z,4.9,1.98);pile08(x,z+s*.48,1.36,.42,.29);
- for(let k of [-1,1])box(world,0x394551,x+k*.87,.32,z,.11,.64,.5);
- for(let j=0;j<3;j++)box(world,0x926547,x,.565,z+(j-1)*.177,2.34,.075,.153);
- for(let j=0;j<2;j++)box(world,0x87563a,x,.817+.197*j,z+s*.257,2.35,.164,.08);
- box(world,snow,x,1.136,z+s*.257,2.38,.084,.12);box(world,snow,x,.64,z,2.37,.078,.54)
+ fragile20.add('bench',obstacles.at(-1),()=>{
+  const bit=fragile20.piece;
+  for(let k of [-1,1])bit(()=>box(world,0x394551,x+k*.87,.32,z,.11,.64,.5));
+  for(let j=0;j<3;j++)bit(()=>box(world,0x926547,x,.565,z+(j-1)*.177,2.34,.075,.153));
+  for(let j=0;j<2;j++)bit(()=>box(world,0x87563a,x,.817+.197*j,z+s*.257,2.35,.164,.08));
+  bit(()=>box(world,snow,x,1.136,z+s*.257,2.38,.084,.12));bit(()=>box(world,snow,x,.64,z,2.37,.078,.54))
+ })
+}
+// Борт катка от удара падает секциями по четыре метра, каждая — из трёх щитов. На щиты village кладёт потом снег: {x,z,w,d,bits}.
+const rinks23=[];
+function board23(x,z,w,d){
+ solid(x,z,w,d,1.1);const whole=obstacles.at(-1),along=w>d,l=along?w:d,n=Math.round(l/4),bits=[];
+ for(let i=0;i<n;i++){
+  const m=-l/2+(i+.5)*l/n,o=n>1?{x:x+m,z,hw:l/n/2,hl:d/2,top:1.1,kind:'wall',whole,row:'борт '+whole.id}:whole;
+  fragile20.add('board',o,()=>{for(let k=0;k<3;k++)bits.push(fragile20.piece(()=>{
+   const s=l/n/3,c=m+(k-1)*s,put=(color,y,h,t,more=0)=>{const a=c-s/2-(i+k?0:more),b=c+s/2+(i*3+k<n*3-1?0:more);along?box(world,color,x+(a+b)/2,y,z,b-a,h,t):box(world,color,x,y,z+(a+b)/2,t,h,b-a)};
+   if(along){put(0xe3e6e9,.56,1.06,.14);put(0x9f3934,1.116,.105,.17,.05);put(0x245592,.24,.24,.17,.05)}else{put(0xe3e6e9,.57,1.04,.15);put(0x9f3934,1.11,.1,.18)}
+  }))})
+ }
+ rinks23.push({x,z,w,d,bits})
 }
 function yard08(x,z,id){
  yards08.push({x,z});
@@ -1660,15 +1739,13 @@ function yard08(x,z,id){
   // Fenced rink with an entry at each end.
   box(world,0xb3cad7,x,.03,z,19,.14,11);
   for(let s of [-1,1]){
-   box(world,0xe3e6e9,x,.56,z+s*5.5,19,1.06,.14);solid(x,z+s*5.5,19,.14,1.1);
-   box(world,0x9f3934,x,1.116,z+s*5.5,19.1,.105,.17);
-   box(world,0x245592,x,.24,z+s*5.5,19.1,.24,.17);
-   for(let k of [-1,1]){
-    box(world,0xe3e6e9,x+s*9.5,.57,z+k*3.4,.15,1.04,4.23);solid(x+s*9.5,z+k*3.4,.15,4.23,1.1);
-    box(world,0x9f3934,x+s*9.5,1.11,z+k*3.4,.18,.1,4.23);
-    box(world,0xbc4432,x+s*7, .69,z+k*.95,.075,1.21,.075)
-   }
-   box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97);solid(x+s*7,z,.14,1.95,1.3)
+   board23(x,z+s*5.5,19,.14);
+   for(let k of [-1,1])board23(x+s*9.5,z+k*3.4,.15,4.23);
+   solid(x+s*7,z,.14,1.95,1.3);
+   fragile20.add('board',obstacles.at(-1),()=>{
+    for(let k of [-1,1])fragile20.piece(()=>box(world,0xbc4432,x+s*7, .69,z+k*.95,.075,1.21,.075));
+    fragile20.piece(()=>box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97))
+   })
   }
   box(world,0xac5e60,x,.109,z,.1,.01,10.96)
  }else{
@@ -1917,11 +1994,13 @@ pine(120,-120,17);solid(120,-120,3,3,17,'tree');
 for(let j=0;j<36;j++){let a=j*2.4,r=4-j*.1;box(world,j%2?red:cream,120+Math.sin(a)*r,2+j*.37,-120+Math.cos(a)*r,.32,.32,.32)}
 for(let i of [-1,1]){
 for(let j of [-85,-50,50,85]){
-for(let side of [-1,1]){
-let x=i*12,z=j+side*7;
-box(world,0x6a7281,x,4.2,z,.17,8.4,.17);box(world,black,x,7.65,z,2.4,.11,.14);
-}
-for(let n of [-1,1])box(world,black,i*12+n,7.74,j,.023,.023,14);
+// Ближние к улице 5 м заняты въездом во двор, столб стоит за его краем.
+const x=i*12,ends=[-1,1].map(side=>{
+let z=j+side*7;if(Math.abs(z)===78)z=Math.sign(z)*83.2;if(Math.abs(z)===43)z=Math.sign(z)*48.2;
+box(world,0x6a7281,x,.25,z,.17,.5,.17);
+return line24({x,z,r:.1,top:8.4},.5,()=>{box(world,0x6a7281,x,4.45,z,.17,7.9,.17);box(world,black,x,7.65,z,2.4,.11,.14)})
+});
+for(let n of [-1,1])spans24.push({a:[ends[0],x+n,7.74,ends[0].z],b:[ends[1],x+n,7.74,ends[1].z],n:4,sag:.15});
 }
 for(let k of [-1,1]){
 let x=i*11,z=k*24;
@@ -2654,7 +2733,152 @@ const work10=[
 ];
 let secure50=false;
 work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
+// Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
+const saltPay=750000;
+work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Рейс нелегальный. Везёшь соль без накладной. На кольце два патруля. Если ДПС продержится рядом 4 секунды, груз заберут и денег не будет.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
+const saltBadge=group(freight10);
+sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',0,2.48,3.966,2,.56,'#103e60','#ffffff');
+for(const s of [-1,1])sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',s*1.29,2.05,1.21,3.36,.88,'#103e60','#ffffff',s*pi/2);
+saltBadge.visible=false;
+const chasePanel=document.createElement('aside');
+chasePanel.id='saltChase';chasePanel.hidden=true;
+chasePanel.innerHTML='<b>ДПС</b><span></span><i></i>';
+document.body.appendChild(chasePanel);
+let saltRun=null,patrol=null;
+function patrolCar(){
+ const o=car(3,{color:0xf2f5fc,lower:0,rim:0,wing:0,kit:false,right:false,headColor:0xe9f7ff});
+ o.headlights=true;
+ const rack=group(o.root,0,1.485,0);
+ box(rack,0x151f2c,0,0,0,1.19,.06,.24);
+ o.flash=[];
+ for(const s of [-1,1]){
+  const color=s<0?0x126bff:0xff1523;
+  box(rack,color,s*.31,.078,0,.55,.105,.2);
+  const lamp=group(rack,s*.31,.08,0);
+  box(lamp,lit(color),0,0,0,.56,.11,.21);
+  glow(lamp,0,.075,0,2.7,color);o.flash.push(lamp);
+  sign(o.root,'ПОЛИЦИЯ',s*.845,.79,0,1.77,.25,'#124793','#ffffff',s*pi/2)
+ }
+ sign(o.root,'ДПС',0,.64,-1.89,.63,.18,'#124793','#ffffff',pi);
+ o.root.visible=false;return o
+}
+function resetSalt(){
+ saltRun=null;saltBadge.visible=false;chasePanel.hidden=true;
+ if(patrol)patrol.root.visible=false
+}
+function startSalt(){
+ if(!patrol)patrol=patrolCar();
+ saltBadge.visible=true;
+ saltRun={next:2,active:false,time:0,hold:0,trail:[{x:state.x,z:state.z,d:0}],pos:0,speed:0};
+ for(let i=2;i<stops10.length-3;i++)stops10[i][2]='Соль • Лесное кольцо';
+ stops10.at(-1)[2]='Сдать соль • 2 секунды';
+ notice('Соль на борту  ·  X смотреть назад  ·  Отрыв 100 м')
+}
+function tickSalt(dt){
+ const q=saltRun, trail=q.trail, last=trail.at(-1),ds=Math.hypot(state.x-last.x,state.z-last.z);
+ if(ds>Math.max(5,dt*Math.hypot(state.v,state.side)+2)){
+  // После возврата на дорогу не прокладываем путь через лес.
+  if(q.active){end10(false);notice('Возврат во время погони · Заказ сорван');return true}
+  trail.splice(0,trail.length,{x:state.x,z:state.z,d:0});return false
+ }
+ if(ds>=.5)trail.push({x:state.x,z:state.z,d:last.d+ds});
+ const head=trail.at(-1).d;
+ if(!q.active){
+  while(trail.length>2&&trail[1].d<head-60)trail.shift();
+  if(stage10<q.next||head<42||stage10===stops10.length-1)return false;
+  q.next=q.next===2?Math.floor(stops10.length*.56):Infinity;
+  q.active=true;q.pos=head-40;q.speed=11;q.time=q.hold=0;
+  patrol.root.visible=true;notice('ДПС на хвосте!  ·  Оторвись на 100 м  ·  X назад')
+ }
+ q.time+=dt;
+ q.speed=Math.min(16,q.speed+dt*2);
+ const prev=q.pos;
+ q.pos=Math.max(prev,Math.min(head-7,prev+dt*q.speed));
+ while(trail.length>2&&trail[1].d<=q.pos)trail.shift();
+ const [a,b]=trail,t=clamp((q.pos-a.d)/(b.d-a.d),0,1);
+ const x=mix(a.x,b.x,t),z=mix(a.z,b.z,t),yaw=Math.atan2(a.x-b.x,a.z-b.z);
+ const gap=Math.hypot(x-state.x,z-state.z);
+ roll33(patrol,q.pos-prev,0,0,0,false);
+ display(patrol,x,z,yaw,0,0,false,dt);patrol.root.position.y=terrain46(x,z);
+ patrol.flash.forEach((lamp,i)=>lamp.visible=(Math.floor(q.time*6)%2===i));
+ if(gap>=100){
+  q.active=false;patrol.root.visible=false;chasePanel.hidden=true;
+  notice('Погоня окончена · Вези соль на склад');return false
+ }
+ q.hold=gap<=13?q.hold+dt:0;
+ if(q.hold>=4){end10(false);notice('ДПС задержала грузовик · Соль изъята, выплаты нет');return true}
+ chasePanel.hidden=false;
+ chasePanel.querySelector('span').textContent=q.hold?'Задержание через '+(4-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
+ chasePanel.style.setProperty('--caught',q.hold/4);
+ return false
+}
+// Заказы выдаются лично. Номер здесь совпадает с индексом в work10.
+const dispatchers63=[
+ {name:'Степан',x:-10,z:13,coat:0xd67424,hat:0x273c55},
+ {name:'Лена',x:-2,z:13,coat:0x187660,hat:0xffbd46},
+ {name:'Виктор',x:5.7,z:13,coat:0x294c91,hat:0x253147},
+ {name:'Руслан',x:2.8,z:38.65,coat:0x482832,hat:0x343a42,secret:true}
+];
+const staff63=[];
+function makeWorker63(i,x,z,side=1,counter=false){
+ const {name,coat,hat,secret}=dispatchers63[i],root=group(scene,x,counter?.27:0,z);
+ const m=group(root);m.rotation.y=side<0?pi:0;
+ const skin=[0xd69972,0xffc7a2,0xce906f,0xbb825f][i],boots=0x202230;
+ for(const s of [-1,1]){
+  tube(m,0x29354a,s*.115,.47,0,.104,.78);
+  box(m,boots,s*.115,.108,.042,.198,.18,.31);
+  cap(m,coat,s*.269,1.08,.045,.099,.321,.135).rotation.x=-.28;
+  cap(m,boots,s*.267,.82,.133,.086,.102,.107);
+  cap(m,boots,s*.06,1.535,.158,.014,.017,.012)
+ }
+ cap(m,coat,0,1.054,0,.304,.425,.205);
+ tube(m,hat,0,1.375,0,.199,.104);
+ cap(m,skin,0,1.55,0,.166,.197,.17);
+ cap(m,skin,0,1.492,.166,.031,.034,.029);
+ cap(m,hat,0,1.702,-.019,.192,.131,.19);
+ tube(m,hat,0,1.632,0,.199,.07);
+ box(m,0xe9e9df,.108,1.173,.19,.103,.057,.015);
+ box(m,hat,0,1.058,.2,.018,.56,.02);
+ if(i===1){
+  box(m,0xb47d43,0,.943,.263,.49,.247,.257);
+  box(m,0xffce88,0,.945,.263,.07,.251,.26)
+ }else if(i===2){
+  box(m,boots,.3,.57,.125,.133,.38,.54);
+  box(m,metal,.3,.77,.125,.065,.09,.19)
+ }else{
+  if(!secret)for(const s of [-1,1])box(m,0xffdf75,s*.147,1.1,.174,.059,.49,.033)
+ }
+ const label=counter||secret?null:sign(root,work10[i][0],0,2.58,0,2.4,.43,'#102443','#ffde88');
+ if(label)sign(label,name,0,-.86,0,.52,.62,'#eef4ff','#132446');
+ staff63.push({root,label})
+}
+function drawStaff63(){
+ const pos=walking?walk:state;
+ for(const {root,label} of staff63){
+  const dx=pos.x-root.position.x,dz=pos.z-root.position.z,d=dx*dx+dz*dz;
+  root.visible=d<(label?3600:400);
+  if(label){label.visible=d<900&&!jobActive;label.rotation.y=Math.atan2(dx,dz);label.scale.set(2.4,.43,1);label.scale.multiplyScalar(clamp(Math.sqrt(d)/5,.55,1))}
+ }
+}
+function nearWorker63(){
+ if(!walking||jobActive)return -1;
+ let best=-1,dist=2.35;
+ dispatchers63.forEach(({x,z,secret},i)=>{
+  if(Math.abs(walk.z-z)>dist)return;
+  const d=Math.hypot(walk.x-x,walk.z-z);
+  if(secret&&(walk.z<37.95||d>1.65))return;
+  if(d<dist){best=i;dist=d}
+ });
+ return best
+}
+let offer63=null;
+function talk63(i,store=null){
+ if(carry>=0||inHand05||liveTurn)return notice('Сначала освободи руки');
+ offer63={i,store};board10(true)
+}
 function board10(show,tone=show?'open':'back'){
+ if(show&&!jobActive&&!offer63)return;
+ if(!show)offer63=null;
  held={};drag=false;if(show===jobs10.hidden)gameMenu.sound(tone);
  jobs10.classList.remove('renovate');jobs10.hidden=!show;if(!show)return;
  document.exitPointerLock?.();lighting.hidden=true;
@@ -2662,26 +2886,35 @@ function board10(show,tone=show?'open':'back'){
  let html;
  if(jobActive){
   const [from,to]=parcel10,last=stage10===stops10.length-1;
-  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[secure50?2:truckMode?0:1])+'<p>'
+  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[saltRun?3:secure50?2:truckMode?0:1])+'<p>'
    +(truckMode?last?'Осталось разгрузиться у гаража.':'Едешь к метке '+(stage10+1)+' из '+stops10.length+'.':stage10?'Посылка у тебя. Отнеси её в магазин «'+to.name+'».':'Забери посылку в магазине «'+from.name+'» и отнеси в магазин «'+to.name+'».')
    +'</p></div><div class="acts"><button class="btn hot" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Продолжить заказ</button><button class="btn" data-n="0"><kbd>0</kbd>Отказаться</button></div><small>Если откажешься, оплаты не будет'+(truckMode?' и ты вернёшься в гараж':'')+'.</small>'
- }else html='<header><h2>Выбери работу</h2><button class="btn" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Закрыть</button></header><div class="offers">'
-  +work10.map((w,i)=>'<button class="pickable" data-n="'+(i+1)+'">'+name(w)+'<small>'+w[2]+'</small><kbd>'+(i+1)+'</kbd></button>').join('')+'</div>';
+ }else{
+  const {i,store}=offer63,who=store?'Кассир · '+store.name:dispatchers63[i].name;
+  html='<header><h2>'+who+'</h2></header><div class="now">'+name(work10[i])+'<p>'+work10[i][2]+'</p></div>'+
+   '<div class="acts"><button class="btn hot" data-n="accept"><kbd>E</kbd>Взять заказ</button><button class="btn" data-n="J"><kbd>Esc</kbd>Уйти</button></div>'
+ }
  jobs10.innerHTML='<div class="shield">'+html+'</div>'
 }
 jobs10.onclick=e=>{
  const n=e.target.closest('[data-n]')?.dataset.n;if(!n)return;
- board10(false,n>0?'open':'back');
- if(n==='0')end10(false);else if(n>0)start10(n!=='2',n==='3')
+ const offer=offer63;
+ board10(false,n==='accept'?'open':'back');
+ if(n==='0')end10(false);
+ if(n==='accept'&&offer&&!jobActive){
+  const {i,store}=offer;
+  if(store?counter10()!==store:nearWorker63()!==i)return;
+  start10(i!==1,i===2,i===3,store)
+ }
 };
 function aim10(){
  const b=parcel10[stage10];
  spots[5]=truckMode?stops10[stage10]:[b.x,b.front-b.side*5.7,b.name];
  job=5;lastUI=0
 }
-function start10(truck,secure=false){
+function start10(truck,secure=false,salt=false,store=null){
  if(jobActive||Math.hypot(state.v,state.side)>1||carry>=0||inHand05||liveTurn)return notice('Остановись, освободи руки и закончи установку');
- if(truck&&!(inBay()||Math.hypot((walking?walk:state).x,(walking?walk:state).z)<18))return notice('Грузовик у гаража  ·  H вернуться');
+ if(truck&&nearWorker63()<0)return notice('Грузовик у гаража  ·  H вернуться');
  secure50=truck&&secure;jobActive=true;truckMode=truck;stage10=wait10=0;
  if(truck){
   spawn(true);motor=true;manual=false;hoodOpen=false;chosen=0;
@@ -2697,16 +2930,16 @@ function start10(truck,secure=false){
     stops10[n][2]=title;stops10[n][3]=true
    }
   }
-  notice('Грузовик заведён  ·  W газ   S тормоз   C камера')
+  if(salt)startSalt();else notice('Грузовик заведён  ·  W газ   S тормоз   C камера')
  }else{
-  let i=[1,4,0,7,3,5,6,2][(save.jobs||0)%8];parcel10=[stores10[i],stores10[i^4]];
-  notice('Курьер  ·  E открыть дверь и забрать у кассы')
+  let i=store?stores10.indexOf(store):[1,4,0,7,3,5,6,2][(save.jobs||0)%8];parcel10=[stores10[i],stores10[i<8?i^4:i-8]];
+  notice(store?'E  ·  Забрать посылку у кассира':'Курьер  ·  E открыть дверь и забрать у кассы')
  }
  aim10()
 }
 function end10(paid){
  if(!jobActive)return;
- const reward=secure50?250000:truckMode?5000:1500,t=truckMode;secure50=false;
+ const reward=saltRun?saltPay:secure50?250000:truckMode?5000:1500,t=truckMode;secure50=false;resetSalt();
  truckMode=jobActive=false;job=1;freight10.visible=false;
  if(t){motor=false;enterGarage()}
  if(paid){save.cash+=reward;save.jobs=(save.jobs||0)+1;persist()}
@@ -2715,6 +2948,7 @@ function end10(paid){
 function step10(dt){
  if(night44)return tick44(dt);
  if(!truckMode)return;
+ if(saltRun&&tickSalt(dt))return;
  let [x,z]=spots[5],dist=Math.hypot(state.x-x,state.z-z);
  if(stage10<stops10.length-1&&!spots[5][3]){if(dist<17){stage10++;aim10()}return}
  wait10=dist<9&&Math.hypot(state.v,state.side)<.55?wait10+dt:0;
@@ -2728,10 +2962,12 @@ function counter10(){
 }
 function use10(act){
  if(night44)return '';
+ const i=nearWorker63();
+ if(i>=0){if(act)talk63(i);if(dispatchers63[i].secret)return 'E  ·  Поговорить';return 'E  ·  '+dispatchers63[i].name+'  /  '+work10[i][0]+'  ·  '+work10[i][1]+' ₽'}
  let b=closeDoor10();
  if(b){if(act)b.open=!b.open;return 'E  ·  '+(b.open?'Закрыть':'Открыть')+' дверь   /   '+b.name}
  b=counter10();if(!b)return '';
- if(!jobActive){if(act)board10(true);return 'E  ·  Заказы курьера'}
+ if(!jobActive){if(act)talk63(1,b);return 'E  ·  Кассир  /  Курьер  ·  1 500 ₽'}
  if(parcel10[stage10]!==b)return 'Заказ в магазине «'+spots[5][2]+'»';
  let label=stage10?'Передать посылку':'Забрать посылку';
  if(act){if(stage10)end10(true);else{stage10=1;aim10();notice('Посылка получена  ·  '+spots[5][2])}}
@@ -3783,7 +4019,7 @@ const marks42=Object.fromEntries([
 ].map(([k,name,d])=>[k,'<svg viewBox="0 0 16 16" role="img" aria-label="'+name+'"><path fill-rule="evenodd" d="'+d+'"/></svg>']));
 // Клавиши в уроках пишутся в квадратных скобках.
 const lessons=[
- ['Работа в гараже','Наведи белую точку на деталь и нажми [E], чтобы взять. У подъёмника своего бокса держи [E], пока деталь не встанет. [Q] возвращает её на полку.','[T] включает подсказки: видно следующую деталь и место, куда её ставить.','Начни с ВАЗ-2107. Поставь все 160 деталей и нажми [F] у машины. Деньги приносят дрифт и работа по [J].','Другие машины продаются в ноутбуке по [N], вкладка «Авто». Там же видно, какой машина станет после сборки. [Tab] меняет бокс.'],
+ ['Работа в гараже','Наведи белую точку на деталь и нажми [E], чтобы взять. У подъёмника своего бокса держи [E], пока деталь не встанет. [Q] возвращает её на полку.','[T] включает подсказки: видно следующую деталь и место, куда её ставить.','Начни с ВАЗ-2107. Поставь все 160 деталей и нажми [F] у машины. Деньги приносят дрифт и заказы у людей перед гаражом [E].','Другие машины продаются в ноутбуке по [N], вкладка «Авто». Там же видно, какой машина станет после сборки. [Tab] меняет бокс.'],
  ['Первая сборка','Выбери раздел и деталь. Без подсказок её можно рассмотреть отдельно. Нажми [T], и голубой силуэт покажет, куда её ставить.','Нажми [E] или щёлкни по силуэту, затем держи [E], пока крепёж не затянется. [Q] отменяет установку.','С подсказками есть кнопка «К следующей»: она находит деталь, которую уже можно ставить.'],
  ['Осмотр и разборка','Тяни сцену мышью, чтобы повернуть её. Колесо приближает. [←] и [→] листают детали.',marks42.done+' деталь стоит, '+marks42.open+' её можно ставить, '+marks42.wait+' пока не к чему крепить. С подсказками кнопка «Сначала» откроет деталь, которой не хватает.','[Q] снимает деталь, если на ней ничего не держится. Сборка сохраняется сама после каждой затяжки.'],
  ['Первый пуск','Кузов собирают последним. Его детали лежат на длинном стеллаже у правой стены, капот ставится в самом конце.','Когда всё стоит, нажми здесь «Сесть за руль» или [F] у машины. [I] заводит мотор, [1] включает первую передачу, [W] газ.','[V] на месте открывает капот. [C] включает вид из салона: там кнопки на панели нажимаются мышью.'],
@@ -4451,7 +4687,7 @@ function workshop50(){
  '<label>'+title+'<input type="color" data-tint="'+k+'" value="'+(opt?.[k]||defaults50[k])+'"></label>').join('');
  jobs10.innerHTML='<div class="shield"><header><h2>Гараж</h2><button class="btn" data-n="J">Esc · Закрыть</button></header>'+
  (opt?'<b>Студия 07</b><small>Выбери цвет. Изменения сохраняются сразу.</small>'+fields+'<button class="btn" data-restore>Заводские цвета</button>':
- '<b>Деревянный бокс</b><small>Улучши оба бокса до студии с панельными стенами, плиточным полом и контурной подсветкой. Цвета можно менять бесплатно.</small><span class="plate">На счету '+rub05(save.cash)+'</span><button class="btn hot" data-studio '+(low?'disabled':'')+'>Купить за 1 000 000 ₽</button><small>'+(low?'Не хватает '+rub05(garageCost50-save.cash)+' · J → 3 для заказа':'Машины и детали останутся на месте.')+'</small>')+
+ '<b>Деревянный бокс</b><small>Улучши оба бокса до студии с панельными стенами, плиточным полом и контурной подсветкой. Цвета можно менять бесплатно.</small><span class="plate">На счету '+rub05(save.cash)+'</span><button class="btn hot" data-studio '+(low?'disabled':'')+'>Купить за 1 000 000 ₽</button><small>'+(low?'Не хватает '+rub05(garageCost50-save.cash)+' · Ценный груз у Виктора':'Машины и детали останутся на месте.')+'</small>')+
  '<small role="status"></small></div>'
 }
 function finish50(colors,cost=0){
@@ -4570,7 +4806,7 @@ function updateCar06(){
  $('buyInfo').innerHTML='<div><b>'+models[i].replace(' • ',' ')+'</b><small>'+(owned?'Собрано '+completed05(i)+' из '+listFor(i).length:'Деталей: '+listFor(i).length)+'</small></div><b>'+(here?'В работе':owned?'Куплено':rub05(cost))+'</b>';
  btn.disabled=low||here;
  btn.textContent=here?'Уже в работе':low?'Не хватает '+rub05(cost-save.cash):owned?'Перейти к машине в боксе 02':'Купить за '+rub05(cost);
- $('buyTip').textContent=low?'J → 3 · Ценный груз за 250 000 ₽.':here?'Tab переключает боксы в гараже.':owned?'Сборка предыдущей машины сохранится.':'Детали появятся на полках. Сборка начнётся с нуля.'
+ $('buyTip').textContent=low?'Виктор у гаража · Ценный груз за 250 000 ₽.':here?'Tab переключает боксы в гараже.':owned?'Сборка предыдущей машины сохранится.':'Детали появятся на полках. Сборка начнётся с нуля.'
 }
 function purchase06(){
  const i=choice05;
@@ -4596,7 +4832,7 @@ function updateOrder05(){
  $('buyInfo').innerHTML='<div><b>'+label05(key,val)+'</b><small>'+desc+'</small></div><b>'+status05(key,val)[0]+'</b>';
  buy.disabled=installed||price>save.cash;
  buy.textContent=installed?(paint?'Уже окрашено':'Уже установлено'):price>save.cash?'Не хватает '+rub05(price-save.cash):price?'Заказать за '+rub05(price):(key==='wing'||key==='turbo')&&val===0?'Снять у машины':paint?'Взять баллончик':'Взять со склада';
- $('buyTip').textContent=installed?'Выбери другой вариант для примерки.':price>save.cash?'Заработай на дрифте или выполни доставку по J.':key==='turbo'?'После заказа подойди к мотору и удерживай E.':'После заказа подойди к своему подъёмнику и удерживай E.'
+ $('buyTip').textContent=installed?'Выбери другой вариант для примерки.':price>save.cash?'Заработай на дрифте или возьми доставку у кассира.':key==='turbo'?'После заказа подойди к мотору и удерживай E.':'После заказа подойди к своему подъёмнику и удерживай E.'
 }
 function select05(value){choice05=value;preview05();updateOrder05()}
 function category05(key){
@@ -4812,7 +5048,7 @@ function moveCar(dt,a,d){
  const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}
+ for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
@@ -4845,10 +5081,13 @@ function solidsNear(x,z,R=4.7){
  out.push(...seen);return out
 }
 // Кто-нибудь стоит рядом с этим местом или видит его. Куда смотрит друг, неизвестно, поэтому вокруг него запас больше.
-function seen20(x,z){
+function seen20(x,z,top=0){
  const near=(o,r)=>(o.x-x)**2+(o.z-z)**2<r*r;
  if(near(state,60)||walking&&near(walk,60)||[...guests.values()].some(p=>near(p,130)))return true;
- ball.center.set(x,1,z);ball.radius=4;return near(cam.position,treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
+ ball.center.set(x,1,z);ball.radius=4;
+ // Высокое видно и поверх кадра с его подножием, а свет фонаря — насколько пускает туман.
+ if(top>5){ball.center.y=top/2;ball.radius=top*.8}
+ return near(cam.position,top>5?330:treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
 }
 // Мир, каким его видит расчёт аварии.
 const world03=carCrash.world({
@@ -4987,10 +5226,14 @@ onkeydown=e=>{
  if(editing13){if(e.code==='Escape'){e.preventDefault();close13(false)}else if(e.code==='KeyO'&&!e.repeat)close13(true);return}
  if(active&&!shop&&!notebook){
   if(key44(e)){e.preventDefault();return}
-  if(!jobs10.hidden){e.preventDefault();if(!e.repeat){if(e.code==='Escape'||e.code==='KeyJ')board10(false);else if(/^Digit[0123]$/.test(e.code))jobs10.querySelector('[data-n="'+e.code.slice(-1)+'"]')?.click()}return}
+  if(!jobs10.hidden){e.preventDefault();if(!e.repeat){
+   if(e.code==='Escape'||(jobActive&&e.code==='KeyJ'))board10(false);
+   else if(offer63&&(e.code==='KeyE'||e.code==='Enter'))jobs10.querySelector('[data-n=accept]')?.click();
+   else if(e.code==='Digit0'&&jobActive)jobs10.querySelector('[data-n="0"]')?.click()
+  }return}
   if(e.code==='KeyO'&&!truckMode){if(!e.repeat)open13();return}
   if(walking&&e.code==='KeyC'){if(!e.repeat){third13=!third13;save.third13=third13;persist();notice(third13?'Вид от третьего лица':'Вид от первого лица')}return}
-  if(e.code==='KeyJ'||truckMode&&e.code==='Escape'){e.preventDefault();if(!e.repeat)board10(true);return}
+  if((jobActive&&e.code==='KeyJ')||(truckMode&&e.code==='Escape')){e.preventDefault();if(!e.repeat)board10(true);return}
   if(truckMode&&e.code==='KeyC'){if(!e.repeat)view=view===0?2:0;return}
   if(truckMode&&!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyX','F1','F2','F3','F11'].includes(e.code))return;
   if(e.code==='KeyE'&&mcNear()){e.preventDefault();if(!e.repeat)mcBuy();return}
@@ -5014,7 +5257,7 @@ if(e.code==='Escape'&&active){pause();return}
 if(!active){gameMenu.key(e);return}gameSound.start();e.preventDefault();held[e.code]=1;if(e.repeat)return;control(e.code);
 if(e.code==='KeyT'&&walking&&inBay()){toggle061();return}
 if(e.code==='Tab'&&walking&&inBay()){if(other05()===null)notice('Бокс 02 свободен   ·   N → Авто');else changeBay05(other05());return}
- if(!project&&!truckMode&&['KeyB','KeyR','KeyF','KeyJ','KeyV'].includes(e.code)){needBuild05();return}
+ if(!project&&!truckMode&&['KeyB','KeyR','KeyF','KeyV'].includes(e.code)){needBuild05();return}
  if(e.code==='KeyN'){
   if(inBay())openPC05();else notice('Ноутбук в гараже  ·  H вернуться');
   return
@@ -5035,7 +5278,7 @@ if(walking&&inBay()){
  if(e.code==='KeyF'&&project&&Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;motor=false;manual=true;chosen=0;carPhysics.reset(state);document.exitPointerLock?.();notice('I — ключ  ·  1 — первая  ·  C — салон'+(auto.iris?'  ·  Z — педали S13':''));return}
 }
 if(carry!==-1&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code)){carry=-1;refreshBay()}
-if(e.code==='KeyR'){nearest();notice('Возврат на дорогу')}
+if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');nearest();notice('Возврат на дорогу')}
 if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Лесное кольцо  ·  Справа торговец 720S  ·  F выйти':'Берёзовка • Гаражи')}
 if(e.code==='KeyH'){if(inBay())pause('tune');else enterGarage()}
 if(e.code==='KeyC')view=(view+1)%4;
@@ -5102,7 +5345,7 @@ let f=(held.KeyW||0)-(held.KeyS||0),s=(held.KeyD||0)-(held.KeyA||0),k=dt*(held.S
 let x=walk.x+k*(s*Math.cos(heading)-f*Math.sin(heading)),z=walk.z-k*(s*Math.sin(heading)+f*Math.cos(heading)),q=state.yaw;
 let dx=x-state.x,dz=z-state.z;
 // Кто уже оказался внутри препятствия, может из него выйти.
-const shut=(x,z)=>{const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
+const shut=(x,z)=>{if(dispatchers63.some(p=>Math.abs(p.z-z)<.49&&Math.hypot(p.x-x,p.z-z)<.49))return true;const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
 if(!shut(x,z)||shut(walk.x,walk.z)){walk.x=x;walk.z=z}
 const end=1.89*engineEnd();
 let near=Math.hypot(walk.x-state.x+end*Math.sin(q),walk.z-state.z+end*Math.cos(q))<2;
@@ -5766,7 +6009,8 @@ if(!shopInside&&mcBooth?.visible){
 }
 snowfall.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
-mcFrame();hint44();
+drawStaff63();mcFrame();hint44();
+chasePanel.hidden=!saltRun?.active||!active||!jobs10.hidden;
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;
 if(truckMode){
@@ -5776,7 +6020,9 @@ if(truckMode){
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
-village.build();fragile20.start([scene]);spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
+village.build();fragile20.start([scene]);dispatchers63.forEach(({x,z},i)=>makeWorker63(i,x,z));
+for(const b of stores10)makeWorker63(1,b.x,b.front-b.side*6.54,b.side,true);
+spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
 }
 irisSwitch(save.index,other05());if(project)installKit();startInGarage();mcMerchant();gameHud.start();gameMenu.start();pause();requestAnimationFrame(animate);

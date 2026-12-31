@@ -143,7 +143,7 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
   const seat=(car=0,at={})=>run((car,{speed=0,...at})=>{
    const truck=car==='truck';
    if(jobActive)end10(false);
-   if(truck){enterGarage();start10(true)}
+   if(truck){enterGarage();if(typeof dispatchers63==='object')Object.assign(walk,{x:dispatchers63[0].x,z:dispatchers63[0].z+1});start10(true)}
    else{if(!hasCar06(car))save.garage06.push(car);changeBay05(car,true)}
    spawn(false);play();motor=true;cranking=0;manual=false;chosen=0;
    Object.assign(state,at,{v:speed});carPhysics.reset(state);settle46()
