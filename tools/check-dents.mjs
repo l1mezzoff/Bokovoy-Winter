@@ -74,8 +74,10 @@ const lonely=()=>{
 const tick=n=>new Promise(ok=>{const f=()=>n-->0?requestAnimationFrame(f):ok();f()}),ready=async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await new Promise(requestAnimationFrame);return performance.now()-from};
 console.log('\nУдар сразу после входа в игру');
 // Шейдеры мятой машины собираются в фоне до двух секунд. Кадр удара не должен их ждать, даже если ударили раньше.
+// Обе страницы получают один и тот же удар, но машина стоит по-разному: вся помятая копия должна совпасть до последнего знака.
+const forms=[];
 for(const [name,early] of [['едва кузов готов',false],['кузов ещё готовится',true]])await withGame({w:960,h:540},async game=>{
- await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});if(early)await game.wait(3);else await game.run(ready,{limit:90});
+ await game.seat(0,{x:-300,z:-400,yaw:early?1:0,speed:0});if(early)await game.wait(3);else await game.run(ready,{limit:90});
  const r=await game.run(()=>new Promise(done=>{
   const old=animate,c=carDamage(),from=performance.now();let slow=0,shown=0,n=0,first=0;
   // Насколько номер стоит впереди: он держится на бампере и должен уйти вместе с ним.
@@ -86,8 +88,10 @@ for(const [name,early] of [['едва кузов готов',false],['кузов
   let over=false;animate=now=>{if(over)return old(now);const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){if(!shown){shown=t-from;first=plate()}slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){over=true;animate=old;done({slow,shown,n,lag:Math.abs(first-plate())})}}
  }),{limit:60});
  ok(name+': кадр не ждёт шейдеры',r.n>40&&r.slow<100,'самый долгий '+r.slow.toFixed(0)+' мс, вмятина видна через '+(r.shown/1000).toFixed(1)+' с');
- if(early)ok('опоздавшая вмятина появляется сразу целиком',r.lag<.01,'номер отстал на '+cm(r.lag)+' см')
+ if(early)ok('опоздавшая вмятина появляется сразу целиком',r.lag<.01,'номер отстал на '+cm(r.lag)+' см');
+ forms.push(await game.run(()=>{const n=[],h=[];auto.body.traverse(m=>{if(!m.userData.common)return;const a=m.geometry.attributes.position.array;let v=a.length;for(const e of new Uint32Array(a.buffer,a.byteOffset,a.length))v=Math.imul(v,31)+e|0;n.push(m.name);h.push(v)});return{n,h}}))
 });
+{const [a,b]=forms,odd=a.n.filter((k,i)=>a.h[i]!==b.h[i]);ok('после перезагрузки тот же удар даёт ту же форму',a.h.length>60&&a.h.length===b.h.length&&!odd.length,a.h.length+' сеток'+(odd.length?', разошлись '+[...new Set(odd)].join(', '):''))}
 await withGame({w:960,h:540},async game=>{
  // На странице: photo() снимает одну машину без мира вокруг, меняя только ракурс; copy() — мятая копия машины, null — пока видна обычная.
  await game.run(()=>{
