@@ -1,4 +1,5 @@
-// Езда побитой машины: node tools/check-limp.mjs. Числа — из таблицы «Как повреждения меняют езду» плана аварий, а не из кода.
+// Езда побитой машины, оторванное колесо и докатка: node tools/check-limp.mjs. Первая часть, только расчёт, — с --calc, полминуты; вторая — настоящая игра.
+// Числа — из таблицы «Как повреждения меняют езду» плана аварий, а не из кода.
 import {createRequire} from 'node:module';
 import {D,NAMES,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
 const C=createRequire(import.meta.url)('../Bokovoy/crash.js');
@@ -44,7 +45,9 @@ const hurt=(i,c)=>{const e=C.limp(c);return{car:p=>C.weaken(p,e),ground:(g,s)=>C
  }
 }
 console.log('\nЛесное кольцо');
-// Край дороги водитель задевает и на целой машине, до двух раз за круг: так же считает check-drive.mjs.
+// Край дороги водитель задевает и на целой машине, обычно не больше двух раз за круг: так же считает check-drive.mjs.
+// Снег в игре случайный, здесь он каждый раз один и тот же, чтобы ошибку можно было повторить.
+{let q=7919;Math.random=()=>(q=q*16807%2147483647)/2147483647}
 for(const i of CARS){
  const out=Object.entries(SETS).map(([name,z])=>({name,...lap(i,hurt(i,zones(i,z)))}));
  ok(NAMES[i]+(i===6?' — отдельно':'')+' проезжает с любыми повреждениями',out.every(r=>r.ok&&r.hits<=2),out.map(r=>r.t.toFixed(0)+' с'+(r.hits?', край '+r.hits:'')).join('; '))
@@ -107,4 +110,66 @@ console.log('\nБез колеса и на докатке');
  // Кольцо на докатке с полностью разбитой машиной.
  const laps=CARS.map(i=>{const c=zones(i,LEFT);c.lost.push('wheelFL','wheelRR');C.fitSpares(c);return lap(i,hurt(i,c))});ok('кольцо на двух докатках в разбитой машине',laps.every(r=>r.ok&&r.hits<=2),laps.map(r=>r.t.toFixed(0)+' с'+(r.hits?', край '+r.hits:'')).join('; '))
 }
+if(process.argv.includes('--calc')){console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0)}
+
+// ---------- Настоящая игра ----------
+const {withGame}=await import('./game.mjs');
+const ready=async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await new Promise(requestAnimationFrame);return performance.now()-from};
+await withGame({w:960,h:540,life:420},async game=>{
+ await game.run(()=>{
+  mskHour=()=>12;
+  // Что сейчас стоит на углах машины: сетки ступицы и докатки, видно ли своё колесо, где они относительно машины.
+  window.corners=()=>{auto.root.updateMatrixWorld(true);const back=auto.root.matrixWorld.clone().invert(),out={};
+   for(const t of auto.wheels){const seen=n=>{let k=null;t.mount.traverseVisible(m=>{if(m.isMesh&&m.name==='wheel '+n)k=m});return k},own=(()=>{let n=0;t.wheel.traverseVisible(m=>{if(m.isMesh)n++});return n>0})(),m=seen('disc')||seen('rubber'),b=m&&new THREE.Box3().setFromObject(m).applyMatrix4(back),c=b?.getCenter(new THREE.Vector3());
+    out[carCrash.CORNERS[carWheels.at(t)]]={kind:seen('disc')?'ступица':seen('rubber')?'докатка':own?'своё':'пусто',own,at:c&&[c.x,c.y,c.z],r:b&&(b.max.y-b.min.y)/2}}return out};
+  window.mended=()=>{carCrash.mend(carDamage());debris.clear();calm03()};
+  window.blow=(p,dir,kmh,kind='tree',r=.15)=>{const h=carCrash.hit(carDamage(),{p,dir,kind,r,panel:-1,speed:kmh/3.6});for(const e of h.events)torn07(auto,e);return h.events.map(e=>e.part)};
+  window.told='';const old=notice;notice=s=>{told+='|'+s;old(s)};
+ });
+
+ console.log('\nКолесо оторвало, R, докатка, ремонт');
+ await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(.5);
+ // Дерево ставим сами: так место удара не зависит от леса. Левое переднее колесо против ствола, 90 км/ч.
+ const crashed=await game.run(async()=>{
+  const x=state.x-.72,z=state.z-14,old=solidsNear,tree={x,z,r:.15,top:8,kind:'tree',id:990001};solidsNear=(...a)=>[...old(...a),...Math.hypot(a[0]-x,a[1]-z)<8?[tree]:[]];world03.solids=(a,b,r)=>solidsNear(a,b,r).map(o=>{o.c??=1;o.s??=0;o.yaw??=0;return o});
+  state.v=92/3.6;const slow=[];let last=performance.now(),stage='';const from=last;while(performance.now()-from<4500){await new Promise(requestAnimationFrame);const t=performance.now();slow.push(t-last);last=t;stage=stage||(moves.stage==='crash'?'crash':'')}
+  solidsNear=old;world03.solids=(a,b,r)=>old(a,b,r).map(o=>{o.c??=Math.cos(o.yaw||0);o.s??=Math.sin(o.yaw||0);o.yaw??=0;o.top??=3;return o});
+  return{lost:carDamage().lost.filter(k=>k.startsWith('wheel')),stage,at:corners(),items:debris.items.filter(o=>o.part==='wheelFL').map(o=>({box:o.box,far:Math.hypot(o.p[0]-state.x,o.p[2]-state.z)})),tip:document.querySelector('[data-h=tip]').textContent,lean:auto.body.rotation.z}
+ },{limit:60});
+ ok('удар углом о дерево на 90 км/ч: авария, левого переднего нет',crashed.stage==='crash'&&crashed.lost.join()==='wheelFL',crashed.lost.join());
+ ok('на его месте ступица, остальные колёса на местах',crashed.at.wheelFL.kind==='ступица'&&!crashed.at.wheelFL.own&&['wheelFR','wheelRL','wheelRR'].every(k=>crashed.at[k].kind==='своё'));
+ ok('колесо лежит в мире одним обломком',crashed.items.length===1&&crashed.items[0].far<60&&Math.max(...crashed.items[0].box)<.4,crashed.items.map(o=>o.far.toFixed(0)+' м').join());
+ ok('машина осела на этот угол, подсказка объясняет',crashed.lean>.01&&crashed.tip==='Оторвало колесо',(crashed.lean*57.3).toFixed(1)+'°, «'+crashed.tip+'»');
+ // Чуть в стороне: по свежему снегу, где ещё не было колёс.
+ await game.seat(0,{x:-297.6,z:-392,yaw:0,speed:0});const slow=await game.drive('KeyW',6),far=Math.hypot(slow.x+297.6,slow.z+392);ok('без колеса на полном газу почти не едет',slow.kmh<9&&far<12&&far>.3,far.toFixed(1)+' м за 6 с');
+ const trace=await game.run(()=>{const t=auto.wheels.find(t=>carWheels.at(t)===0),r=auto.wheels.find(t=>carWheels.at(t)===1),s=Math.sin(state.yaw),c=Math.cos(state.yaw),wide=t=>{let n=0;const p=t.mount.position;for(let e=-.4;e<=.4;e+=.02){const x=p.x+e,z=p.z+.45;if(snowSample(state.x+x*c+z*s,state.z+z*c-x*s)>.4)n++}return n*.02};return[wide(t),wide(r)]});ok('ступица режет борозду уже колеи',trace[0]>.04&&trace[0]<trace[1]*.8,trace.map(v=>(v*100).toFixed(0)).join(' и ')+' см');
+ await game.run(()=>{told=''});await game.press('KeyR');await game.wait(.4);const spare=await game.run(()=>({at:corners(),told,lean:auto.body.rotation.z,c:{lost:carDamage().lost.includes('wheelFL'),spare:carDamage().spare}}));
+ ok('после R там докатка, о ней сказано',spare.at.wheelFL.kind==='докатка'&&spare.c.lost&&spare.c.spare.join()==='wheelFL'&&/докатка, до 60/.test(spare.told),spare.told);
+ await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});await game.run(()=>{const c=carDamage();for(const k in c.zones)c.zones[k]=0;window.top60=0;const old=animate;animate=t=>{old(t);top60=Math.max(top60,Math.hypot(state.v,state.side)*3.6)}});await game.run(()=>{state.v=50/3.6});await game.drive('KeyW',6);
+ const top=await game.run(()=>top60);ok('на докатке не быстрее 60 км/ч',top>55&&top<61,top.toFixed(0)+' км/ч');
+ const kept=await game.run(async()=>{const tick=()=>new Promise(requestAnimationFrame),n=debris.items.length;rebuild();await tick();await tick();const a=corners().wheelFL.kind,born=debris.items.length-n;mended();await tick();await tick();return{a,born,at:corners(),own:carPhysics.car(save.index,cfg(),hp(save.index,cfg()),false).tune===rideCar().tune&&!rideCar().cap&&!rideCar().bent}});
+ ok('пересобрали машину: докатка на месте, новых обломков нет',kept.a==='докатка'&&!kept.born);ok('ремонт вернул своё колесо и прежнюю езду',Object.values(kept.at).every(o=>o.kind==='своё')&&kept.own);
+
+ console.log('\nУ всех машин, на заводских и покупных дисках');
+ for(const i of [0,1,2,3,4,5,6])for(const rim of [0,2]){
+  await game.seat(i,{x:-300,z:-400,yaw:0,speed:0});const r=await game.run(async(rim,W)=>{
+   const tick=()=>new Promise(requestAnimationFrame),was=cfg().rim,out=[];cfg().rim=rim;rebuild();mended();await tick();await tick();
+   for(const [n,k] of carCrash.CORNERS.entries()){
+    const c=carDamage(),[x,z,R]=W[n>>1],s=n%2?1:-1;c.lost.push(k);await tick();await tick();const hub=corners(),near=o=>o.at&&Math.hypot(o.at[0]-s*x,o.at[2]-z)<.06;const others=carCrash.CORNERS.every(q=>q===k||hub[q].kind==='своё');
+    carCrash.fitSpares(c);await tick();await tick();const sp=corners();out.push(hub[k].kind==='ступица'&&near(hub[k])&&others&&Math.abs(hub[k].at[1]-.15)<.06&&sp[k].kind==='докатка'&&near(sp[k])&&Math.abs(sp[k].r-R)<.03?'':k+' '+JSON.stringify([hub[k],sp[k]]));mended();await tick();await tick();if(!Object.values(corners()).every(o=>o.kind==='своё'))out.push(k+' не вернулось')}
+   cfg().rim=was;return out.filter(Boolean)
+  },rim,C.WHEELS[i]);
+  ok(NAMES[i]+(rim?', покупные диски':'')+': ступица и докатка на каждом углу',!r.length,r[0]||'')
+ }
+
+ console.log('\nПодсказки о поломках и пар');
+ // Удар приходит в стоящую машину: дальше игрок просто смотрит на экран.
+ const say=async(i,hits)=>{await game.seat(i,{x:-300,z:-400,yaw:0,speed:0});await game.run(()=>{mended();told=''});await game.wait(2.2);await game.run(hits=>{for(const h of hits)blow(...h)},hits);await game.wait(1.2);const first=await game.run(()=>({told,steam:!!scene.getObjectByName('steam')?.visible}));await game.run(()=>{told=''});await game.wait(.5);return{...first,again:await game.run(()=>told)}};
+ const L=[[-.84,.35,-1.37],[1,0,0],32,'wall',.3],front=[[0,.5,-2.2],[0,0,1],50,'wall',.8],back=[[0,.5,2.2],[0,0,-1],50,'wall',.8];
+ const a=await say(0,[L]);ok('погнута подвеска: сказано куда тянет и один раз',a.told==='|Погнута подвеска · Тянет влево'&&!a.again&&!a.steam,a.told);
+ const b=await say(0,[front]);ok('пробит радиатор: подсказка и пар',b.told==='|Пробит радиатор'&&b.steam&&!b.again,b.told);
+ const c=await say(4,[back]);ok('у Porsche удар сзади: мотор и пар',c.told==='|Повреждён мотор'&&c.steam,c.told);const d=await say(4,[front]);ok('у Porsche удар спереди мотора не касается',!d.told&&!d.steam,d.told);
+ const old=await game.run(async()=>{const tick=()=>new Promise(requestAnimationFrame);mended();told='';const c=carDamage();damages.set(cfg(),{...carCrash.car(c.i),zones:{...c.zones,rear:4,wheelFL:3}});for(let i=0;i<20;i++)await tick();const said=told;mended();return said});ok('о повреждениях из прошлой игры второй раз не говорит',old==='',old);
+ ok('ошибок страницы нет',!game.errors.length,game.errors.slice(0,3).join(' | '))
+});
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0);

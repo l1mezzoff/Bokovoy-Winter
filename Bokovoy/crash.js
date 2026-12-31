@@ -398,15 +398,15 @@ function rip(c,h,step,depth){
 // Колеса на этом месте больше нет, своего или докатки. Событие то же, что у деталей в tear(); spare — отлетела докатка.
 function drops(c,k){const i=c.spare.indexOf(k);if(i<0)c.lost.push(k);else c.spare.splice(i,1);return i>=0}
 function wheelLoss(c,k,h,mark,ride){
- const n=CORNERS.indexOf(k),[s,a]=AT[n],[x,z,R]=WHEELS[c.i][a],e=thrown([[s*x,R,z]],{...h,seed:mark?.seed??mm(h.speed)},ride,[.12,.16,.1,.8],k);
+ const n=CORNERS.indexOf(k),[s,a]=AT[n],[x,z,R]=WHEELS[c.i][a],e=thrown([[s*x,R,z]],{...h,seed:mark?.seed??mm(h.speed)},ride,[.12,.16,.1,.62],k);
  e.w[0]=mm(e.w[0]*.3+e.v[2]/R);return{what:'lost',part:k,...e,speed:h.speed,with:[],spare:drops(c,k)}
 }
 // Без колеса угол стоит на ступице: HUB — от её середины до низа тормозного диска, м. sunken — на сколько этот угол ниже.
 const HUB=.15,sunken=c=>CORNERS.map((k,n)=>bare(c,k)?WHEELS[c.i][AT[n][1]][2]-HUB:0);
-// Как кузов стоит без колеса относительно целой машины: {y, pitch, roll} или null. Четыре пружины одинаковы, поэтому ответ точный.
+// Как кузов стоит без колеса относительно целой машины: {y, pitch, roll, off — на сколько ниже каждый угол, м} или null. Четыре пружины одинаковы, поэтому ответ точный.
 function stance(c){
  const B=body(c.i);if(!B||!c.lost.length)return null;const off=sunken(c);if(!off.some(v=>v))return null;
- let y=0,p=0,r=0,X=0,Z=0;B.wheels.forEach(({r:[x,,z]},i)=>{y-=off[i]/4;p+=off[i]*z;r-=off[i]*x;X+=x*x;Z+=z*z});return{y,pitch:p/Z,roll:r/X}
+ let y=0,p=0,r=0,X=0,Z=0;B.wheels.forEach(({r:[x,,z]},i)=>{y-=off[i]/4;p+=off[i]*z;r-=off[i]*x;X+=x*x;Z+=z*z});return{y,pitch:p/Z,roll:r/X,off}
 }
 // После возврата на дорогу на месте потерянных колёс стоят докатки. Что было с тем углом раньше, больше не важно: колесо другое.
 function fitSpares(c){const l=CORNERS.filter(k=>bare(c,k));for(const k of l){c.spare.push(k);c.zones[k]=0}return l}
@@ -1159,6 +1159,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,fitSpares,bare,stance,limp,weaken,drag,sway,crush,hit,motion,world,move,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
+return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
 })();
 if(typeof module==='object')module.exports=carCrash;
