@@ -27,7 +27,8 @@ function emit(g,c,shade=1){
   v.set(N[i],N[i+1],N[i+2]).applyMatrix3(nm).normalize();b.n.push(v.x,v.y,v.z);
   b.c.push(col.r*shade,col.g*shade,col.b*shade)
  }
- for(const k of g.index.array)b.i.push(k+base)
+ for(const k of g.index.array)b.i.push(k+base);
+ fragile20.note(b,base,P.length/3)
 }
 function put(g,c,x,y,z,w=1,h=1,d=1,rx=0,ry=0,rz=0,shade=1){
  L.compose(v.set(x,y,z),q.setFromEuler(e.set(rx,ry,rz)),s3.set(w,h,d));emit(g,c,shade)
@@ -62,7 +63,8 @@ function sheet(nu,nv,fn,c,{wrap=false,from=null}={}){
   v.set(N[i*3]*f,N[i*3+1]*f,N[i*3+2]*f).applyMatrix3(nm).normalize();b.n.push(v.x,v.y,v.z);
   const k=p[3]??1;b.c.push(col.r*k,col.g*k,col.b*k)
  });
- for(let k=0;k<tri.length;k+=3)f>0?b.i.push(tri[k]+base,tri[k+1]+base,tri[k+2]+base):b.i.push(tri[k]+base,tri[k+2]+base,tri[k+1]+base)
+ for(let k=0;k<tri.length;k+=3)f>0?b.i.push(tri[k]+base,tri[k+1]+base,tri[k+2]+base):b.i.push(tri[k]+base,tri[k+2]+base,tri[k+1]+base);
+ fragile20.note(b,base,pts.length)
 }
 
 // ── Снег на предметах
@@ -120,7 +122,7 @@ function plate(name,x,y,z,w,h,ry=0){
   v.set(a,c,0).applyMatrix4(L);b.p.push(v.x,v.y,v.z);v.set(0,0,1).applyMatrix3(nm).normalize();b.n.push(v.x,v.y,v.z);
   b.uv.push((X+2+(a+.5)*(W-4))/1024,1-(Y+2+(.5-c)*(H-4))/1024)
  }
- b.i.push(base,base+1,base+2,base,base+2,base+3)
+ b.i.push(base,base+1,base+2,base,base+2,base+3);fragile20.note(b,base,4)
 }
 // glow=true рисует только то, что светится само: этот холст идёт в свечение материала.
 function paintPlates(g,glow){
@@ -464,8 +466,8 @@ function kiosk(x,z){
  light(0,1.45,1.35,2.5,'#ffb45e');light(0,.2,2.6,3.4,'#ff9a45',5);
  heap(-2.1,-1.1,1.3,1.4,.75);heap(1.9,-1.3,1.2,1.1,.6);heap(0,-1.7,2.2,.8,.7);
  // столик и урна
- go(x+2.7,z+1.5);pole(0x7b828a,0,.55,0,.035,1.1,6);pole(0xd9d4c6,0,1.1,0,.36,.04,14);pole(0xf1ece0,.1,1.17,.05,.04,.1,8,1.2);pole(0xf1ece0,-.12,1.17,-.06,.04,.1,8,1.2);
- go(x-2.2,z+1.35);pole(0x46525c,0,.36,0,.21,.66,10,1.15);cap(.34,.34,.14,.66,{hang:.02,sag:.01})
+ go(x+2.7,z+1.5);fragile20.add('bin',{x:ox,z:oz,r:.2,top:1.15},()=>{pole(0x7b828a,0,.55,0,.035,1.1,6);pole(0xd9d4c6,0,1.1,0,.36,.04,14);pole(0xf1ece0,.1,1.17,.05,.04,.1,8,1.2);pole(0xf1ece0,-.12,1.17,-.06,.04,.1,8,1.2)});
+ go(x-2.2,z+1.35);fragile20.add('bin',{x:ox,z:oz,r:.22,top:.7},()=>{pole(0x46525c,0,.36,0,.21,.66,10,1.15);cap(.34,.34,.14,.66,{hang:.02,sag:.01})})
 }
 function busStop(x,z){
  go(x,z);solid(x,z-.35,4.8,1.3,2.5);
@@ -478,9 +480,9 @@ function busStop(x,z){
  for(const b of [-.6,-.42,-.24])block(0x96683f,-.4,.5,b,2.7,.05,.14);for(const a of [-1.5,.7])block(0x39424a,a,.25,-.42,.07,.5,.42);
  cap(1.1,.42,.12,.53,{x:-1.2,z:-.42,hang:.02,sag:.02});plate('times',1.5,1.62,-.8,.62,.85);
  light(0,2.28,-.1,1.7,'#ffd08a');light(0,.2,.7,3.2,'#ffa95c',5);
- pole(0xc9ced2,3.1,1.45,.75,.045,2.9,8);plate('stop',3.1,2.5,.81,.58,.87);plate('stop',3.1,2.5,.69,.58,.87,Math.PI);cap(.58,.06,.1,2.95,{x:3.1,z:.75,hang:.03,sag:.02});
+ fragile20.add('sign',{x:x+3.1,z:z+.75,r:.05,top:2.9},()=>{pole(0xc9ced2,3.1,1.45,.75,.045,2.9,8);plate('stop',3.1,2.5,.81,.58,.87);plate('stop',3.1,2.5,.69,.58,.87,Math.PI);cap(.58,.06,.1,2.95,{x:3.1,z:.75,hang:.03,sag:.02})});
  heap(-1.2,-1.7,2.4,.9,.85);heap(1.7,-1.6,1.9,.8,.65);
- go(x-2.9,z+.5);pole(0x46525c,0,.34,0,.19,.6,10,1.15)
+ go(x-2.9,z+.5);fragile20.add('bin',{x:ox,z:oz,r:.2,top:.65},()=>pole(0x46525c,0,.34,0,.19,.6,10,1.15))
 }
 // Главный перекрёсток у гаража
 function crossroads(){
@@ -496,8 +498,9 @@ function crossroads(){
  go(20.3,28.15);heap(0,0,1.1,.7,.6);go(20.4,31.25);heap(0,0,1,.7,.5);go(21.4,34.9);heap(0,0,2.2,.9,.9);
  path([[20.2,29.7],[17.6,29.3],[15.6,26.4],[14.4,21.4]],2.2,.26);
  snowCar(-24.4,27.6,.06,0x8f3326,.75);solid(-24.4,27.6,2.1,4.6,1.5,'car');
- go(-18.2,25.4);for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14);
- heap(.3,1.4,1.3,.7,.5);cap(.6,.6,.16,.86,{hang:.02,sag:.02,step:.5});cap(.6,.6,.14,.65,{x:.75,z:.1,hang:.02,sag:.02,step:.5});
+ // Покрышка в стопке — отдельный предмет, шапка снега улетает с верхней.
+ go(-18.2,25.4);const tops={};for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)tops[x]=fragile20.add('tyre',{x:ox+x,z:oz+z,r:.33,top:n*.21},()=>pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14));
+ heap(.3,1.4,1.3,.7,.5);fragile20.more(tops[0],()=>cap(.6,.6,.16,.86,{hang:.02,sag:.02,step:.5}));fragile20.more(tops[.75],()=>cap(.6,.6,.14,.65,{x:.75,z:.1,hang:.02,sag:.02,step:.5}));
  go(-24.7,31.6);heap(0,0,1.3,1.9,.9);
  // машину у обочины откапывали и ушли греться
  snowCar(22.3,14.2,1.45,0x35507a,.4,true);solid(22.3,14.2,4.6,2.1,1.5,'car');go(20.2,16.2);heap(0,0,1.5,.9,.6,{rough:.35});bar(0x9a7348,[.2,.3,0],[.75,1.55,.2],.035);block(0x8b9298,.1,.3,-.03,.3,.42,.04,.2,0,-.35);
@@ -883,12 +886,12 @@ function finish(){
  for(const [id,b] of bins){
   const g=new G.BufferGeometry();for(const [k,a] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(k,new G.BufferAttribute(new Float32Array(a),3));
   g.setIndex(b.i);g.computeBoundingSphere();
-  const m=new G.Mesh(g,id==='boiler'?tall:paint36),s=sites.find(s=>s.name===id),c=g.boundingSphere.center;m.castShadow=m.receiveShadow=true;m.name='village '+id;
+  const m=new G.Mesh(g,id==='boiler'?tall:paint36),s=sites.find(s=>s.name===id),c=g.boundingSphere.center;m.castShadow=m.receiveShadow=true;m.name='village '+id;m.userData.pieces=b.pieces;
   (id.includes(':')?world:scene).add(m);
   if(s)s.mesh=m;else sites.push({mesh:m,x:c.x,z:c.z,reach:id==='boiler'?420:0})
  }
  bins.clear();
- const flat=(b,m,order=0)=>{const g=new G.BufferGeometry();for(const [k,a,n] of [['position',b.p,3],['normal',b.n,3],['uv',b.uv,2]])g.setAttribute(k,new G.Float32BufferAttribute(a,n));g.setIndex(b.i);const o=new G.Mesh(g,m);o.receiveShadow=true;o.renderOrder=order;scene.add(o)};
+ const flat=(b,m,order=0)=>{const g=new G.BufferGeometry();for(const [k,a,n] of [['position',b.p,3],['normal',b.n,3],['uv',b.uv,2]])g.setAttribute(k,new G.Float32BufferAttribute(a,n));g.setIndex(b.i);const o=new G.Mesh(g,m);o.userData.pieces=b.pieces;o.receiveShadow=true;o.renderOrder=order;scene.add(o)};
  const map=tex(1024,1024,g=>paintPlates(g)),glowMap=tex(1024,1024,g=>paintPlates(g,true));map.anisotropy=glowMap.anisotropy=4;
  russo.then(()=>{for(const [t,f] of [[map,false],[glowMap,true]]){paintPlates(t.image.getContext('2d'),f);t.needsUpdate=true}});
  signsMat=new G.MeshLambertMaterial({map,emissiveMap:glowMap,emissive:0xffffff});flat(plates,signsMat);
@@ -919,5 +922,5 @@ function frame(dt,now){
  const h=mskHour(),late=h>12?.5*ease(h,22,24):h<5?.5+.5*ease(h,0,1.5):1-ease(h,5,7);
  lamps.value=mix(mix(.56,.1,late),.14,d)
 }
-return {build,frame,sites,walls,blocks,lower}
+return {build,frame,sites,walls,blocks,lower,surface}
 })();

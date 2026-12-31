@@ -28,7 +28,7 @@
 //    Один большой предмет вместо нескольких (забор из пролётов) — в start() убрать старое твёрдое через take() и дать каждому
 //    пролёту своё; порядок пролётов у всех один.
 // 4. Предмет рисуется не сеткой, а своим кодом (деревья, свет фонаря, провода) — дать ему item.show=(поза,запись)=>{…}. Зовётся,
-//    пока предмет падает, и с null, когда он встал на место.
+//    пока предмет падает, когда под лежащим сменилась высота снега, и с null, когда он встал на место.
 // 5. Строка в THINGS из tools/check-fragile.mjs. Там же проверяется, что номера одинаковые, а упавшее не висит и не в стене.
 'use strict';
 const fragile=(()=>{
@@ -37,8 +37,9 @@ const clamp=(x,a,b)=>x<a?a:x>b?b:x,hyp=Math.hypot,G=9.81;
 const LIFE=300000;
 // loss — [удар, км/ч; потеря, км/ч] для машины 1300 кг, между строками плавно, тяжёлая теряет меньше. turn — какая доля разворота
 // от удара сбоку достаётся машине: лёгкое её почти не крутит. from — медленнее этого, км/ч, предмет стоит как стена.
-// bend — медленнее этого, км/ч, гнётся и остаётся на месте, быстрее срезается. far — как далеко отлетает, hop — как высоко подскакивает, lie — на какой угол
-// от стоячего ложится, рад; без него — на бок. Потери знака чуть сдвинуты к середине: 2–5 км/ч должно выйти у каждой легковой, от 1060 до 1585 кг.
+// bend — медленнее этого, км/ч, гнётся и остаётся на месте, быстрее срезается. far — как далеко отлетает, hop — как высоко
+// подскакивает, lie — на какой угол от стоячего ложится, рад; без него — на бок.
+// Потери знака чуть сдвинуты к середине: 2–5 км/ч должно выйти у каждой легковой, от 1060 до 1585 кг.
 const KINDS={
  marker:{loss:[[30,.5],[60,.7],[90,.8]],turn:.3,far:1},
  cone:{loss:[[30,.3],[60,.4],[90,.5]],turn:.3,far:1.1,lie:1.99},
@@ -128,9 +129,12 @@ function shapeOf(o){
 function move(q,P,c){
  const g=q.mesh.geometry,m=P&&grid(P.q);
  if(q.from===undefined){
-  const e=q.mesh.matrixWorld.elements;q.old??=[...e];
-  for(let j=0;j<4;j++){const v=[0,1,2].map(k=>q.old[j*4+k]-(j>2?c[k]:0));for(let k=0;k<3;k++)e[j*4+k]=P?m[k*3]*v[0]+m[k*3+1]*v[1]+m[k*3+2]*v[2]+(j>2?P.p[k]:0):q.old[j*4+k]}
-  if(!P)q.old=null;return
+  // Игра каждый кадр считает место сетки заново по её matrix, поэтому меняем и её.
+  const {matrix,matrixWorld:M,parent}=q.mesh,e=M.elements;q.old??=[matrix.clone(),M.clone()];
+  if(!P){matrix.copy(q.old[0]);M.copy(q.old[1]);q.old=null;return}
+  const w=q.old[1].elements;
+  for(let j=0;j<4;j++){const v=[0,1,2].map(k=>w[j*4+k]-(j>2?c[k]:0));for(let k=0;k<3;k++)e[j*4+k]=m[k*3]*v[0]+m[k*3+1]*v[1]+m[k*3+2]*v[2]+(j>2?P.p[k]:0)}
+  matrix.copy(parent.matrixWorld).invert().multiply(M);return
  }
  const a=q.from*3,b=a+q.count*3,A=[g.attributes.position,g.attributes.normal];q.old??=A.map(t=>t.array.slice(a,b));
  A.forEach((t,n)=>{
@@ -178,11 +182,14 @@ function world({number,stand,take,near,height,seen,moved}){
   frame(now){
    for(const [id,r] of down){
     const o=items.get(id);if(o.still)continue;
-    const P=pose(o,r,(now-r.at)/1000,o.shape,height);show(o,P);if(P.done){o.still=true;moved(o)}
+    const P=pose(o,r,(now-r.at)/1000,o.shape,height);show(o,P);if(P.done){o.still=true;o.y=P.p[1];moved(o)}
    }
    if(now<look)return;look=now+500;
    for(const [id,r] of down){
-    const o=items.get(id);if(now-r.at<LIFE||seen(o.x,o.z)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
+    const o=items.get(id);
+    // Снег под лежащим примяли колёсами или он виден теперь вблизи, где его высота точнее.
+    if(o.still){const P=pose(o,r,1e9,o.shape,height);if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}}
+    if(now-r.at<LIFE||seen(o.x,o.z)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
     show(o,null);down.delete(id);o.back();moved(o)
    }
   }

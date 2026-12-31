@@ -15,7 +15,7 @@ function town(more=[]){
  const w=F.world({
   number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
-  near,height:()=>0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
+  near,height:()=>w.snow||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  return Object.assign(w,{list,near})
 }
@@ -126,6 +126,12 @@ console.log('\nКто сбит, когда вернётся');
  w.eye=(x,z)=>Math.hypot(x,z+6)>3;w.frame(6*60e3+1000);ok('и пока видно, где он лежит, — тоже',w.down.size===1&&r.way>3);
  w.eye=()=>false;w.frame(6*60e3+2000);ok('отвернулись — стоит на месте, снова твёрдый',!w.down.size&&w.near(0,-6,1)[0]===firm&&firm.id===42);
  ok('и его снова можно сбить',!!w.knock(h(42),a,7*60e3,B)&&w.down.size===1);
+ // Снег под лежащим примяли или насыпали: предмет вместе с ним, а не висит. Зовут item.show, картинка тут не нужна.
+ {
+  const w=town(),o=w.add('marker',{x:0,z:-6,r:.06,top:1.15});let y=null,calls=0;o.show=P=>{y=P&&P.p[1];calls++};w.snow=.1;w.start();w.knock(h(101),a,0,B);
+  for(let t=0;t<=5000;t+=20)w.frame(t);const high=y;w.snow=.02;w.frame(6000);const low=y,n=calls;w.frame(7000);w.frame(8000);
+  ok('снег под лежащим примялся — опускается вместе с ним',Math.abs(high-low-.08)<1e-6&&calls===n,'на '+((high-low)*100).toFixed(1)+' см')
+ }
  // Тот же удар на другом компьютере: сбитое приходит записью.
  const [p,q]=[town(),town()].map(w=>{const o=w.add('marker',{x:0,z:-6,r:.06,top:1.15});w.start();return{w,o}}),rec=p.w.knock(h(101),{...a,x:.4,side:3},50,B);q.w.put(JSON.parse(JSON.stringify(rec)));
  const S=shape('marker',p.o),at=(o,t)=>JSON.stringify(F.pose(o.o,o.w.down.get(101),t,S,()=>0));

@@ -79,6 +79,10 @@ void main(){vec4 p=vec4(position,1.);st=uv;
  p=modelMatrix*p;gl_Position=vec4((p.xz-lean*max(p.y,0.)-spot.xy)*spot.z,0.,1.);}`,fragmentShader:`
 uniform sampler2D map;varying vec2 st;void main(){${leaf?'if(texture2D(map,st).a<.39)discard;':''}gl_FragColor=vec4(1.);}`});
 const stage=new T.Scene();stage.matrixWorldAutoUpdate=false;
+// Неподвижное сдвинулось: дерево упало, конус улетел, сбитое вернулось. list — сетки, в которых что-то сменилось. Карта
+// перерисуется за несколько кадров, как при переезде. Без list — в любом случае.
+let stale=false;
+const redraw=list=>{if(!list||still.some(s=>list.includes(s.m.geometry)))stale=true};
 function start(leaves){
  sheets=[0,1].map(()=>new T.WebGLRenderTarget(SIZE,SIZE,{format:T.RedFormat,depthBuffer:false,minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,anisotropy:8}));
  const mats=[caster(0),caster(1,leaves)],add=m=>{m.frustumCulled=false;m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;return m};
@@ -112,7 +116,7 @@ function shade(x,z,leaves){
  if(!sheets){if(!leaves.image)return;start(leaves)}
  const turned=(a,x,z)=>Math.hypot(a.x-x,a.y-z)>.02,away=Math.max(Math.abs(done.x-x),Math.abs(done.z-z)),now=away>HALF*.6;
  if(now&&next)next=null;
- if(!next&&(away>STEP*.75||turned(done.lean,lx,lz))){next={x:Math.round(x/STEP)*STEP,z:Math.round(z/STEP)*STEP,lean:new T.Vector2(lx,lz)};plan()}
+ if(!next&&(stale||away>STEP*.75||turned(done.lean,lx,lz))){stale=false;next={x:Math.round(x/STEP)*STEP,z:Math.round(z/STEP)*STEP,lean:new T.Vector2(lx,lz)};plan()}
  if(next)aside(()=>{
   ren.setRenderTarget(sheets[1]);const map=sheets[1].texture;map.generateMipmaps=false;
   if(next.fresh){ren.clear();next.fresh=false}
@@ -139,7 +143,7 @@ float shadeFar(vec3 p){
 `;
 
 return{
-atlas,shootTrees,treeVertex,treeFragment,shade,shadeGLSL,U,
+atlas,shootTrees,treeVertex,treeFragment,shade,redraw,shadeGLSL,U,
 // Плоскость картинки: ширина и низ в долях высоты дерева.
 tree:{wide:WIDE/15,tall:TALL/15,low:LOW/15}
 }
