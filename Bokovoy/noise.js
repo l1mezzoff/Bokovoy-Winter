@@ -10,7 +10,7 @@
 //   crashSound.slam(v,at)       колёса шлёпнулись о землю со скоростью v, м/с
 //   crashSound.dig(v)           машина роет кучу снега: сколько вытесняет, м³/с. Звать, как rub
 //   crashSound.time(k)          во сколько раз замедлено время сцены: 1 — обычное, .3 — втрое медленнее
-//   crashSound.heard            для проверок: последние звуки {name — запись, db — громкость, at — секунда звука, slow — был ли замедлен}
+//   crashSound.heard            для проверок: последние 200 звуков {name — запись, db — громкость, at — секунда звука, slow — был ли замедлен}
 //
 // Чужая машина звучит так же: hit() и torn() с её точкой в мире, дальше семи метров от камеры звук слабеет.
 // Новый слой или вариант — запись в source/sounds и tools/pack-sounds.mjs. Новое ломкое — строка в THINGS.
@@ -110,6 +110,8 @@ function rig(ctx,out){
  const wet=vol(.4,level),echo=ctx.createConvolver();echo.normalize=false;echo.connect(wet);mix.connect(filt('highpass',150,.6,echo));
  const voices=new Set(),heard=[];let slow=1,last={t:-9,E:0,big:-9,thin:-9},moan=0,said={};
 
+ const note=(name,db,at)=>{heard.push({name,db,at,slow});if(heard.length>200)heard.shift()};
+
  // Замедление: сначала запись идёт как есть (hold), потом тянется вниз. bend 0 — слой не тянется совсем.
  const stretch=v=>Math.max(.4,slow**(.6*v.bend));
  function aim(v){const p=v.s.playbackRate,t=ctx.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v.base*stretch(v),Math.max(t,v.hold),slow<v.k?.06:.14);v.k=slow;
@@ -129,7 +131,7 @@ function rig(ctx,out){
   // fade — слой гаснет совсем, fall — после первого удара остаётся лишь его доля: сам удар громче своего продолжения
   if(fade)g.gain.setTargetAtTime(0,t+fade,fade*.45);else if(fall<1)g.gain.setTargetAtTime(g.gain.value*fall,t+.075,.075);
   to.users=(to.users||0)+1;s.onended=()=>{voices.delete(v);p.disconnect();if(to!==mix&&!--to.users)to.disconnect()};
-  s.start(t);voices.add(v);heard.push({name,db,at:t,slow});if(heard.length>200)heard.shift();return v
+  s.start(t);voices.add(v);note(name,db,t);return v
  }
 
  // Где это: сторона и расстояние от камеры
@@ -255,7 +257,7 @@ function rig(ctx,out){
   if(a>0)glide(rubF.frequency,r[4]*(.55+.45*a),.06);
   rub.forEach((q,i)=>{
    const v=a*r[i];
-   if(v>.004&&!q.s&&bank[LOOP[i]]){const s=q.s=ctx.createBufferSource(),b=s.buffer=bank[LOOP[i]];s.loop=true;s.loopStart=.1;s.loopEnd=b.duration-.1;s.connect(q.g);s.start(now,rnd(b.duration-.3,.1))}
+   if(v>.004&&!q.s&&bank[LOOP[i]]){const s=q.s=ctx.createBufferSource(),b=s.buffer=bank[LOOP[i]];s.loop=true;s.loopStart=.1;s.loopEnd=b.duration-.1;s.connect(q.g);s.start(now,rnd(b.duration-.3,.1));note(LOOP[i],dB(.42*v**1.15),now)}
    if(q.s)glide(q.s.playbackRate,(.72+.36*a)*slow**.55*(i===3?.8:1),.07);
    glide(q.g.gain,v>.004?.42*v**1.15:0,a?.035:.07);
    if(v>.004)q.idle=now;else if(q.s&&now-q.idle>1.2){q.s.stop();q.s.disconnect();q.s=null}
@@ -306,8 +308,8 @@ return{
  hit(h,p,thing){
   if(!can())return;
   if(h.broke&&THINGS[thing])duck(live.knock(thing,{...h,p}));
-  // О землю бьётся с настоящей скоростью real: speed у таких ударов пересчитана для вмятины.
-  else duck(live.hit({speed:h.real??h.speed,kind:h.kind,zone:h.zone,step:h.step,met:h.met,p}))
+  // О землю бьётся с настоящей скоростью real: speed у таких ударов пересчитана для вмятины. Без real снег — куча на пути: мягко, даже если помялась.
+  else duck(live.hit({speed:h.real??h.speed,kind:h.kind,zone:h.zone,step:h.kind==='snow'&&h.real===undefined?0:h.step,met:h.met,p}))
  },
  torn({what,part,speed},p){
   if(!can())return;

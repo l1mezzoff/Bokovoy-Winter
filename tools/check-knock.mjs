@@ -32,8 +32,8 @@ const look=id=>{
 };
 // Держит скорость до удара, потом отпускает и записывает sec секунд.
 const run=(id,sec)=>new Promise(done=>{
- const from=performance.now(),heard=state.hitAt||0,log=[];
- const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,stage:moves.stage,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
+ const from=performance.now(),heard=crashSound.heard.at(-1),log=[];
+ const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,stage:moves.stage,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:crashSound.heard.slice(crashSound.heard.indexOf(heard)+1).map(q=>[q.name,q.db])})};
  requestAnimationFrame(step)
 });
 // Заборы и дворы. Предмет с ровным подъездом в восемь метров и пустотой за ним. tilt — стоит наискось: щит от заносов.
@@ -65,6 +65,8 @@ await withGame({w:960,h:540},async game=>{
 
  // Прослушка: сколько скорости отнял удар по расчёту, который ведёт саму игру.
  await game.run(()=>{const o=fragile20.knock;window.took=[];fragile20.knock=(h,...a)=>{took.push([h.id,h.speed*3.6]);return o(h,...a)}});
+ // Записи удара готовятся, когда игра включит звук.
+ await game.seat(0);await game.run(async()=>{while(Object.keys(crashSound.bank).length<95)await new Promise(ok=>setTimeout(ok,50))});
  const knocked=[];
  for(const [kind,name,most] of [['marker','Столбик',1],['cone','Конус',1],['bin','Урна',1],['sign','Знак',5]]){
   console.log('\n'+name+' на 60 км/ч');
@@ -75,7 +77,7 @@ await withGame({w:960,h:540},async game=>{
   ok('сбит с первого касания',took.length===1&&i>0);
   ok('отнимает '+(kind==='sign'?'2–5':'не больше 1')+' км/ч',took[0]?.[1]<=most&&took[0][1]>=(kind==='sign'?2:0),took[0]?.[1].toFixed(2)+' км/ч, скорость в кадре удара '+(r.log[i-1]?.v*3.6).toFixed(0)+' → '+(r.log[i]?.v*3.6).toFixed(0));
   ok('серия заноса цела, машину не закрутило в аварию',r.chain>=50&&r.log.every(q=>!q.run),'серия '+Math.round(r.chain));
-  ok('слышно, но тихо',r.heard&&r.speed<1.6,r.speed.toFixed(2)+' м/с');
+  ok('слышно, но тихо: ни смятой стали, ни стекла',r.heard.length>0&&r.heard.every(([n,db])=>db<-9&&!/^(crunch|smash|pop|crumb|shield|lamp\d)/.test(n)),r.heard.map(([n,db])=>n+' '+db.toFixed(0)).join(', ')+' дБ');
   ok('пропал из твёрдого и с карты, пройти можно',was.firm&&!now.firm&&!now.map&&!now.blocks);
   await game.wait(1.5);const end=await game.run(look,to.id);
   ok('лежит на снегу в стороне',Math.abs(end.low)<.06&&end.away>2&&!same(end.at,was.at),'в '+end.away.toFixed(1)+' м, низ '+(end.low*100).toFixed(1)+' см от снега');
