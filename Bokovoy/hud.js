@@ -29,18 +29,18 @@ function sign(){
  }
  return [p.z<-176?'Лесное кольцо':'Берёзовка',(walking?'Пешком':car)+' · '+hourText12]
 }
-// ---------- Машине не выбраться самой: лежит или застряла ----------
-const help=()=>walking||!jobs10.hidden?'':moves.stage==='lying'?moves.pose.up<.5?'Машина лежит':'Застряла':stuck03&&!moves.run?'Застряла':'';
+// ---------- Машине не выбраться самой: лежит или застряла. Во время погони R не работает, поэтому подсказки нет ----------
+const help=()=>walking||!jobs10.hidden||saltRun?.active?'':moves.stage==='lying'?moves.pose.up<.5?'Машина лежит':'Застряла':stuck03&&!moves.run?'Застряла':'';
 // ---------- Две–четыре клавиши, которые нужны прямо сейчас. Полный список в «Настройках» ----------
 function hints(){
  if(!jobs10.hidden)return [];
  if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['A D','Отмычка'],['E','Фиксация'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
- if(truckMode)return [['R','На дорогу'],['C','Камера'],['J','Заказ']];
+ if(truckMode)return [saltRun?.active?['X','Назад']:['R','На дорогу'],['C','Камера'],['J','Заказ']];
  if(help())return [['C','Камера'],['F','Выйти'],['Esc','Меню']];
  if(walking&&inBay()){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
   if(carry>=0)return [['E','Поставить'],['Q','Вернуть'],['T',guided061()?'Без подсказок':'Подсказки']];
-  const other=save.right05===null?['J','Работа']:['Tab','Другой бокс'];
+  const other=jobActive?['J','Заказ']:save.right05===null?['E','Заказы у ворот']:['Tab','Другой бокс'];
   return garageComplete()?[['N','Ноутбук'],['H','Регулировка'],other,['Esc','Меню']]:[['T',guided061()?'Без подсказок':'Подсказки'],['G','Журнал'],['N','Ноутбук'],other]
  }
  const home=jobActive?['J','Заказ']:['H','В гараж'];

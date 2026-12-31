@@ -44,3 +44,8 @@
  & .acts{display:grid;grid-template-columns:1fr 1fr;gap:.6em;padding-top:.7em;border-top:1px solid #ffffff38;& label{gap:.8em;padding-left:.6em}}
 }
 @keyframes work-in{from{transform:translateY(calc(var(--u)*1.5));opacity:0}}
+
+#jobs .offers button:nth-child(4){grid-column:auto}
+#saltChase:not([hidden]){position:fixed;top:24%;right:2vw;z-index:75;display:flex;align-items:center;gap:12px;padding:12px 16px 15px;background:#0b1528ed;color:white;border-radius:8px;overflow:hidden;font:600 clamp(14px,1.1vw,21px) 'Segoe UI',sans-serif;pointer-events:none}
+#saltChase b{background:linear-gradient(110deg,#1963cd 49%,#cf263e 50%);padding:4px 9px;border-radius:4px}
+#saltChase i{position:absolute;bottom:0;left:0;height:5px;width:100%;background:#ff4747;transform-origin:left;transform:scaleX(var(--caught,0))}
