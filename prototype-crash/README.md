@@ -40,10 +40,13 @@ crashLook.state()            // короткая сводка для панел�
 // crash.js
 crashWorld.height(x,z)       // высота земли, для обломков
 crashWorld.rate              // скорость времени в сцене: 1 — обычная
+crashWorld.solids(x,z,r)     // твёрдое рядом: [{x,z,yaw,r|hw,hl,top,kind}] — круг r или прямоугольник hw×hl, top — высота верха, м
+crashWorld.car()             // кузов для обломков: {p,q,v,w,boxes:[{c,e}]} — поза и коробки в осях кузова, в сцене и в обычной езде
 
 // noise.js. Вызывать через crashSound?.: файла может не быть
 crashSound.hit({speed,kind,zone,step,met,p})  // удар; p [x,y,z] — точка в мире. Зовёт crash.js
-crashSound.part({name,speed,p})               // деталь оторвалась или упала: 'bumper','hood','glass','wheel'… Зовёт look.js
+                              // zone: 'front' | 'rear' | 'left' | 'right' | 'roof' | 'floor'; kind бывает и 'ice'
+crashSound.part({name,speed,p})               // деталь оторвалась или упала: 'bumper','hood','wing','door','wheel'; 'glass' — рассыпалось окно, 'windshield' — треснуло лобовое, 'lamp' — фара Зовёт look.js
 crashSound.scrape(amount,kind)                // скрежет 0…1, каждый кадр, 0 — тишина. Зовёт crash.js
 crashSound.rate(k)                            // замедление сцены, 1 — обычная скорость. Зовёт crash.js
 crashSound.on                                 // false — прежний звук игры, для сравнения
