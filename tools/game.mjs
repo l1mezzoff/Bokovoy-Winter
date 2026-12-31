@@ -10,6 +10,7 @@
 //    await game.shot('C:/…/снимок.png');
 //    if(game.errors.length)throw new Error(game.errors.join('\n'))
 //   });
+// Долгий код: последним аргументом run() передать {limit: секунд}, обычно ждём 60.
 //
 // withGame закрывает окно сам. С open() окно закрывает game.close(). Если проверка упала, её оборвали или она
 // длится дольше life секунд, окно, его процессы и профиль уберёт сторож.
@@ -41,7 +42,7 @@ const portOf=profile=>{try{return +fs.readFileSync(path.join(profile,'DevToolsAc
 const drop=profile=>{try{fs.rmSync(profile,{recursive:true,force:true})}catch{}return !fs.existsSync(profile)};
 async function ask(port){
  const v=await(await fetch('http://127.0.0.1:'+port+'/json/version',{signal:AbortSignal.timeout(2000)})).json();
- await new Promise(ok=>{const w=new WebSocket(v.webSocketDebuggerUrl);w.onopen=()=>w.send('{"id":1,"method":"Browser.close"}');w.onclose=w.onerror=ok;setTimeout(ok,2000)})
+ await new Promise(ok=>{const w=new WebSocket(v.webSocketDebuggerUrl);w.onopen=()=>w.send('{"id":1,"method":"Browser.close"}');w.onclose=w.onerror=ok;setTimeout(ok,2000).unref()})
 }
 const kill=profile=>new Promise(ok=>execFile('powershell',['-NoProfile','-Command',"Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\"|?{$_.CommandLine -like '*"+path.basename(profile)+"*'}|%{Stop-Process -Id $_.ProcessId -Force}"],{windowsHide:true},ok));
 async function shut(profile){
@@ -89,7 +90,7 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
  try{
   // Сначала сторож, потом профиль и окно: без присмотра они не существуют ни секунды.
   spawn(process.execPath,[ME,'--guard-start',String(srv.port),profile,String(life)],{stdio:'ignore',windowsHide:true});
-  if(await Promise.race([srv.guarded,nap(15000).then(()=>'late')])==='late')throw new Error('сторож не запустился');
+  if(await Promise.race([srv.guarded,new Promise(ok=>setTimeout(ok,15000,'late').unref())])==='late')throw new Error('сторож не запустился');
   fs.mkdirSync(profile);
   spawn(edge,[...ARGS,'--user-data-dir='+profile,'--window-size='+w+','+h,'about:blank'],{stdio:'ignore'}).unref();
   let page;for(let i=0;i<150&&!page;i++){await nap(200);const port=portOf(profile);if(port)page=await fetch('http://127.0.0.1:'+port+'/json').then(r=>r.json()).then(l=>l.find(t=>t.type==='page')).catch(()=>{})}

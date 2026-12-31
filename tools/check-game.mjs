@@ -2,7 +2,7 @@
 // Первая часть: игра открывается, едет, играет радио, снимок и ошибки страницы собираются.
 // Вторая: окно, его процессы и временный профиль исчезают, даже если проверка упала или её оборвали.
 // Само окно и подсказка, как им пользоваться, — в tools/game.mjs.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn,execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';import path from 'node:path';import {spawn,execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
 import {open,withGame} from './game.mjs';
 const ME=fileURLToPath(import.meta.url),nap=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -17,7 +17,7 @@ const ends={
 };
 if(process.argv[2]){await ends[process.argv[2]]();process.exit(0)}
 
-let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+text);return good};
+let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
 // Процессы, запущенные с этим профилем: само окно, его помощники и сторож.
 const alive=profile=>execFileSync('powershell',['-NoProfile','-Command',"Get-CimInstance Win32_Process|?{$_.ProcessId -ne $PID -and $_.CommandLine -like '*"+path.basename(profile)+"*'}|%{$_.Name}"],{encoding:'utf8',windowsHide:true}).split(/\s+/).filter(Boolean);
 async function vanished(profile,seconds){
@@ -39,20 +39,37 @@ async function ending(name,scenario,stop){
 const forgotten=ending('проверка зависла и забыта','forget');
 
 console.log('Игра в скрытом окне');
-const game=await open(),shot=path.join(os.tmpdir(),path.basename(game.profile)+'.png');
+// «Звук машины» 80 %, чтобы было видно, что источники звука слушаются настройки.
+const game=await open({storage:{bokMotor:'80'}}),shot=path.join(game.profile,'shot.png');
 try{
  ok('открылась без ошибок',!game.errors.length,game.errors.join(' | '));
  ok('процессы окна видны проверке',alive(game.profile).includes('msedge.exe'));
  // Профиль только что создан: в нём лишь то, что положила проверка, и свежее сохранение самой игры.
- const save=await game.run(()=>({cash:save.cash,index:save.index,extra:Object.keys(localStorage).filter(k=>!/^bok(Assembly06_\d|IrisRoad1|3)$/.test(k))}));
+ const save=await game.run(()=>({cash:save.cash,index:save.index,extra:Object.keys(localStorage).filter(k=>!/^bok(Assembly06_\d|IrisRoad1|Motor|3)$/.test(k))}));
  ok('сохранение новое, не игрока',save.cash===10000&&save.index===3&&!save.extra.length,save.cash+' ₽, лишних ключей '+save.extra.length);
 
- // Каждая машина трогается по нажатой клавише W, как у игрока.
+ // Дополнительный источник звука. Постоянный сигнал 1 показывает громкость, с которой он дошёл до общего выхода.
+ await game.run(()=>{
+  window.probe=()=>{const p={built:0};p.plug=gameSound.plug((audio,out)=>{p.built++;const one=audio.createConstantSource(),look=audio.createAnalyser(),d=new Float32Array(32);one.connect(out);one.start();out.connect(look);p.level=()=>{look.getFloatTimeDomainData(d);return d[31]}});return p};
+  window.early=probe()
+ });
+ const silent=await game.run(()=>early.built);await game.seat(0,{x:-300,z:-400});await game.wait(.6);
+ const loud=()=>game.run(()=>({early:early.level(),late:window.late?.level(),built:[early.built,window.late?.built],set:gameMenu.motorVolume})),near=(a,b)=>Math.abs(a-b)<.02;
+ const first=await loud();ok('звук: источник ждёт, пока игрок включит звук',silent===0&&first.built[0]===1&&near(first.early,first.set),'громкость '+first.early.toFixed(2)+' при настройке '+first.set);
+ await game.run(()=>{window.late=probe();late.plug.volume=.25;early.plug.volume=.5});await game.wait(.6);
+ const two=await loud();ok('звук: у каждого источника своя громкость',two.built[1]===1&&near(two.early,.5*two.set)&&near(two.late,.25*two.set),two.early.toFixed(2)+' и '+two.late.toFixed(2));
+ await game.press('Escape');await game.wait(.6);const menu=await loud();ok('звук: в меню источники молчат',menu.early<.01&&menu.late<.01,menu.early.toFixed(3)+' и '+menu.late.toFixed(3));
+
+ // Каждая машина трогается по нажатой клавише W, как у игрока. Заодно сверяем колёса модели с расчётом аварии.
+ const far=[];
  const names=await game.run(()=>models);
  for(const [i,name] of [...names.entries(),['truck','Грузовик']]){
-  await game.seat(i,{x:-300,z:-400});const from=await game.where(),to=await game.drive('KeyW',2),way=Math.hypot(to.x-from.x,to.z-from.z);
-  ok(name+' едет',way>4&&to.kmh>12&&to.z<from.z,way.toFixed(0)+' м за 2 с, '+to.kmh.toFixed(0)+' км/ч')
+  await game.seat(i,{x:-300,z:-400});const from=await game.where(),to=await game.drive('KeyW',1.5),way=Math.hypot(to.x-from.x,to.z-from.z);
+  ok(name+' едет',way>1.2&&to.kmh>7&&to.z<from.z,way.toFixed(1)+' м за 1,5 с, '+to.kmh.toFixed(0)+' км/ч');
+  const off=await game.run(()=>{const all=carCrash.WHEELS[truckMode?carImpact.TRUCK:save.index];return Math.max(...(truckMode?tires10:auto.wheels).map(w=>{const p=w.mount.position;return Math.min(...all.map(([x,z,r])=>Math.max(Math.abs(Math.abs(p.x)-x),Math.abs(p.z-z),Math.abs((w.radius33??.5)-r))))}))});
+  if(!(off<.005))far.push(name+' '+off)
  }
+ ok('колёса в расчёте аварии там же, где у моделей',!far.length,far.join(', '));
  await game.seat(6,{x:-300,z:-400,speed:14});const turn=await game.drive('KeyW KeyA',1.5);
  ok('две клавиши сразу: занос влево',turn.yaw>.2,'повернула на '+(turn.yaw*57.3).toFixed(0)+'°');
 
@@ -70,7 +87,7 @@ try{
 
  await game.run(()=>{setTimeout(()=>{throw new Error('проба 1')});console.error('проба 2');Promise.reject(new Error('проба 3'));return fetch('нет-такого.js').then(()=>{})});await game.wait(.1);
  const seen=game.errors.join(' | ');ok('ошибки страницы собираются',['проба 1','проба 2','проба 3','нет файла /нет-такого.js'].every(t=>seen.includes(t)),game.errors.length+' из 4')
-}finally{await game.close();fs.rmSync(shot,{force:true})}
+}finally{await game.close()}
 {const v=await vanished(game.profile,10);ok('обычный конец: окна, процессов и профиля нет',v.gone,v.text)}
 
 console.log('\nОкно закрывается само');

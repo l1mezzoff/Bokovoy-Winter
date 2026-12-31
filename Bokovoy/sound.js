@@ -1,5 +1,6 @@
 // Звуки улицы и машины синтезируются. Файлы есть только у радио: radio-*.ogg, авторы и лицензии в MUSIC-LICENSE.txt.
 // Файл подключён раньше game.js и пользуется его переменными, поэтому работает только после запуска игры.
+// Звук из другой части игры подключается через gameSound.plug(), см. «Дополнительные источники».
 'use strict';
 const gameSound=(()=>{
 let audio=null,G=null;
@@ -205,6 +206,16 @@ function build(){
  g.cars=[0,1].map(()=>{const p=audio.createStereoPanner(),v=vol(0,p),f=filt('lowpass',900,.6,v);p.connect(vol(1,g.others));const h=vol(0,f);white.connect(filt('bandpass',1300,.6,h));return{p:p.pan,v:v.gain,f,h:h.gain,who:null,voice:null}})
 }
 
+// ---------- Дополнительные источники ----------
+// Другая часть игры добавляет свой звук, не меняя этот файл:
+//   const my=gameSound.plug((audio,out)=>{…создать узлы и подключить их к out…});
+//   my.volume=.5;
+// Функция вызывается один раз, когда игрок включит звук: раньше браузер не даёт. out — стерео, дальше общий ограничитель.
+// volume — своя громкость, 1 — обычная. Она умножается на «Звук машины» из «Настроек». В меню и за ноутбуком источник молчит.
+const plugs=[];
+function wire(p){p.out=wide(vol(0,G.out));p.build(audio,p.out)}
+function plug(build){const p={build,own:{volume:1}};plugs.push(p);if(audio)wire(p);return p.own}
+
 // ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
 const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','phonk-execution','aggressive','badly','drift-rush','drift-phonk','phonk-night'];
 // Yasuha — Flyday Chinatown (1981). Все права на запись принадлежат правообладателям.
@@ -399,6 +410,8 @@ function frame(dt,now){
   lastHit=hit
  }
 
+ for(const p of plugs)to(p.out.gain,still?0:motorV*p.own.volume,.06);
+
  // Место. Когда мотор молчит, мир проступает через пару секунд.
  const noise=still?0:lim(loud*fall*1.6+v*.03);calm=near(calm,1-noise,1-Math.exp(-dt*(1-noise>calm?.75:3)));
  const wx=weather.wind.x,wz=weather.wind.z,t=now/1000,puff=.5+.24*Math.sin(t*.37)+.16*Math.sin(t*.83+1.3)+.1*Math.sin(t*1.9+4),w=Math.hypot(wx,wz)*(.5+puff),wood=lim((-me.z-150)/60);
@@ -461,12 +474,12 @@ function frame(dt,now){
 // Вызывается только из действий игрока: без них браузер не даёт включить звук.
 function start(){
  if(audio){if(audio.state==='suspended')audio.resume();return}
- audio=new AudioContext();build();
+ audio=new AudioContext();build();plugs.forEach(wire);
  // Остальные заготовки делаются по одной между кадрами.
  const later=['snow','floor','thud','crash','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
 }
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
 document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
-addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05);player.pause()});
-return{start,frame,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
+addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others,...plugs.map(p=>p.out)])to(b.gain,0,.05);player.pause()});
+return{start,frame,plug,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();
