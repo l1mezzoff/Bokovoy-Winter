@@ -51,7 +51,8 @@ const toLinear=v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4;
 // 3 зарево посёлка, сила  4 цвет фонарей, есть ли они 5 рассеянный свет   6 прямой свет
 // 7 фары: место и сила    8 куда светят, полширины    9 цвет фар          10–12 то же у ближайшей чужой машины
 // 13 где посёлок: направление, внутри ли, глубина теней           14 отражения        15 ближайший фонарь вне посёлка
-// 16 погасшие фонари посёлка: три набора по 14 бит, есть ли такие. Свет там считает сетка, поэтому погасить один можно только так.
+// 16 погасшие фонари посёлка: три числа по 14 бит, считает lamp(). Свет там рисует сетка, поэтому погасить один можно только так.
+// Эта строка есть в каждом шейдере игры: чем она длиннее, тем дольше первый запуск.
 const G=new Float32Array(68);G[8]=1;G[1]=.8;
 for(const k of ['basic','lambert','phong','standard','physical','sprite','points','dashed','toon','matcap'])T.ShaderLib[k].uniforms.airG={value:G};
 const glsl=`
@@ -98,8 +99,7 @@ vec3 airLight(vec3 wp,vec3 n){
   float lum=0.;vec2 p=wp.xz;
   if(max(abs(p.x),abs(p.y))<165.){
    vec2 k=clamp(floor(p/30.+.5),-3.,3.),pole=clamp(floor((p-vec2(10.,-10.))/120.+.5),-1.,1.)*120.+vec2(10.,-10.);
-   vec2 on=abs(sign(k.yx));
-   if(airG[16].w>0.){vec2 row=(pole-vec2(10.,-10.))/120.+1.5;on*=1.-mod(floor(vec2(airG[16][int(row.x)],airG[16][int(row.y)])*exp2(-k.yx-vec2(3.,10.))),2.);}
+   vec2 on=abs(sign(k.yx))*step(fract(vec2(airG[16][int(pole.x/120.+1.45)],airG[16][int(pole.y/120.+1.6)])*exp2(-k.yx-vec2(4.,11.))),vec2(.5));
    lum=on.x*airLamp(vec3(pole.x-p.x,7.1-wp.y,k.y*30.-p.y),n)+on.y*airLamp(vec3(k.x*30.+(abs(k.x)==2.?4.:0.)-p.x,7.1-wp.y,pole.y-p.y),n);
   }
   if(airG[15].w>0.)lum+=airLamp(airG[15].xyz-wp,n);
@@ -188,7 +188,8 @@ function lamp(i,[px,py,pz],out){
   if(x===a&&z%30===0)set(z/30+3);
   if(z===b&&x===k*30+(Math.abs(k)===2?4:0))set(k+10)
  }
- for(let j=0;j<3;j++)G[64+j]=dark[j];G[67]=dark.some(Boolean)?1:0
+ // Четверть сверху — запас, чтобы ошибка округления не погасила соседний.
+ for(let j=0;j<3;j++)G[64+j]=dark[j]+.25
 }
 
 return{
