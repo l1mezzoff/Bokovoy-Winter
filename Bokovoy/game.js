@@ -2669,8 +2669,8 @@ const work10=[
 let secure50=false;
 work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
 // Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
-const saltPay=750000;
-work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Руслан выдаёт ВАЗ-2107. Вези соль без накладной. На кольце два патруля. Оторвись на 100 м. Если ДПС остановит тебя и проверит багажник, груз изымут.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
+const saltPay=750000,saltPassChance=.35;
+work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Руслан выдаёт ВАЗ-2107. Вези соль без накладной. На кольце два патруля. Оторвись на 100 м. На каждом досмотре шанс, что соль не найдут, — '+Math.round(saltPassChance*100)+'%.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
 // Заказ использует маршрут грузовика, но отдельную машину без изменений в гараже.
 const saltSpec={...fresh(3),color:'#6e2631',lower:1,studs:true,turbo:2,grip:76,gear:4.15};
 let saltCar=null;
@@ -2748,7 +2748,15 @@ function tickSalt(dt){
  if(stopped){
   if(!q.inspect){state.v=state.side=state.spin=state.steer=0;carPhysics.reset(state);motor=false}
   q.inspect+=dt;
-  if(q.inspect>=3){end10(false);notice('ДПС нашла соль без накладной · Груз изъят, выплаты нет');return true}
+  if(q.inspect>=3){
+   if(Math.random()<saltPassChance){
+    q.active=q.stop=false;q.inspect=q.hold=q.speed=q.pos=0;
+    q.trail=[{x:state.x,z:state.z,d:0}];
+    patrol.root.visible=false;chasePanel.hidden=true;motor=true;
+    notice('ДПС ничего не нашла · Продолжай рейс');return true
+   }
+   end10(false);notice('ДПС нашла соль без накладной · Груз изъят, выплаты нет');return true
+  }
  }
  chasePanel.hidden=false;
  chasePanel.querySelector('span').textContent=stopped?'Досмотр багажника · '+Math.ceil(3-q.inspect)+' с':q.stop?'ДПС останавливает машину':q.hold?'Прижмитесь! Остановка через '+(3-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
