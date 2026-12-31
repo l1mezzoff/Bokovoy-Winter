@@ -79,7 +79,7 @@ function serve(dir,errors){
   if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){if(!MAYBE.includes(url))errors.push('нет файла '+url);r.writeHead(404);return r.end()}
   r.writeHead(200,{'content-type':MIME[path.extname(f)]||'application/octet-stream','cache-control':'no-store'});fs.createReadStream(f).pipe(r)
  });
- return new Promise(ok=>srv.listen(0,'127.0.0.1',()=>ok({port:srv.address().port,guarded,opened(){line.write('!')},stop(){srv.close();srv.closeAllConnections()}})))
+ return new Promise(ok=>srv.listen(0,'127.0.0.1',()=>ok({port:srv.address().port,guarded,opened(){return new Promise(ok=>line.write('!',ok))},stop(){srv.close();srv.closeAllConnections()}})))
 }
 
 // Все детали всех машин стоят. Номеров больше, чем деталей: лишние игра пропускает.
@@ -131,7 +131,7 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
   await send('Runtime.enable');await send('Page.enable');await send('Inspector.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   // Сохранение кладём с пустой страницы того же адреса, чтобы файлы игры отдавать как есть.
-  await go('/empty');await run(s=>{for(const k in s)localStorage.setItem(k,s[k])},{...(built?BUILT:{}),...storage});await go('/');srv.opened();
+  await go('/empty');await run(s=>{for(const k in s)localStorage.setItem(k,s[k])},{...(built?BUILT:{}),...storage});await go('/');await srv.opened();
 
   let held=[];
   const key=(type,code)=>send('Input.dispatchKeyEvent',{type,code,key:code.replace(/^Key/,'').toLowerCase(),windowsVirtualKeyCode:vk(code)});
