@@ -135,11 +135,14 @@ const TILE=32,CELL=.25;
 function world({height=()=>0,solids=()=>[],rivals=()=>[],edge=null,rest=null,bump=()=>0}={}){
  // Дорогу искать на каждую точку дорого, поэтому высоты лежат плитками 8×8 м и считаются один раз.
  const tiles=new Map();let last=null,lk=NaN;
- const node=(i,j)=>{
-  const k=(i>>5)*65536+(j>>5);if(k!==lk){lk=k;last=tiles.get(k);if(!last){if(tiles.size>300)tiles.clear();tiles.set(k,last=new Float32Array(TILE*TILE).fill(NaN))}}
-  const n=(j&31)*TILE+(i&31),h=last[n];return h===h?h:last[n]=height(i*CELL,j*CELL)
+ const tile=(i,j)=>{const k=(i>>5)*65536+(j>>5);if(k!==lk){lk=k;last=tiles.get(k);if(!last){if(tiles.size>300)tiles.clear();tiles.set(k,last=new Float32Array(TILE*TILE).fill(NaN))}}return last};
+ const node=(i,j)=>{const t=tile(i,j),n=(j&31)*TILE+(i&31),h=t[n];return h===h?h:t[n]=height(i*CELL,j*CELL)};
+ const at=(x,z)=>{
+  const u=x/CELL,v=z/CELL,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,I=i&31,J=j&31;
+  // Почти всегда четыре угла клетки лежат в одной плитке и уже посчитаны.
+  if(I<31&&J<31){const t=tile(i,j),n=J*TILE+I,h=(t[n]*(1-a)+t[n+1]*a)*(1-b)+(t[n+TILE]*(1-a)+t[n+TILE+1]*a)*b;if(h===h)return h}
+  return(node(i,j)*(1-a)+node(i+1,j)*a)*(1-b)+(node(i,j+1)*(1-a)+node(i+1,j+1)*a)*b
  };
- const at=(x,z)=>{const u=x/CELL,v=z/CELL,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;return(node(i,j)*(1-a)+node(i+1,j)*a)*(1-b)+(node(i,j+1)*(1-a)+node(i+1,j+1)*a)*b};
  const w={
   // Колесо стоит в валу так же глубоко, как в snowForces() из game.js. Кузов приминает снег, но не до земли.
   wheelH:(x,z)=>{const h=at(x,z);return(h>0?h*.72:h)+.014},bodyH:(x,z)=>{const h=at(x,z);return(h>0?h*.86:h)+.05},
@@ -195,10 +198,10 @@ function body(i){
 
 // Касания. Земля — точки кузова, твёрдое — точки кузова против коробок и две коробки кузова против стволов и углов.
 function contacts(s,B,W,M,out){
- out.length=0;let id=0;const [px,py,pz]=s.p;
+ out.length=0;let id=0;const [px,py,pz]=s.p,near=.03+(hyp(s.v[0],s.v[1],s.v[2])+hyp(s.w[0],s.w[1],s.w[2])*B.reach+1)*DT;
  for(const p of B.points){
   id++;const r=mul(M,p.r),x=px+r[0],y=py+r[1],z=pz+r[2];
-  if(py<4&&!p.wall){const f=p.w>=0?W.wheelH:W.bodyH,h=f(x,z);if(y-h<.5){const n=slope(f,x,z),k=p.w<0?s.sink[id]||0:0;out.push({r,n,gap:(y-h)*n[1]+k,mu:p.mu+k*K.ms,id,o:null,w:p.w,sink:k})}}
+  if(py<4&&!p.wall){const f=p.w>=0?W.wheelH:W.bodyH,h=f(x,z),k=p.w<0?s.sink[id]||0:0;if(y-h<near||k&&y-h<.5){const n=slope(f,x,z);out.push({r,n,gap:(y-h)*n[1]+k,mu:p.mu+k*K.ms,id,o:null,w:p.w,sink:k})}}
   for(const o of s.near){
    if(o.r||y>o.top+.12)continue;
    const dx=x-o.x,dz=z-o.z,lx=dx*o.c-dz*o.s,lz=dx*o.s+dz*o.c,ax=Math.abs(lx)-o.hw,az=Math.abs(lz)-o.hl,d=dentOf(s,o,p.r,true)||behind(s,o,p.r);
@@ -409,10 +412,11 @@ function step(s,B,W){
  for(const c of cs)if(c.N>0){touching=true;if(c.spring)continue;const V=vel(c),a=dot(V,c.n);if(c.o||c.w<0)scrape=Math.max(scrape,c.o?hyp(V[0]-c.n[0]*a,V[1]-c.n[1]*a,V[2]-c.n[2]*a):hyp(V[0],V[2])*.6)}
  // Удар кузовом о землю или снег: одно место — один удар.
  if(land){
-  const l=tmul(M,land.r),m=s.marks.find(m=>s.t-m.t<.45&&hyp(l[0]-m.at[0],l[1]-m.at[1],l[2]-m.at[2])<.9);
+  // Крыша и стойки мягче переда, и на них ложится вся машина, а скольжение по насту дерёт металл: real — настоящая скорость удара.
+  const l=tmul(M,land.r),V=vel(land),slip=hyp(V[0],V[2]),real=land.V,speed=real*(l[1]+B.h>.95?2:land.w>=0?1:1.5)+Math.min(3,slip*.2),m=s.marks.find(m=>s.t-m.t<.45&&hyp(l[0]-m.at[0],l[1]-m.at[1],l[2]-m.at[2])<.9);
   if(!m||land.V>m.v*1.6){
    if(m)Object.assign(m,{t:s.t,v:land.V,at:l});else s.marks.push({t:s.t,v:land.V,at:l});
-   const h={t:s.t,kind:W.deep(s.p[0]+land.r[0],s.p[2]+land.r[2])<.08?'ground':'snow',p:[l[0],clamp(l[1]+B.h,.1,1.45),l[2]],dir:tmul(M,land.n),r:.45,panel:-1,speed:land.V,time:dt};h.depth=probe(B.i,h).depth;s.hits.push(h)
+   const h={t:s.t,kind:W.deep(s.p[0]+land.r[0],s.p[2]+land.r[2])<.08?'ground':'snow',p:[l[0],clamp(l[1]+B.h,.1,1.45),l[2]],dir:tmul(M,land.n),r:.45,panel:-1,speed,real,time:dt};h.depth=probe(B.i,h).depth;s.hits.push(h)
   }else m.t=s.t
  }
  // Воздух почти не держит, рыхлый снег под кузовом гасит вращение, под конец всё сильнее.
@@ -456,32 +460,33 @@ const energy=(i,s)=>{const B=body(i),w=tmul(mat(s.q),s.w);return .5*B.m*dot(s.v,
 // ---------- Запись удара ----------
 // Расчёт идёт вперёд, а игра проигрывает готовое: удар с первого мига знает свой итог, а #4 и сцена аварии смогут
 // заглянуть дальше — extend(run,шагов), потом sample(run,время). begin() начинает запись с любой позы, не только от удара.
-const ROW=19,LONG=7;
+const ROW=20,LONG=7;
 // a — плоская машина, rest — как она стоит на снегу, sway — качка кузова в этот миг.
 function begin(i,m,a,W){
  const B=body(i),e=rest(B,a,W),k=m.sway,q=quat(a.yaw,e.pitch+k.p,e.roll+k.r),M=mat(q),o=mul(M,[0,B.h,0]),S=Math.sin(a.yaw),C=Math.cos(a.yaw),w=mul(M,[k.vp,0,k.vr]);w[1]+=a.spin;
  const s={p:[a.x+o[0],e.y+k.y+o[1],a.z+o[2]],q,v:[C*a.side-S*a.v,k.vy,-C*a.v-S*a.side],w,t:0,comp:[0,0,0,0],dent:[],marks:[],hits:[],sink:{},near:[],nx:1e9,nz:1e9,jam:0,calm:0,stand:0,sleep:false,down:4,up:M[4]};
  // Помятое место, в котором препятствие ещё стоит.
  for(const {o,n:[x,z],k} of m.nest){const N=[x,0,z],A=box(i,a),P=touch(A,o)?.P||[],at=P.length?tmul(M,[(P[0].x+P.at(-1).x)/2-s.p[0],0,(P[0].z+P.at(-1).z)/2-s.p[2]]):[0,0,0];s.dent.push({os:[o],t:-1,N,n:tmul(M,N),face:null,r:at,at,here:at,half:P.length>1?hyp(P[0].x-P[1].x,P[0].z-P[1].z)/2:0,a:k,depth:k,done:true})}
- return{B,W,s,f:new Float32Array(ROW*120*LONG),n:0,hits:s.hits,said:0,tau:0,stand:-1,done:false}
+ return{B,W,s,f:new Float32Array(ROW*120*LONG),n:0,hits:s.hits,said:0,tau:0,hold:.25,flip:-1,still:0,done:false}
 }
 function extend(r,steps){
  const s=r.s,f=r.f;
  for(let i=0;i<steps&&!r.done;i++){
   step(s,r.B,r.W);const o=r.n++*ROW;
-  for(let k=0;k<3;k++){f[o+k]=s.p[k];f[o+7+k]=s.v[k];f[o+10+k]=s.w[k]}for(let k=0;k<4;k++){f[o+3+k]=s.q[k];f[o+13+k]=s.comp[k]}f[o+17]=s.down;f[o+18]=s.up;
-  // stand — с какого времени машина стоит на колёсах и почти не качается.
-  if(s.stand>.12){if(r.stand<0)r.stand=s.t}else r.stand=-1;
+  for(let k=0;k<3;k++){f[o+k]=s.p[k];f[o+7+k]=s.v[k];f[o+10+k]=s.w[k]}for(let k=0;k<4;k++){f[o+3+k]=s.q[k];f[o+13+k]=s.comp[k]}f[o+17]=s.down;f[o+18]=s.up;f[o+19]=s.stand>.12;
+  if(r.flip<0&&s.up<SIDE)r.flip=s.t;if(hyp(s.v[0],s.v[1],s.v[2])>.7||hyp(s.w[0],s.w[1],s.w[2])>.6)r.still=s.t;
   if(s.sleep||r.n>=120*LONG)r.done=true
  }
 }
-const posed=()=>({p:[0,0,0],q:[0,0,0,1],v:[0,0,0],w:[0,0,0],comp:[0,0,0,0],down:4,up:1,x:0,y:0,z:0});
+// Чем кончится досчитанная запись: true — машина стоит на колёсах.
+const stands=r=>{const o=(r.n-1)*ROW;return r.f[o+18]>.85&&r.f[o+17]>2};
+const posed=()=>({p:[0,0,0],q:[0,0,0,1],v:[0,0,0],w:[0,0,0],comp:[0,0,0,0],down:4,up:1,stand:false,x:0,y:0,z:0});
 // Поза в любой миг записи. x, y, z — начало осей кузова: точка дороги под центром, как у машины в игре.
 function sample(r,t,o=posed()){
  const u=clamp(t/DT-1,0,r.n-1),i=Math.floor(u),j=Math.min(r.n-1,i+1),k=u-i,a=i*ROW,b=j*ROW,f=r.f,s=f[a+3]*f[b+3]+f[a+4]*f[b+4]+f[a+5]*f[b+5]+f[a+6]*f[b+6]<0?-1:1;let l=0;
  for(let e=0;e<3;e++){o.p[e]=f[a+e]+(f[b+e]-f[a+e])*k;o.v[e]=f[a+7+e]+(f[b+7+e]-f[a+7+e])*k;o.w[e]=f[a+10+e]+(f[b+10+e]-f[a+10+e])*k}
  for(let e=0;e<4;e++){o.q[e]=f[a+3+e]*(1-k)+f[b+3+e]*k*s;l+=o.q[e]**2;o.comp[e]=f[a+13+e]*(1-k)+f[b+13+e]*k}
- l=1/Math.sqrt(l);for(let e=0;e<4;e++)o.q[e]*=l;o.down=f[a+17];o.up=f[a+18];
+ l=1/Math.sqrt(l);for(let e=0;e<4;e++)o.q[e]*=l;o.down=f[a+17];o.up=f[a+18];o.stand=f[a+19]>0;
  const c=mul(mat(o.q),[0,r.B.h,0]);o.x=o.p[0]-c[0];o.y=o.p[1]-c[1];o.z=o.p[2]-c[2];return o
 }
 
@@ -489,7 +494,7 @@ function sample(r,t,o=posed()){
 // Движение машины между шагами, в сохранение не идёт. run — запись удара, пока она играет, pose — поза из неё;
 // lying — запись кончилась, а машина не на колёсах; sway — качка кузова; nest — препятствия, которые остались
 // в смятом месте: {o, n — куда из него выезжать, k — глубина}; talk — недавние касания, чтобы не считать их дважды.
-const motion=()=>({run:null,pose:posed(),lying:false,sway:{y:0,p:0,r:0,vy:0,vp:0,vr:0,z:[0,0,0,0],u:[0,0,0,0],x:1e9,zz:0},nest:[],talk:[],t:0,x:0,z:0,hull:{}});
+const motion=()=>({run:null,pose:posed(),stage:'',lying:false,test:null,wait:0,seen:{k:0,side:0,till:0},sway:{y:0,p:0,r:0,vy:0,vp:0,vr:0,z:[0,0,0,0],u:[0,0,0,0],x:1e9,zz:0},nest:[],talk:[],t:0,x:0,z:0,hull:{}});
 // Как машина стоит на снегу: по высоте под колёсами.
 function rest(B,a,W,done){
  if(W.rest)return W.rest(a,done);
@@ -533,7 +538,7 @@ function tell(c,m,a,t){
 function move(c,m,a,dt,W){
  const i=c.i,B=body(i);m.t+=dt;
  // Машину переставили или сменили: R, гараж, другое место.
- if(m.run&&m.run.B!==B||(m.run||m.nest.length)&&hyp(a.x-m.x,a.z-m.z)>.05){m.run=null;m.lying=false;m.nest=[]}
+ if(m.run&&m.run.B!==B||(m.run||m.test||m.nest.length)&&hyp(a.x-m.x,a.z-m.z)>.05){m.run=m.test=null;m.stage='';m.lying=false;m.nest=[]}
  if(m.run)return play(c,m,a,dt,W);
  let list=W.solids(a.x,a.z,4.7);const rivals=W.rivals(a);
  if(m.nest.length){
@@ -542,28 +547,69 @@ function move(c,m,a,dt,W){
  }
  const t=ahead(i,a,dt,list,rivals);
  if(B&&t&&!t.car&&t.o.top>.6&&t.speed>2.8&&(t.speed>hyp(a.v,a.side)*.55||t.speed*3.6>=STEPS[3])){
-  const r=begin(i,m,a,W);extend(r,4);if(r.hits.length){m.run=r;m.nest=[];return play(c,m,a,dt,W)}
+  const r=begin(i,m,a,W);extend(r,4);if(r.hits.length)return start(c,m,r,a,dt,W)
  }
+ if(B){const r=trial(i,m,a,W);if(r)return start(c,m,r,a,dt,W)}
  if(m.hull.i!==i||m.hull.m!==a.mass)m.hull={i,m:a.mass,o:impact.body(i,a.mass,a.inertia)};
  const hits=t&&t.speed>.8?tell(c,m,a,t):[],v=a.v,side=a.side,{hard,snow}=impact.move(a,dt,m.hull.o,list,W.edge,rivals);
  // Кузов клюёт или кренится от удара.
  if(hard>.6){m.sway.vp+=clamp((a.v-v)*.06,-1.2,1.2);m.sway.vr+=clamp((a.side-side)*.07,-1.2,1.2)}
  m.x=a.x;m.z=a.z;return{hard,snow,lost:hard,hits}
 }
+// ---------- Подбросило, авария, лежит ----------
+// m.stage: '' — едет сама; 'loose' — машину ведёт запись, но сцены нет; 'crash' — авария: сильнейший удар или машина
+// ложится на бок; 'lying' — лежит или застряла и ждёт R. Из 'loose' можно попасть в 'crash', назад в '' — встав на колёса.
+// Переворот решает только проба: тот же объёмный расчёт с той же скоростью, посчитанный на секунду вперёд.
+const SIDE=.25,LEAN=Math.cos(.26),AIR=.3,FAR=1.2; // крыша почти на боку; крен 15°; в воздухе, с; сколько считать пробу, с
+// Стоит ли пробовать: 1 — несёт боком на подъём или край, 2 — колесо лезет на кучу или срывается в яму, 0 — незачем.
+// h — насколько снег под колёсами выше или ниже нынешнего через мгновение. Рельеф любой: вал, куча, канава, насыпь.
+function risk(B,a,W){
+ if(hyp(a.v,a.side)<4)return 0;
+ const s=Math.sin(a.yaw),c=Math.cos(a.yaw),vx=c*a.side-s*a.v,vz=-c*a.v-s*a.side,slide=Math.abs(a.side)>5.5;
+ const at=({r:[x,,z]},t)=>{const q=a.yaw+a.spin*t,S=Math.sin(q),C=Math.cos(q);return W.wheelH(a.x+vx*t+x*C+z*S,a.z+vz*t+z*C-x*S)};
+ let mean=0,out=0;for(const w of B.wheels)mean+=at(w,0)/4;
+ for(const t of [0,.07,.14])for(const w of B.wheels){const h=at(w,t)-mean;if(h>.3||h<-.6)return 2;if(slide&&(h>.05||h<-.15))out=1}
+ return out
+}
+// Проба считается по кусочку за шаг, а машина пока едет сама. Возвращает запись, когда ясно, что машину положит или подбросит.
+function trial(i,m,a,W){
+ let q=m.test;
+ if(!q){
+  if(m.t<m.wait)return null;
+  m.wait=m.t+.04;const k=risk(body(i),a,W),side=Math.abs(a.side);
+  // Проба уже проехала этот вал целиком. Плоский расчёт теряет на нём меньше скорости, поэтому пробовать заново с середины
+  // нечестно: ответ тот же, пока машина не съехала, не понесло сильнее и впереди нет чего-то круче.
+  if(!k)return null;
+  if(k<=m.seen.k&&side<m.seen.side&&m.t<m.seen.till){m.seen.till=m.t+.4;return null}
+  q=m.test={r:begin(i,m,a,W),from:m.t,k,side,air:0}
+ }
+ for(let k=0;k<30;k++){
+  const r=q.r,s=r.s;extend(r,1);q.air=s.down?0:q.air+DT;
+  if(s.up<LEAN||q.air>AIR){m.test=null;r.tau=m.t-q.from;r.hold=s.t;return r}
+  // До препятствия машина доедет сама, и удар начнёт свою запись.
+  if(r.done||s.t>FAR||r.hits.some(h=>h.id!==undefined)){m.test=null;m.seen={k:q.k,side:q.side*1.1+.5,till:m.t+.4};return null}
+ }
+ return null
+}
+function start(c,m,r,a,dt,W){m.run=r;m.test=null;m.nest=[];m.stage='loose';return play(c,m,a,dt,W)}
 function play(c,m,a,dt,W){
  const r=m.run,out={hard:0,snow:0,lost:0,hits:[]},p=m.pose;r.tau+=dt;
- while(!r.done&&(r.n*DT<r.tau+DT*2||r.s.dent.some(d=>!d.done)))extend(r,1);
+ // Итог аварии нужен заранее, поэтому она досчитывается до конца по кусочку. Остальное — на полсекунды вперёд.
+ const far=m.stage==='loose'?r.tau+.5:LONG;
+ for(let k=0;!r.done&&(r.n*DT<r.tau+DT*2||r.s.dent.some(d=>!d.done)||k<8&&r.n*DT<far);k++)extend(r,1);
  r.tau=Math.min(r.tau,r.n*DT);
  while(r.said<r.hits.length&&r.hits[r.said].t<=r.tau+1e-6){
   const h=r.hits[r.said++],solid=h.id!==undefined||h.kind!=='snow'&&h.kind!=='ground';out.hits.push({...h,...hit(c,h)});
-  if(solid)out.hard=out.lost=Math.max(out.hard,h.speed);else out.snow=Math.max(out.snow,h.speed*1.6)
+  if(solid)out.hard=out.lost=Math.max(out.hard,h.speed);else out.snow=Math.max(out.snow,h.real*1.6);
+  if(solid&&m.stage==='loose'&&h.speed*3.6>=STEPS[3])m.stage='crash'
  }
+ if(m.stage==='loose'&&r.flip>=0)m.stage='crash';
  sample(r,r.tau,p);const M=mat(p.q),yaw=Math.atan2(M[2],M[8]),S=Math.sin(yaw),C=Math.cos(yaw);
  a.x=m.x=p.x;a.z=m.z=p.z;a.yaw+=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.v=-S*p.v[0]-C*p.v[2];a.side=C*p.v[0]-S*p.v[2];a.spin=p.w[1];
- // Руль возвращается, когда машина стоит на колёсах, а качка затихает.
+ // Руль возвращается, когда машина стоит на колёсах, а качка затихает. hold — раньше этого события рано.
  const end=r.done&&r.tau>=r.n*DT;
- if(r.stand>=0&&r.tau>=r.stand&&r.tau>.25||end&&p.up>.85&&p.down>2)drop(m,a,W,M);
- else if(end){m.lying=true;a.v=a.side=a.spin=0}
+ if(p.stand&&r.tau>r.hold&&r.flip<=r.tau||end&&stands(r))drop(m,a,W,M);
+ else if(r.done&&r.tau>=r.still&&!stands(r)){m.lying=true;m.stage='lying';if(end)a.v=a.side=a.spin=0}
  return out
 }
 // Обратно в плоскую езду: остаток наклона уходит в качку, вмятое место помнит своё препятствие.
@@ -571,7 +617,7 @@ function drop(m,a,W,M){
  const {B,s}=m.run,p=m.pose,A=box(B.i,a),l=tmul(M,p.w);
  m.nest=[];
  for(const d of s.dent)if(d.done&&d.a>0){const q=mul(M,d.n),k=hyp(q[0],q[2]);if(k>.5)for(const o of d.os){const n=[q[0]/k,q[2]/k],e=sunk(A,o,n,d.depth+.15);if(e>.002)m.nest.push({o,n:[n[0],n[1]],k:e})}}
- m.run=null;physics.reset(a);
+ m.run=null;m.stage='';m.wait=m.t+.3;physics.reset(a);
  const e=rest(B,a,W,true);
  Object.assign(m.sway,{y:clamp(p.y-e.y,-.08,.08),p:clamp(Math.asin(-M[5])-e.pitch,-.12,.12),r:clamp(Math.atan2(M[3],M[4])-e.roll,-.12,.12),vy:p.v[1],vp:l[0],vr:l[2],z:[...p.comp],x:1e9})
 }
