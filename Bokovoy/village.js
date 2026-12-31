@@ -88,13 +88,49 @@ function cap(w,d,h,y=0,{base=()=>y,hang=.14,sag=.1,x=0,z=0,step=2.3,cut=null}={}
  cut.forEach((b,k)=>{const a=end(k),n=end(k+1)-a;if(n)fragile20.more(b,()=>w>d?sheet(n,Z.length-1,(i,j)=>spot(a+i,j),WHITE):sheet(X.length-1,n,(i,j)=>spot(i,a+j),WHITE))})
 }
 // Сугроб или куча. flat делает верх плоским и бока крутыми.
-function heap(x,z,w,d,h,{c=WHITE,flat=2,y=-.03,rough=.2,n=15,m=5,dirt=0}={}){
- const f=range(0,90);
- sheet(n,m,(i,j)=>{
+// big — список: форма уходит в него, а не в картинку, см. hill().
+function heap(x,z,w,d,h,{c=WHITE,flat=2,y=-.03,rough=.2,n=15,m=5,dirt=0,big=null}={}){
+ const f=range(0,90),spot=(i,j)=>{
   const a=i/n*PI2,r=j/m,k=1+rough*wave(2.1*Math.cos(a)+f,2.1*Math.sin(a)),X=Math.cos(a)*r*w*k,Z=Math.sin(a)*r*d*k;
   const lump=1+rough*1.4*wave(X*1.5+f,Z*1.5);
   return [x+X,y+h*(1-r**flat)*(r>.99?1:lump)-(r>.99?.05:0),z+Z,1-dirt*(.55+.45*wave(X*2.3,Z*2.3+f))*(1-.4*r)]
- },c,{wrap:true})
+ };
+ if(!big)return sheet(n,m,spot,c,{wrap:true});
+ const pts=[],tri=[],row=n+1;
+ for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){const [X,Y,Z,k]=spot(i,j);v.set(X,Y,Z).applyMatrix4(M);pts.push([v.x,v.y,v.z,k])}
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*row+i;tri.push(a,a+row,a+1,a+1,a+row,a+row+1)}
+ big.push({pts,tri})
+}
+// ── Большие кучи. Машина в них вязнет, а не бьётся, поэтому это рельеф из heaps.js, а не твёрдое. Место в списке твёрдого
+// за кучей остаётся, пока строится посёлок: номера у остального прежние, и дорожки обходят её, как раньше.
+const hills=[],hillMesh=[];
+// big — из чего сложена куча. Зовётся сразу после её solid().
+function hill(big){heaps22.add(big);hills.push(obstacles.at(-1))}
+function drawHill(p,[i0,j0,i1,j1]){
+ const {nx,nz,y}=p,{position:P,normal:N,color:K}=hillMesh[p.id].geometry.attributes,at=(i,j)=>y[Math.max(0,Math.min(nz-1,j))*nx+Math.max(0,Math.min(nx-1,i))];col.set(WHITE);
+ for(let j=Math.max(0,j0-1);j<=Math.min(nz-1,j1+1);j++)for(let i=Math.max(0,i0-1);i<=Math.min(nx-1,i1+1);i++){
+  // Примятое чуть темнее.
+  const n=j*nx+i,k=p.k[n]*(1-.09*Math.min(1,Math.max(0,p.was[0][n]-y[n])/.35));
+  P.setY(n,y[n]);v.set(at(i-1,j)-at(i+1,j),2*snowHeaps.CELL,at(i,j-1)-at(i,j+1)).normalize();N.setXYZ(n,v.x,v.y,v.z);K.setXYZ(n,col.r*k,col.g*k,col.b*k)
+ }
+ P.needsUpdate=N.needsUpdate=K.needsUpdate=true
+}
+function buildHills(){
+ for(const p of heaps22.list){
+  const {nx,nz,y}=p,n=nx*nz,g=new G.BufferGeometry(),idx=[];for(const k of ['position','normal','color'])g.setAttribute(k,new G.BufferAttribute(new Float32Array(n*3),3));
+  for(let i=0;i<n;i++){g.attributes.position.setXYZ(i,p.x0+i%nx*snowHeaps.CELL,y[i],p.z0+Math.floor(i/nx)*snowHeaps.CELL)}
+  for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i;if(Math.max(y[a],y[a+1],y[a+nx],y[a+nx+1])>-.079)idx.push(a,a+nx,a+1,a+1,a+nx,a+nx+1)}
+  g.setIndex(idx);const m=hillMesh[p.id]=new G.Mesh(g,paint36);m.name='hill '+p.id;m.castShadow=m.receiveShadow=true;drawHill(p,[0,0,nx-1,nz-1]);g.computeBoundingSphere();
+  world.add(m);const c=g.boundingSphere.center;sites.push({mesh:m,x:c.x,z:c.z,reach:0})
+ }
+ for(const o of hills)unfirm(o)
+}
+function frameHills(now){
+ heaps22.frame(now,seen20);
+ for(const p of heaps22.list)
+  if(p.dirty){drawHill(p,p.dirty);p.dirty=null;p.stir=now}
+  // Тень на снегу перерисовывается, когда снег улёгся.
+  else if(p.stir&&now-p.stir>400){p.stir=0;far.redraw([hillMesh[p.id].geometry])}
 }
 // Вал снега вдоль ломаной: отвал у дороги или край дорожки.
 function bank(pts,w,h,{y=-.02,dirt=.06,cut=22,rough=.35}={}){
@@ -515,7 +551,7 @@ function crossroads(){
  trail([-17,-10.2],[-13,-10.6],[-9.4,-12.4],[-8.4,-16]);trail([-17.6,-10.1],[-22,-10.8],[-26,-11.6],[-31,-10.6]);
  trail([14.4,-10.6],[11,-11],[9.3,-14],[8.9,-19]);trail([19.5,-10.8],[23.6,-11.3],[28,-10.4],[31,-10.9]);trail([-21,-15],[-18.9,-15.4],[-15.2,-14.8],[-14.6,-11.3]);
  // куча после трактора и сам трактор
- go(20.4,-19.2);heap(0,0,4.6,2.9,2.1,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-3,1.1,2.1,1.6,1,{rough:.3,dirt:.08});heap(3.4,.6,1.7,2,1.2,{rough:.3});solid(20.4,-19.2,7.6,4.4,2.1,'snow');
+ const big=[];go(20.4,-19.2);heap(0,0,4.6,2.9,2.1,{flat:1.7,rough:.3,dirt:.09,n:20,m:7,big});heap(-3,1.1,2.1,1.6,1,{rough:.3,dirt:.08,big});heap(3.4,.6,1.7,2,1.2,{rough:.3,big});solid(20.4,-19.2,7.6,4.4,2.1,'snow');hill(big);
  tractor(13.4,-18.3,-1.32,0x2f62a6);solid(13.4,-18.3,3.6,2.4,2.4);
  // уголок у гаража: ракушки, машина на вечной стоянке, покрышки
  for(const [z,c] of [[26.6,0x55705f],[29.7,0x7d4a38],[32.8,0x5a6c80]])shell(23,z,-Math.PI/2,c);solid(23,29.7,5.1,8.9,2.1);
@@ -551,7 +587,7 @@ function square(){
  for(let k=0;k<7;k++)block(wood,0,.3+k*.28,-4.35+k*.35,1.4,.06,.28);block(0xc24a35,0,3.3,-2.1,2.1,.34,.06);cap(2.1,.08,.12,3.47,{z:-2.1,hang:.03,sag:.02});
  garland([-.95,3.1,-.1],[.95,3.1,-.1],6,.1,.34);for(const s of [-1,1])heap(s*1.5,3.4,.9,4.6,.65,{flat:1.7});
  // снег, который сгребли с площади
- go(152,-152);heap(0,0,4.6,4.4,2.5,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-4.6,1.4,2.4,2,1.2,{rough:.3,dirt:.08});heap(1.2,5,2,2.8,1.3,{rough:.3});solid(152,-152,7,7,2.5,'snow');
+ const big=[];go(152,-152);heap(0,0,4.6,4.4,2.5,{flat:1.7,rough:.3,dirt:.09,n:20,m:7,big});heap(-4.6,1.4,2.4,2,1.2,{rough:.3,dirt:.08,big});heap(1.2,5,2,2.8,1.3,{rough:.3,big});solid(152,-152,7,7,2.5,'snow');hill(big);
  const edge=(a,b)=>{let run=[];const l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(l/1.5),end=()=>{if(run.length>3)bank(run,2.3,.85,{rough:.4,dirt:.08});run=[]};
   for(let k=0;k<=n;k++){const x=mix(a[0],b[0],k/n),z=mix(a[1],b[1],k/n);if(roads.some(r=>(r.x!==120||r.z!==-120)&&Math.abs(x-r.x)<r.w+1&&Math.abs(z-r.z)<r.d+1)||obstacles.some(o=>Math.abs(x-o.x)<o.w+1.4&&Math.abs(z-o.z)<o.d+1.4))end();else run.push([x,z])}end()};
  edge([156,-144],[156,-90]);edge([133,-157.4],[146,-157.4]);edge([134,-83.4],[156,-83.4]);edge([84,-109],[84,-84]);edge([84,-131],[84,-142]);
@@ -570,7 +606,7 @@ function yards(){
    laundry(x-a*27.2,z,Math.PI/2);trail([x-a*22,z-12],[x-a*26,z-6],[x-a*26.4,z+3])
   }else{
    carpetRack(x+a*27,z+3,a*-Math.PI/2);trail([x+a*24.6,z-9],[x+a*25.8,z-3],[x+a*25.9,z+2.4]);trail([x+a*25.8,z+3.6],[x+a*25,z+7],[x+a*24,z+11]);
-   go(x-a*27.1,z);heap(0,0,1.9,4.4,1.7,{flat:1.7,rough:.32,dirt:.07,n:20,m:6});solid(x-a*27.1,z,3,7,1.7,'snow')
+   const big=[];go(x-a*27.1,z);heap(0,0,1.9,4.4,1.7,{flat:1.7,rough:.32,dirt:.07,n:20,m:6,big});solid(x-a*27.1,z,3,7,1.7,'snow');hill(big)
   }
   if(id===0||id===3){snowman(x-a*13,z+a*3.4,a*.9);trail([x-a*12.4,z+a*4.6],[x-a*9.6,z+a*7.4],[x-a*3,z+a*12.6])}
   // тропинки от подъездов через двор
@@ -605,7 +641,7 @@ function streets(){
   flush()
  }
  // тупики улиц: сюда трактор сдвигает снег
- for(const [x,z] of [[0,133.4],[133.4,0],[-133.4,0]]){const a=x===0;go(x,z);heap(0,0,a?7.6:2.9,a?2.9:7.6,2.3,{flat:1.8,rough:.3,dirt:.09,n:24,m:7});solid(x,z,a?12.5:4,a?4:12.5,2.3,'snow');go(x+(a?5.5:-1),z+(a?-1:5.5));heap(0,0,2.6,2.6,1.3,{rough:.35,dirt:.08})}
+ for(const [x,z] of [[0,133.4],[133.4,0],[-133.4,0]]){const a=x===0,big=[];go(x,z);heap(0,0,a?7.6:2.9,a?2.9:7.6,2.3,{flat:1.8,rough:.3,dirt:.09,n:24,m:7,big});solid(x,z,a?12.5:4,a?4:12.5,2.3,'snow');go(x+(a?5.5:-1),z+(a?-1:5.5));heap(0,0,2.6,2.6,1.3,{rough:.35,dirt:.08,big});hill(big)}
  // провода между фонарями
  const top=([x,z])=>[bulbs12.find(b=>b.position.x===x&&b.position.z===z).userData.lamp,x,7.5,z],run=(a,b)=>spans24.push({a:top(a),b:top(b),n:8,sag:Math.hypot(b[0]-a[0],b[1]-a[1])*.018});
  for(const j of [-120,0,120])for(const d of [[-90,-60],[-60,-30],[30,60],[60,90]]){run([j+10,d[0]],[j+10,d[1]]);const f=i=>Math.abs(i)===60?i+4:i;run([f(d[0]),j-10],[f(d[1]),j-10])}
@@ -890,8 +926,8 @@ const steps={max:260,next:0,x:NaN,z:NaN,side:1};
 let prints;
 function surface(x,z){
  const away=Math.hypot(x-state.x,z-state.z),near=1-ease(away,11,18),cover=mix(.105,driftDepth(x,z),1-ease(away,24,64)),pressed=ease(snowSample(x,z),.015,.87),town=Math.max(Math.abs(x),Math.abs(z))<130;
- if(town&&inRoad(x,z))return .004+cover-Math.max(0,cover-.012)*pressed*near;
- const r=projectRoad(x,z).dist;if(town)return -.01;
+ if(town&&inRoad(x,z)&&!heaps22.top(x,z))return .004+cover-Math.max(0,cover-.012)*pressed*near;
+ const r=projectRoad(x,z).dist;if(town)return heaps22.top(x,z)||-.01;
  const h=terrain46(x,z);return cover*(1-ease(r,5.1,7.2))*(1-pressed*near)+h-Math.max(0,h)*.46*pressed*near
 }
 function walkPrints(){
@@ -934,12 +970,12 @@ function finish(){
  prints=new G.InstancedMesh(one,soft(tex(64,128,g=>shoe(g,32,62,46,112))),steps.max);prints.count=0;prints.frustumCulled=false;prints.renderOrder=3;prints.receiveShadow=true;scene.add(prints);
  buildFX()
 }
-function build(){roofs();crossroads();square();yards();homesteads();boiler();streets();forestStops();windows();finish()}
+function build(){roofs();crossroads();square();yards();homesteads();boiler();streets();forestStops();windows();finish();buildHills()}
 function frame(dt,now){
  const d=day12.value,f=1-Math.exp(-dt*.6),w=fx.wind.value;
  fx.t.value=now/1000%5000;fx.day.value=d;fx.gold.value=gold12.value;fx.haze.value.copy(scene.fog.color);fx.thick.value=scene.fog.density;
  w.x+=(weather.wind.x-w.x)*f;w.y+=(weather.wind.z-w.y)*f;
- walkPrints();
+ walkPrints();frameHills(now);
  if(now<nextLook)return;nextLook=now+350;
  // Далёкое прячем там, где туман уже съел его целиком.
  const x=cam.position.x,z=cam.position.z,far=Math.min(economy?125:240,1.8/scene.fog.density);
@@ -955,5 +991,5 @@ function lamp(x,z,out){
  const a=lightMesh.geometry.attributes.at;
  lights.forEach((l,i)=>{const w=out?0:l[3];if(l[4]==='#ffa552'&&Math.hypot(l[0]-x,l[2]-z)<5&&a.getW(i)!==w){a.setW(i,w);a.needsUpdate=true}})
 }
-return {build,frame,sites,walls,blocks,lower,surface,lamp}
+return {build,frame,sites,walls,hills,blocks,lower,surface,lamp}
 })();
