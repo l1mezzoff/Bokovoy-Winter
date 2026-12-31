@@ -2,7 +2,9 @@
 
 Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери ВАЗ-2107 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
 
-Текущая версия: **0.52 • Свет в гараже**. Это прототип.
+Текущая версия: **0.53 • Фонк**. Это прототип.
+
+Радио в машине играет фонк и биты для дрифта: десять треков вперемешку. Включи его в меню: «Настройки» → «Радио в машине». Громкость меняет «Звук улицы».
 
 Toyota Supra Mk4 стоит 100 000 ₽ в ноутбуке (N → Авто). Задний привод, 395 л.с. с первой турбиной, заводское антикрыло и сборка из 160 деталей.
 
@@ -76,12 +78,14 @@ N → Гараж открывает улучшение деревянного б
   - `porsche-data.js` — модель Porsche 911, её лицензия в `PORSCHE-LICENSE.txt`
   - `sedans-data.js` — модели Mark II, Chaser, ВАЗ-2107 и Supra, их авторы и лицензия в `CARS-LICENSE.txt`
   - `taiga.png`, `bough.png` — деревья и ветки
+  - `radio-*.ogg` — музыка радио, авторы и лицензии в `MUSIC-LICENSE.txt`
   - остальные `.js` и `.dll` — готовые библиотеки, их не меняем
 - `launcher/` — исходник запускалки `Bokovoy.exe`, она открывает окно с игрой
   - `Bokovoy.cs` — код на C#
   - `build.bat` — собирает `Bokovoy.exe` и `Bokovoy-Fast.exe`; нужен, только если менялся `Bokovoy.cs`
 - `source/cars/` — исходные модели Mark II, Chaser, ВАЗ-2107 и Supra
 - `tools/pack-sedans.mjs` — собирает из них `sedans-data.js`; нужен Node.js и только если менялись модели
+- `tools/pack-music.mjs` — готовит треки радио из исходных mp3; нужны Node.js и ffmpeg
 - `tools/check-drive.mjs`, `tools/check-impact.mjs` — проверки езды, ударов и сети в числах; запускай после правок `drive.js`, `impact.js` и `game.js`, нужен Node.js
 - `docs/` — исследования и планы: что улучшить в физике и картинке
 - `КАК-ОБНОВЛЯТЬ.md` — как выложить новую версию
@@ -90,6 +94,7 @@ N → Гараж открывает улучшение деревянного б
 
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
 - Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
+- Музыка радио — [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/) и [Play House](https://freemusicarchive.org/music/play-house/single/phonk-time/), CC0; [AurosonMusic](https://freemusicarchive.org/music/aurosonmusic/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Moonwalk, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Громкость выровнена, тишина по краям убрана. Список треков со ссылками — в [MUSIC-LICENSE.txt](Bokovoy/MUSIC-LICENSE.txt).
 - Шрифты меню — [Russo One](https://fonts.google.com/specimen/Russo+One) автора Jovanny Lemonad и [Dela Gothic One](https://github.com/syakuzen/DelaGothic) авторов The Dela Gothic Project, [SIL OFL 1.1](https://openfontlicense.org). Тексты лицензий — в [FONTS-LICENSE.txt](Bokovoy/FONTS-LICENSE.txt).
 - Кузова, салоны и колёса четырёх машин, все по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Модели разделены на панели и доработаны для игры, список изменений — в [CARS-LICENSE.txt](Bokovoy/CARS-LICENSE.txt).
   - Mark II — [«Toyota Mark II Jzx100»](https://sketchfab.com/3d-models/toyota-mark-ii-jzx100-383483429d0e43378b7e049804b08fc4) автора own.guest

@@ -1,0 +1,18 @@
+Музыка радио: файлы radio-*.ogg. Игра её не продаёт и не присваивает, права остаются у авторов.
+Изменения во всех треках: убрана тишина по краям, выровнена громкость, формат Opus 96 кбит/с. «ONLY HUMAN» закончен раньше, перед долгой тишиной.
+
+CC0 1.0, общественное достояние — https://creativecommons.org/publicdomain/zero/1.0/
+  radio-phonk-ish.ogg      HoliznaCC0 — Phonk ish       https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/phonk-ish/
+  radio-phonk-remix.ogg    HoliznaCC0 — Phonk Remix     https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/phonk-remix/
+  radio-pantheon.ogg       HoliznaCC0 — Pantheon        https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/pantheon/
+  radio-only-human.ogg     HoliznaCC0 — ONLY HUMAN      https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/only-human/
+  radio-re-adjustment.ogg  HoliznaCC0 — Re Adusjtment   https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/re-adusjtment/
+  radio-phonk-time.ogg     Play House — Phonk Time      https://freemusicarchive.org/music/play-house/single/phonk-time/
+
+Creative Commons Attribution 4.0 (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+  radio-night-drive.ogg    AurosonMusic — Night Drive - Trap Beat   https://freemusicarchive.org/music/aurosonmusic/single/night-drive-trap-beat/
+
+Creative Commons Attribution 3.0 (CC BY 3.0) — https://creativecommons.org/licenses/by/3.0/
+  radio-low-slow.ogg       Moonwalk — Low & Slow (Phonk Hip-Hop Beat)            https://archive.org/details/jamendo-525521
+  radio-hazy-highways.ogg  Moonwalk — Hazy Highways (Phonk Hip-Hop Beat)         https://archive.org/details/jamendo-525525
+  radio-leanin-meanin.ogg  Moonwalk — Leanin' & Meanin' (Phonk Hip-Hop Beat)     https://archive.org/details/jamendo-525526
