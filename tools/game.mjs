@@ -18,7 +18,7 @@
 // open({built:false}) новый игрок в гараже; иначе все машины собраны
 // open({storage})     что положить в localStorage до запуска: {ключ: строка}. Так проверяются старые сохранения
 // open({dir})         другая папка Bokovoy, например из прошлой версии: сравнить «до» и «после» в одном заходе
-// open({life})        сколько секунд окну можно жить, 300
+// open({life})        сколько секунд окну можно жить с мига, когда игра открылась, 300. На занятом компьютере она открывается долго
 // game.errors         ошибки страницы: исключения, console.error и файлы, которых нет
 // game.press('KeyR')  нажать и отпустить; game.hold('KeyW') — держать до следующего hold(), hold('') — отпустить всё
 // game.wait(2)        подождать 2 секунды по кадрам игры
@@ -57,24 +57,29 @@ async function shut(profile){
 // Отдельная программа. Держит соединение с проверкой: проверка закончилась любым способом — соединение рвётся.
 // Запускается через посредника, который сразу выходит: иначе taskkill /T вместе с проверкой снял бы и сторожа.
 if(process.argv[2]==='--guard-start'){spawn(process.execPath,[ME,'--guard',...process.argv.slice(3)],{detached:true,stdio:'ignore',windowsHide:true}).unref();process.exit(0)}
+// Срок life идёт с мига, когда игра открылась: об этом сообщает «!» в соединении. На само открытие есть своё время, OPENING секунд.
+const OPENING=180;
 if(process.argv[2]==='--guard'){
  const [,,,port,profile,life]=process.argv;
- await new Promise(end=>{const q=http.get('http://127.0.0.1:'+port+'/alive',r=>{r.resume();r.on('close',end)});q.on('error',end);setTimeout(end,life*1000)});
+ await new Promise(end=>{
+  let timer=setTimeout(end,OPENING*1000);
+  const q=http.get('http://127.0.0.1:'+port+'/alive',r=>{r.on('data',d=>{if(String(d).includes('!')){clearTimeout(timer);timer=setTimeout(end,life*1000)}});r.on('close',end)});q.on('error',end)
+ });
  if(fs.existsSync(profile))await shut(profile);
  process.exit(0)
 }
 
 function serve(dir,errors){
- const root=path.resolve(dir)+path.sep;let guard;const guarded=new Promise(ok=>guard=ok);
+ const root=path.resolve(dir)+path.sep;let guard,line;const guarded=new Promise(ok=>guard=ok);
  const srv=http.createServer((q,r)=>{
   let url=decodeURIComponent(q.url.split('?')[0]);if(url==='/')url='/index.html';
-  if(url==='/alive'){r.writeHead(200);r.write('.');return guard()}
+  if(url==='/alive'){line=r;r.writeHead(200);r.write('.');return guard()}
   if(url==='/empty'){r.writeHead(200,{'content-type':MIME['.html']});return r.end('<!doctype html>')}
   const f=path.resolve(root+url);
   if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){if(!MAYBE.includes(url))errors.push('нет файла '+url);r.writeHead(404);return r.end()}
   r.writeHead(200,{'content-type':MIME[path.extname(f)]||'application/octet-stream','cache-control':'no-store'});fs.createReadStream(f).pipe(r)
  });
- return new Promise(ok=>srv.listen(0,'127.0.0.1',()=>ok({port:srv.address().port,guarded,stop(){srv.close();srv.closeAllConnections()}})))
+ return new Promise(ok=>srv.listen(0,'127.0.0.1',()=>ok({port:srv.address().port,guarded,opened(){line.write('!')},stop(){srv.close();srv.closeAllConnections()}})))
 }
 
 // Все детали всех машин стоят. Номеров больше, чем деталей: лишние игра пропускает.
@@ -126,7 +131,7 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
   await send('Runtime.enable');await send('Page.enable');await send('Inspector.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   // Сохранение кладём с пустой страницы того же адреса, чтобы файлы игры отдавать как есть.
-  await go('/empty');await run(s=>{for(const k in s)localStorage.setItem(k,s[k])},{...(built?BUILT:{}),...storage});await go('/');
+  await go('/empty');await run(s=>{for(const k in s)localStorage.setItem(k,s[k])},{...(built?BUILT:{}),...storage});await go('/');srv.opened();
 
   let held=[];
   const key=(type,code)=>send('Input.dispatchKeyEvent',{type,code,key:code.replace(/^Key/,'').toLowerCase(),windowsVirtualKeyCode:vk(code)});

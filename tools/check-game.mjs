@@ -12,7 +12,7 @@ const ends={
  async throw(){const g=await open({w:640,h:360});console.log('профиль '+g.profile);await g.run('1');throw new Error('нарочно')},
  // Ждёт вечно, пока её не оборвут.
  async hang(){const g=await open({w:640,h:360});console.log('профиль '+g.profile);await g.run(()=>new Promise(()=>{}),{limit:600})},
- // Забыта: окно должно закрыться само, когда выйдет его время.
+ // Забыта: окно должно закрыться само, когда выйдет его время. Время идёт с мига, когда игра открылась.
  async forget(){const g=await open({w:640,h:360,life:20});console.log('профиль '+g.profile);await g.run(()=>new Promise(()=>{}),{limit:600})}
 };
 if(process.argv[2]){await ends[process.argv[2]]();process.exit(0)}
@@ -32,10 +32,12 @@ async function ending(name,scenario,stop){
  const profile=await new Promise(done=>{let text='';p.stdout.on('data',d=>{const m=(text+=d).match(/профиль (.+)/);if(m)done(m[1].trim())});out.then(()=>done(''))});
  if(!profile)return[name,false,'окно не открылось'];
  // Сценарий с ошибкой кончается сразу, его процессы можно не застать.
- const was=scenario==='throw'||alive(profile).includes('msedge.exe');stop?.(p);
- const code=stop?1:await out,v=await vanished(profile,10);return[name,was&&code!==0&&v.gone,v.text]
+ const born=Date.now(),was=scenario==='throw'||alive(profile).includes('msedge.exe');stop?.(p);
+ const code=stop?1:await out,lived=(Date.now()-born)/1000,v=await vanished(profile,10);
+ // Забытая живёт весь свой срок, а не закрывается раньше.
+ const full=scenario!=='forget'||lived>18;return[name,was&&full&&code!==0&&v.gone,v.text+(scenario==='forget'?', прожило '+lived.toFixed(0)+' с':'')]
 }
-// Живёт 20 секунд, поэтому запускается первой и ждёт рядом с остальными.
+// Живёт 20 секунд после открытия, поэтому запускается первой и ждёт рядом с остальными.
 const forgotten=ending('проверка зависла и забыта','forget');
 
 console.log('Игра в скрытом окне');
