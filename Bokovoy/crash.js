@@ -377,6 +377,29 @@ function thrown(at,h,ride,[back,out,up,keep],name){
 // Машина снова целая: ремонт. Чего на ней нет, того и не появится.
 function mend(c){return Object.assign(c,car(c.i),{none:c.none})}
 
+// ---------- Езда после удара ----------
+// Как повреждения меняют езду, таблица плана аварий. Решают накопленные ступени c.zones.
+//   power — доля мощности; bent — перекос передних колёс, рад, > 0 тянет влево; cap — предел скорости, м/с, 0 — без предела
+//   mu — доля сцепления переда и зада; drag — прибавка торможения переда и зада, м/с²
+// У колёс ступени 0–4: увод в градусах в сторону удара и сцепление. RUB — крыло трёт колесо, смятая корма скребёт снег.
+const PULL={F:[0,.4,.8,1.5,1.5],R:[0,0,.4,.8,.8]},GRIP={F:[1,1,.96,.92,.92],R:[1,1,.96,.9,.9]},RUB=.15,RAD=Math.PI/180;
+const CORNERS=['wheelFL','wheelFR','wheelRL','wheelRR'];
+// Где мотор, известно из карты жёстких мест: у Porsche и McLaren он сзади, и слабеет он от удара сзади.
+const motorOf=i=>HARD[i].find(o=>o[0]==='мотор')?.[1]||[0,.6,-1.4];
+function limp(c){
+ const z=c.zones,back=motorOf(c.i)[2]>0,e={power:1,bent:0,cap:0,mu:[1,1],drag:[0,0]},slow=v=>{e.cap=e.cap?Math.min(e.cap,v/3.6):v/3.6},rub=(...axles)=>{for(const a of axles)e.drag[a]=Math.min(2*RUB,e.drag[a]+RUB)};
+ const hot=back?z.rear:z.front;if(hot>1)e.power=hot>2?.55:.85;if(hot>2)slow(80);
+ if((back?z.front:z.rear)>2)rub(back?0:1);if(z.left>2||z.right>2)rub(0,1);if(z.floor>2)rub(0,1);
+ for(const k of CORNERS){
+  const n=z[k],axle=k[5]==='F'?0:1;e.bent+=(k[6]==='L'?1:-1)*PULL[k[5]][n];e.mu[axle]=Math.min(e.mu[axle],GRIP[k[5]][n]);if(n>2)slow(80)
+ }
+ // Потолок на всё вместе: с ним занос держится в обе стороны. Мощность и сцепление ниже своих чисел не падают и так.
+ e.bent=clamp(e.bent,-1.5,1.5)*RAD;return e
+}
+// Те же числа для drive.js: машина из carPhysics.car() и снег под осями. У целой машины не меняется ничего.
+const weaken=(p,e)=>e.power===1&&!e.bent&&!e.cap?p:{...p,tune:p.tune*e.power,bent:e.bent,cap:e.cap};
+const drag=(g,{mu,drag})=>mu[0]===1&&mu[1]===1&&!drag[0]&&!drag[1]?g:{...g,f:{mu:g.f.mu*mu[0],drag:g.f.drag+drag[0]},r:{mu:g.r.mu*mu[1],drag:g.r.drag+drag[1]}};
+
 // ---------- Помятый габарит ----------
 // Целую машину расчёт держит коробкой. Здесь — на сколько металл отошёл от каждой её боковой грани и где теперь точки кузова.
 // Грани: 0 перёд, 1 корма, 2 левый борт, 3 правый. Считается по списку ударов, сама машина этого не помнит.
@@ -1086,6 +1109,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,sway,crush,hit,motion,world,move,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
+return{WHEELS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,limp,weaken,drag,sway,crush,hit,motion,world,move,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
 })();
 if(typeof module==='object')module.exports=carCrash;
