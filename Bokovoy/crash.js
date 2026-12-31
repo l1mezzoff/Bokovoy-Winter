@@ -593,16 +593,16 @@ function move(c,m,a,dt,W){
   list=list.map(o=>{const q=m.nest.find(q=>same(q.o,o));return q?shifted(o,q.n,q.k):o})
  }
  if(m.hull.i!==i||m.hull.m!==a.mass)m.hull={i,m:a.mass,o:impact.body(i,a.mass,a.inertia)};
- const weak=smash(c,m,a,dt,list),broke=weak.map(h=>h.id);list=list.filter(o=>!broke.includes(o.id)&&o.vx===undefined&&!(o.breaks&&again(m.paid,o,m.t)));
+ const v=a.v,side=a.side,weak=smash(c,m,a,dt,list),soft=Math.max(0,...weak.map(h=>h.speed)),broke=weak.map(h=>h.id);list=list.filter(o=>!broke.includes(o.id)&&o.vx===undefined&&!(o.breaks&&again(m.paid,o,m.t)));
  const t=ahead(i,a,dt,list,rivals);
  if(B&&t&&!t.car&&t.o.top>.6&&t.speed>2.8&&(t.speed>hyp(a.v,a.side)*.55||t.speed*3.6>=STEPS[3])){
   const r=begin(i,m,a,W,broke);extend(r,4);
   if(r.hits.some(h=>!h.broke)){m.run=r;m.nest=[];const q=play(c,m,a,dt,W);q.hits.unshift(...weak);q.lost=Math.max(q.lost,...weak.map(h=>h.speed));return q}
  }
- const hits=t&&t.speed>.8?tell(c,m,a,t):[],v=a.v,side=a.side,{hard,snow}=impact.move(a,dt,m.hull.o,list,W.edge,rivals);
- // Кузов клюёт или кренится от удара.
- if(hard>.6){m.sway.vp+=clamp((a.v-v)*.06,-1.2,1.2);m.sway.vr+=clamp((a.side-side)*.07,-1.2,1.2)}
- m.x=a.x;m.z=a.z;return{hard,snow,lost:Math.max(hard,...weak.map(h=>h.speed)),hits:[...weak,...hits]}
+ const hits=t&&t.speed>.8?tell(c,m,a,t):[],{hard,snow}=impact.move(a,dt,m.hull.o,list,W.edge,rivals);
+ // Кузов клюёт или кренится от удара, и от тяжёлого ломкого тоже: от поленницы, снеговика, забора.
+ if(hard>.6||soft>.6){m.sway.vp+=clamp((a.v-v)*.06,-1.2,1.2);m.sway.vr+=clamp((a.side-side)*.07,-1.2,1.2)}
+ m.x=a.x;m.z=a.z;return{hard,snow,lost:Math.max(hard,soft),hits:[...weak,...hits]}
 }
 function play(c,m,a,dt,W){
  const r=m.run,out={hard:0,snow:0,lost:0,hits:[]},p=m.pose;r.tau+=dt;

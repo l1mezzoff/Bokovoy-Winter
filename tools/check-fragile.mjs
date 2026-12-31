@@ -140,7 +140,28 @@ console.log('\nКто сбит, когда вернётся');
 
 // ---------- Заборы, лавки, поленницы, снеговики ----------
 // Вид: название, твёрдое и потеря на 30, 60 и 90 км/ч из таблицы исследования, для машины 1300 кг.
-const YARD={fence:['забор',{hw:1.6,hl:.1,top:1.1},[3,4,5]]};
+const YARD={
+ fence:['забор',{hw:1.6,hl:.1,top:1.1},[3,4,5]],board:['борт катка',{hw:1.9,hl:.07,top:1.1},[3,5,7]],bench:['лавка',{hw:1.175,hl:.305,top:1.15},[3,5,7]],
+ snowman:['снеговик',{r:.5,top:1.8},[4,7,11]],logs:['поленница',{hw:1.4,hl:.4,top:1.4},[10,21,32]],rack:['сушилка',{hw:3.45,hl:.1,top:2.1},[2,3,4]]
+};
+// Предмет с картинкой из ящиков, как в игре: несколько вершин в общей сетке. Части — bits: true, а gone — та, что пропадает.
+const BOXES={
+ fence:[...Array(11)].map((_,k)=>[-1.45+k*.29,.51,0,.06,.51,.014]),board:[[-1.4,.55,0,.47,.5,.07],[-.47,.55,0,.46,.5,.07],[.47,.55,0,.46,.5,.07],[1.4,.55,0,.47,.5,.07]],
+ bench:[...[-.177,0,.177].map(z=>[0,.565,z,1.17,.037,.076]),...[.82,1.01].map(y=>[0,y,.257,1.17,.08,.04]),[-.87,.32,0,.055,.32,.25],[.87,.32,0,.055,.32,.25]],
+ snowman:[[0,.48,0,.5,.48,.5,'gone'],[0,1.12,0,.36,.35,.36,'gone'],[0,1.6,0,.25,.24,.25],...[...Array(14)].map((_,k)=>[.25*Math.sin(k*2.4),.3+k*.07,.25*Math.cos(k*2.4),.11+k%3*.03,.1+k%3*.03,.11+k%3*.03])],
+ logs:[...Array(105)].map((_,k)=>[-1.1+k%15*.155,.12+Math.floor(k/15)*.135,0,.07,.07,.27]),
+ rack:[[-3.4,1.1,0,.045,1.1,.045],[3.4,1.1,0,.045,1.1,.045],[-3.4,2.1,0,.03,.03,.75],[3.4,2.1,0,.03,.03,.75],[0,1.3,0,.7,.65,.02]]
+};
+function drawn(w,list){
+ const P=[],store={},I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],items=list.map(([kind,o])=>w.add(kind,o,()=>{
+  const s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0);
+  for(const [x,y,z,a,b,d,gone] of BOXES[kind])w.more(kind==='rack'?w.part:w.bit(!!gone),()=>{const from=P.length/3;for(const i of [-a,a])for(const j of [-b,b])for(const k of [-d,d])P.push(o.x+(x+i)*c+(z+k)*s,y+j,o.z+(z+k)*c-(x+i)*s);w.note(store,from,8)})
+ }));
+ const attr=()=>({array:Float32Array.from(P),count:P.length/3,sent:0,addUpdateRange(a,n){this.sent++},needsUpdate:false}),mesh={geometry:{attributes:{position:attr(),normal:attr()}},matrixWorld:{elements:I},userData:{pieces:store.pieces}};
+ w.start([{traverse:f=>f(mesh)}]);w.V=mesh.geometry.attributes.position;w.was=Float32Array.from(P);return items
+}
+// Восемь вершин ящика: середина, низ и верх.
+const crate=(w,i)=>{const p=[0,0,0];let low=1e9,high=-1e9;for(let k=i*24;k<i*24+24;k+=3){for(let j=0;j<3;j++)p[j]+=w.V.array[k+j]/8;low=Math.min(low,w.V.array[k+1]);high=Math.max(high,w.V.array[k+1])}return{p,low,high}};
 // Забор вдоль x: пролёты по 3,2 м, один ряд. at — где он стоит, z.
 const paling=(n=5,at=-6,kind='fence')=>{const w=town();for(let k=0;k<n;k++)w.add(kind,{x:(k-(n-1)/2)*3.2,z:at,hw:1.6,hl:.1,top:1.1,row:'забор 1'});w.start();return w};
 console.log('\nЗабор');
@@ -157,5 +178,69 @@ console.log('\nСколько отнимает двор');
 for(const [kind,[name,o,want]] of Object.entries(YARD)){
  const got=[30,60,90].map(kmh=>cars.slice(0,7).flatMap(i=>[0,.6,1.6].map(off=>{const w=kind==='fence'?paling():(w=>(w.add(kind,{x:0,z:-6,...o}),w.start(),w))(town());return ride(w,i,{kmh,off:Math.min(off,(o.hw||o.r)+.5)}).gone*I.bodies[i].m/1300})));
  ok(name+': потеря как в таблице',got.every((q,k)=>q.every(v=>v>want[k]*.75&&v<want[k]*1.25)),got.map((q,k)=>want[k]+' → '+f(Math.min(...q))+'–'+f(Math.max(...q))).join(', '))
+}
+console.log('\nРассыпается');
+for(const kind of ['fence','board','bench','logs','snowman']){
+ const [name,o]=YARD[kind],size=BOXES[kind].length;let inside=0,under=1e9,air=0,late=0,far=0,n=0,jump=0,steps=0,parts=0;
+ for(const i of [0,3,5])for(const kmh of [45,70,110])for(const off of [-.8,0,.7])for(const slip of [0,.6])for(const yaw of [0,.4]){
+  const w=town(),[item]=drawn(w,[[kind,{x:0,z:-6,yaw,...o}]]),car=ride(w,i,{kmh,off,slip,sec:2.5}),rec=[...w.down.values()][0];if(!rec||rec.turn!==undefined)continue;n++;
+  // Второй раз те же удары, но с картинкой: ride() только считает.
+  const B=I.bodies[i];let was=null,over=0;
+  for(const q of car.row){
+   if(q.t*1000<rec.at)continue;const t=q.t-rec.at/1000;w.frame(q.t*1000);if(!over&&item.still)over=t;
+   const s=Math.sin(q.yaw),c=Math.cos(q.yaw),now=BOXES[kind].map((b,k)=>b[6]?null:crate(w,k));steps+=now.length;
+   now.forEach((b,k)=>{
+    if(!b)return;under=Math.min(under,b.low);const X=b.p[0]-q.x,Z=b.p[2]-q.z;
+    if(t>.12&&Math.abs(X*c-Z*s)<B.hw-.2&&Math.abs(X*s+Z*c-B.off)<B.hl-.2&&b.p[1]>.45)inside++;
+    if(was?.[k])jump=Math.max(jump,Math.hypot(...b.p.map((v,j)=>v-was[k].p[j]))/DT/(kmh/3.6*1.7+7))
+   });was=now
+  }
+  for(let t=2.5;t<8;t+=.02)w.frame(rec.at+t*1000);late=Math.max(late,over||(item.still?2.5:9));
+  BOXES[kind].forEach((b,k)=>{if(b[6])return;const q=crate(w,k);air=Math.max(air,q.low);far=Math.max(far,Math.hypot(q.p[0],q.p[2]+6))});parts=size
+ }
+ ok(name+': части не висят и не под снегом',n>60&&under>-.02&&air<.03,parts+' частей, '+f(under*100)+' и '+f(air*100)+' см');
+ ok(name+': части не летят сквозь машину',inside<steps*.004,'внутри кузова '+f(inside/steps*100,2)+' % времени');
+ ok(name+': ложатся за секунды, без рывков, недалеко',late<4&&jump<1.6&&far<45,f(late)+' с, до '+f(far)+' м')
+}
+{
+ // Тот же удар у друга, возврат, работа видеокарты.
+ const o={x:2,z:-6,yaw:.4,...YARD.logs[1]},[p,q]=[town(),town()].map(w=>{drawn(w,[['logs',{...o}],['bench',{x:9,z:-6,...YARD.bench[1]}]]);return w});ride(p,0,{kmh:70,x:2,sec:1});
+ const rec=p.down.get(101);q.put(JSON.parse(JSON.stringify(rec)));let same=0;
+ for(const t of [0,.2,.6,1.3,6]){for(const w of [p,q])w.frame(rec.at+t*1000);if(p.V.array.every((v,k)=>v===q.V.array[k]))same++}
+ ok('у друга по записи каждая часть лежит там же',same===5&&!!rec&&Object.values(rec).every(Number.isFinite),JSON.stringify(rec));
+ p.V.sent=0;q.down.clear();const [r]=[town()];drawn(r,[['logs',{...o}]]);ride(r,0,{kmh:70,x:2,sec:1});r.V.sent=0;r.frame(r.down.get(101).at+300);ok('сто частей уходят видеокарте одним куском за кадр',r.V.sent===1,r.V.sent+'');
+ p.frame(rec.at+6*60e3);ok('через пять минут всё целое, вершина в вершину',!p.down.size&&p.V.array.every((v,k)=>v===p.was[k])&&p.near(2,-6,.5)[0]?.id===101)
+}
+
+console.log('\nЛавку сдвигает, и она остаётся твёрдой');
+{
+ const B=YARD.bench[1],one=(kmh,o={},more,opt)=>{const w=town(more),[item]=drawn(w,[['bench',{x:0,z:-6,...B,...o}]]);return{w,item,r:ride(w,0,{kmh,sec:20/kmh,...opt})}},end=(w,t=9e3)=>{for(let k=0;k<=t;k+=50)w.frame(k)};
+ const slid=[15,25,35].map(kmh=>one(kmh)),at=slid.map(({w,item})=>{end(w);return item.spot});
+ ok('медленнее 40 км/ч едет целой, быстрее ломается',at.every((s,k)=>s&&s.z<-6.2&&slid[k].w.list.length===1&&slid[k].w.list[0]===s)&&!one(60).item.spot&&!one(60).w.list.length,at.map(s=>f(-6-s.z)).join(', ')+' м');
+ const bench=slid[1],box=[...Array(7)].map((_,k)=>crate(bench.w,k)),mid=box.reduce((s,b)=>[s[0]+b.p[0]/7,s[1]+b.p[2]/7],[0,0]);
+ ok('картинка там же, где твёрдое, и на снегу',Math.hypot(mid[0]-at[1].x,mid[1]-at[1].z)<.25&&Math.abs(Math.min(...box.map(b=>b.low)))<.001,f(Math.hypot(mid[0]-at[1].x,mid[1]-at[1].z)*100)+' см');
+ // Второй удар: по уже сдвинутой, медленно и быстро.
+ const again=kmh=>{const {w,item}=one(25);end(w);const s=item.spot,z=s.z,first=[...w.down.values()][0];const c=C.car(0),m=C.motion(),W=C.world({solids:w.near}),a={x:s.x,z:z+4,yaw:0,v:kmh/3.6,side:0,spin:0,steer:0};let n=0;for(let t=0;t<.5;t+=DT)for(const h of C.move(c,m,a,DT,W).hits)if(h.broke&&w.knock(h,a,1e4+t*1000,I.bodies[0]))n++;for(let k=0;k<6e3;k+=50)w.frame(1.05e4+k);return{w,item,z,n,first}};
+ const slow=again(25),fast=again(80);
+ ok('сдвинутую толкает дальше, а быстрый удар ломает',slow.n>0&&slow.item.spot?.z<slow.z-.2&&slow.w.list.length===1&&fast.n===1&&!fast.item.spot&&!fast.w.list.length&&crate(fast.w,0).p[2]<fast.z,f(slow.z-slow.item.spot?.z)+' м');
+ fast.w.frame(7*60e3);slow.w.frame(7*60e3);ok('возвращается домой целой',[slow,fast].every(({w,item})=>!item.spot&&w.list.length===1&&w.list[0].x===0&&w.list[0].z===-6&&w.V.array.every((v,k)=>v===w.was[k])));
+ // Стена позади: лавка упирается, в стену не входит.
+ const wall=(z,yaw=0)=>({x:0,z,hw:6,hl:.3,top:3,yaw,kind:'wall',id:7});let into=0,n=0;
+ for(const z of [-7,-7.6,-8.5,-10])for(const yaw of [0,.3])for(const off of [-1,0,.8])for(const kmh of [20,35]){const {w,item}=one(kmh,{yaw:.2},[wall(z,yaw)],{off});n++;end(w);if(item.spot&&I.boxBox(item.spot,wall(z,yaw)))into++}
+ ok('упирается в стену, а не проходит в неё',!into,n+' ударов, внутри '+into);
+ // Машина за ней едет, лавка едет впереди. Одно и то же место они не занимают.
+ let deep=0;for(const kmh of [15,30,38])for(const off of [-1.4,-.5,0,1])for(const slip of [0,.8]){const w=town(),[item]=drawn(w,[['bench',{x:0,z:-6,...B}]]),c=C.car(0),m=C.motion(),W=C.world({solids:w.near}),V=kmh/3.6,a={x:off,z:-1,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0};
+  for(let t=0;t<2;t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke)w.knock(h,a,t*1000,I.bodies[0]);w.frame(t*1000);if(item.spot){const q=I.boxBox({...I.bodies[0],x:a.x,z:a.z,yaw:a.yaw},item.spot);if(q)deep=Math.max(deep,...q.P.map(p=>p.p))}}}
+ ok('машина толкает её перед собой, а не проезжает насквозь',deep<.3,'глубже всего '+f(deep*100)+' см')
+}
+
+console.log('\nГнётся и рассыпается кучей');
+{
+ const w=[30,60,110].map(kmh=>{const w=town(),[item]=drawn(w,[['rack',{x:0,z:-6,yaw:.3,...YARD.rack[1]}]]),r=ride(w,0,{kmh,off:.5,slip:.4});for(let t=0;t<4e3;t+=20)w.frame(t);return{w,item,r,rec:[...w.down.values()][0],low:Math.min(...BOXES.rack.map((_,k)=>crate(w,k).low)),high:Math.max(...BOXES.rack.map((_,k)=>crate(w,k).high))}});
+ ok('сушилка гнётся на месте, под снег не уходит',w.every(({w,rec,low,high})=>rec?.bend>.8&&rec.way===0&&!w.list.length&&low>-.07&&high<1.7),w.map(q=>f(q.rec.bend*57.3,0)+'°, верх '+f(q.high)+' м').join('; '));
+ // Куча у гаража: девять покрышек в трёх стопках. Одна потеря на всю кучу, как в исследовании.
+ const heap=()=>{const w=town();for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)w.add('tyre',{x,z:z-6,r:.33,top:n*.21,row:'покрышки'});w.start();return w};
+ const all=[30,60,90].flatMap(kmh=>[-.6,0,.4,1].flatMap(off=>[0,.7].map(slip=>ride(heap(),0,{kmh,off,slip}))));
+ ok('куча покрышек отнимает до 1 км/ч, а не за каждую',all.every(r=>r.gone<1&&r.w.down.size>3&&r.hard===0),'до '+f(Math.max(...all.map(r=>r.gone)),2)+' км/ч, сбито '+Math.min(...all.map(r=>r.w.down.size))+'–'+Math.max(...all.map(r=>r.w.down.size)))
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0);
