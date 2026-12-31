@@ -481,5 +481,26 @@ addEventListener('pageshow',wakeSound);
 addEventListener('pointerdown',wakeSound,true);
 addEventListener('keydown',wakeSound,true);
 addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05);player.pause()});
-return{start,frame,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
+// Короткая проба в меню. Основной канал мотора на паузе отключён.
+let previewUntil=0;
+function testMotor(button){
+ if(performance.now()<previewUntil)return;
+ previewUntil=performance.now()+2400;
+ const level=gameMenu.motorVolume;
+ button.textContent=level?'Стартер и мотор…':'Мотор на нуле';
+ setTimeout(()=>button.textContent='Проверить звук',2400);
+ if(!level)return;
+ try{
+  start();
+  const bus=vol(.65*level,G.wallM),now=audio.currentTime;
+  shot(sound('starter'),bus,.42);
+  const src=audio.createBufferSource(),env=vol(0,bus);
+  src.buffer=sound('pops '+kindOf(save.index));src.loop=true;
+  src.playbackRate.setValueAtTime(.65,now+.65);src.playbackRate.linearRampToValueAtTime(1.45,now+1.6);
+  env.gain.setTargetAtTime(.42,now+.65,.08);env.gain.setTargetAtTime(0,now+1.8,.08);
+  src.connect(env);src.onended=()=>bus.disconnect();src.start(now+.65);src.stop(now+2.35);
+  setTimeout(()=>{if(audio.state!=='running')button.textContent='Звук приостановлен'},350)
+ }catch{button.textContent='Ошибка запуска звука'}
+}
+return{start,frame,testMotor,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();

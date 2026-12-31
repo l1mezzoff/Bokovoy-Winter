@@ -56,7 +56,7 @@ const PANEL={
  crew:()=>peer?'<p>'+(host?'Назови этот код друзьям и не выходи из игры до конца заезда.':'Ты в комнате друга. Нажми «Продолжить» и садись за руль.')+'</p><div class="code">'+room+'</div><button class="wide" data-c data-do="leave">Выйти из комнаты</button>'
   :'<p>Один создаёт комнату и называет код. Остальные вводят его здесь.</p><button class="wide hot" data-c data-do="host">Создать комнату</button><div class="join"><input data-c id="code" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Код из 8 символов" aria-label="Код комнаты"><button data-c data-do="join">Войти</button></div><p class="fine">Для связи нужен интернет: PeerJS Cloud и WebRTC. Участникам может быть виден твой IP-адрес, поэтому давай код только знакомым.</p>',
  tune:()=>night44?'<p>Идёт «Тихий рейс». Регулировка откроется, когда сдашь машину. Отказаться от заказа: дважды J в игре.</p><button class="wide" data-c data-do="back">Назад</button>':slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('studs','Шины','Обычные','Шипы','На шипах для заноса удерживай пробел')+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
- cog:()=>slider('help','Помощь в заносе',0,100,10,'%')+slider('motor','Звук мотора',0,100,5,'%')+slider('place','Звук улицы',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+choice('radio','Радио в машине','Выключено','Включено')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
+ cog:()=>slider('help','Помощь в заносе',0,100,10,'%')+slider('motor','Звук мотора',0,100,5,'%')+slider('place','Звук улицы',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+choice('radio','Радио в машине','Выключено','Включено')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<div class="two"><button class="wide" data-c data-do="keys">Клавиши</button><button class="wide" data-c data-do="testMotor">Проверить звук</button></div>',
  keys:()=>'<dl>'+KEYS.map(([k,t])=>'<div><dt>'+k+'</dt><dd>'+t+'</dd></div>').join('')+'</dl>'
 };
 const TITLE={crew:'Друзья',tune:'Регулировка',cog:'Настройки',keys:'Клавиши'},PARENT={keys:'cog'};
@@ -108,6 +108,7 @@ function back(){open=PARENT[open]||'';sound('back');draw()}
 const DO={
  back,
  keys:()=>show('keys'),
+ testMotor:()=>gameSound.testMotor(root.querySelector('[data-do="testMotor"]')),
  light:()=>{sound('open');toggleLights()},
  drift:()=>preset({studs:false,grip:35,gear:4.4,lower:7,kit:true}),
  stock:()=>preset({studs:save.index===mcID,grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
