@@ -205,8 +205,8 @@ function build(){
  g.cars=[0,1].map(()=>{const p=audio.createStereoPanner(),v=vol(0,p),f=filt('lowpass',900,.6,v);p.connect(vol(1,g.others));const h=vol(0,f);white.connect(filt('bandpass',1300,.6,h));return{p:p.pan,v:v.gain,f,h:h.gain,who:null,voice:null}})
 }
 
-// ---------- Радио: фонк и биты вперемешку, без повторов, пока не сыграют все ----------
-const SONGS=['phonk-ish','phonk-remix','pantheon','only-human','re-adjustment','phonk-time','night-drive','low-slow','hazy-highways','leanin-meanin'];
+// ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
+const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','ora-gambori','brazil-mix','phonk-execution','aggressive','badly','drift-rush','drift-phonk','vortex','phonk-night'];
 const player=new Audio();player.preload='auto';
 let queue=[],song='',broken=0,quiet=0;
 function next(){

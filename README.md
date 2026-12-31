@@ -2,9 +2,9 @@
 
 Игра про зимний дрифт и сборку машин в гараже посёлка Берёзовка. Собери ВАЗ-2107 по деталям, зарабатывай на заносах и доставках, покупай новые машины и катайся с друзьями.
 
-Текущая версия: **0.53 • Фонк**. Это прототип.
+Текущая версия: **0.54 • Бразильский фонк**. Это прототип.
 
-Радио в машине играет фонк и биты для дрифта: десять треков вперемешку. Включи его в меню: «Настройки» → «Радио в машине». Громкость меняет «Звук улицы».
+Радио в машине играет бразильский фонк и качающие биты: тринадцать треков вперемешку. Включи его в меню: «Настройки» → «Радио в машине». Громкость меняет «Звук улицы».
 
 Toyota Supra Mk4 стоит 100 000 ₽ в ноутбуке (N → Авто). Задний привод, 395 л.с. с первой турбиной, заводское антикрыло и сборка из 160 деталей.
 
@@ -94,7 +94,7 @@ N → Гараж открывает улучшение деревянного б
 
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
 - Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
-- Музыка радио — [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/) и [Play House](https://freemusicarchive.org/music/play-house/single/phonk-time/), CC0; [AurosonMusic](https://freemusicarchive.org/music/aurosonmusic/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Moonwalk, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Громкость выровнена, тишина по краям убрана. Список треков со ссылками — в [MUSIC-LICENSE.txt](Bokovoy/MUSIC-LICENSE.txt).
+- Музыка радио — [Alex-Productions](https://freemusicarchive.org/music/alex-productions/), [Artur Aravidi](https://freemusicarchive.org/music/artur-aravidi/) и [RSNCE](https://freemusicarchive.org/music/rsnce/), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), только для некоммерческого использования; [DJ Plasmastick](https://freemusicarchive.org/music/dj-plasmastick/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); [BudgetPixel AI](https://budgetpixel.com/background-music/funky-brazilian-phonk-54fb718d), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/) и [Play House](https://freemusicarchive.org/music/play-house/single/phonk-time/), CC0. Громкость выровнена, тишина по краям убрана. Список треков со ссылками — в [MUSIC-LICENSE.txt](Bokovoy/MUSIC-LICENSE.txt).
 - Шрифты меню — [Russo One](https://fonts.google.com/specimen/Russo+One) автора Jovanny Lemonad и [Dela Gothic One](https://github.com/syakuzen/DelaGothic) авторов The Dela Gothic Project, [SIL OFL 1.1](https://openfontlicense.org). Тексты лицензий — в [FONTS-LICENSE.txt](Bokovoy/FONTS-LICENSE.txt).
 - Кузова, салоны и колёса четырёх машин, все по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Модели разделены на панели и доработаны для игры, список изменений — в [CARS-LICENSE.txt](Bokovoy/CARS-LICENSE.txt).
   - Mark II — [«Toyota Mark II Jzx100»](https://sketchfab.com/3d-models/toyota-mark-ii-jzx100-383483429d0e43378b7e049804b08fc4) автора own.guest
