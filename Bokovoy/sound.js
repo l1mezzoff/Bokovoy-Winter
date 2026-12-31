@@ -1,5 +1,6 @@
-// Звуки улицы и машины. Всё синтезируется, звуковых файлов нет.
+// Звуки улицы и машины синтезируются. Файлы есть только у радио: radio-*.ogg, авторы и лицензии в MUSIC-LICENSE.txt.
 // Файл подключён раньше game.js и пользуется его переменными, поэтому работает только после запуска игры.
+// Звук из другой части игры подключается через gameSound.plug(), см. «Дополнительные источники».
 'use strict';
 const gameSound=(()=>{
 let audio=null,G=null;
@@ -131,7 +132,6 @@ const make={
    d[(at*rate|0)+i]+=e*.2*(Math.sin(w)+.45*Math.sin(w*1.2611+1)+.3*Math.sin(w*2.004)+.12*Math.sin(w*3.01))
   }
   low(d,rate,900);far(d,rate,T,.2,7);edges(d,rate,.3,1.4);level(d,0,.5)},8000),
- brush:()=>buffer(.16,d=>{let q=0;for(let i=0;i<d.length;i++){const w=rnd(1,-1);q+=(w-q)*.35;d[i]=(w-q)*Math.exp(-i/RATE/.035)}edges(d,RATE,.004);level(d,0,.3)})
 };
 const baked={},sound=k=>baked[k]??=make[k]();
 
@@ -198,51 +198,161 @@ function build(){
  g.town=vol(0,g.place);wave(50,[1,.8,.25,.35,.1,.12]).connect(filt('lowpass',190,.5,g.town));
 
  // Радио
- g.radio=vol(0,g.out);g.speaker=filt('lowpass',3400,.6,g.radio);g.tuner=wide(filt('highpass',170,.6,g.speaker));
- white.connect(filt('bandpass',2600,.6,vol(.0028,g.tuner)));
+ g.radio=vol(0,g.out);g.speaker=filt('lowpass',14000,.6,g.radio);
+ audio.createMediaElementSource(player).connect(g.speaker);
 
  // Чужие машины
  g.others=vol(0,g.out);
  g.cars=[0,1].map(()=>{const p=audio.createStereoPanner(),v=vol(0,p),f=filt('lowpass',900,.6,v);p.connect(vol(1,g.others));const h=vol(0,f);white.connect(filt('bandpass',1300,.6,h));return{p:p.pan,v:v.gain,f,h:h.gain,who:null,voice:null}})
 }
 
-// ---------- Радио: медленная вещь в ре миноре. Фразы короткие, между ними пауза ----------
-const BEAT=60/74,CHORD={
- Dm:[38,53,57,64],DmC:[36,53,57,64],Bb:[34,53,57,62],Gm:[43,53,58,62],Asus:[45,52,57,62],A:[45,52,55,61],F:[41,52,57,60],C:[40,52,55,60],Am:[45,52,55,60]
-};
-const PART=[
- {bars:['Dm','DmC','Bb','Bb','Gm','Gm','Asus','A'],say:[
-  [[[.5,69,1],[1.5,72,.5],[2,74,3],[5.5,76,.5],[6,74,2]],[[1,65,.5],[1.5,69,.5],[2,76,3.5],[6,72,2]]],
-  [0,[[2,77,1.5],[3.5,74,.5],[4,69,3]]],
-  [[[.5,70,.5],[1,74,1],[2,77,2],[4.5,74,.5],[5,70,2.5]],[[2,74,1],[3.5,72,.5],[4,70,3]]],
-  [[[1,76,1],[2,74,1.5],[4,73,3.5]],[[4,69,1],[5,73,1],[6,76,2]]]]},
- {bars:['F','C','Dm','Am','Bb','F','Gm','A'],say:[
-  [[[0,72,1.5],[1.5,69,.5],[2,77,2],[4,76,1.5],[5.5,72,2]],[[2,69,1],[3,72,1],[4,67,3]]],
-  [0,[[1,74,1],[2.5,69,.5],[3,65,1],[4,64,3]]],
-  [[[.5,74,.5],[1,77,2],[3.5,74,.5],[4,72,3]],0],
-  [[[1,70,1],[2,69,1],[3,67,1],[4,64,1.5],[6,61,2]],[[2,79,1],[3,77,1],[4,76,3]]]]}
-];
-const tune={at:0,bar:0,part:0,rest:0};
-function note(t,midi,len,v,type){
- const f=440*2**((midi-69)/12)*2**(rnd(4,-4)/1200),g=vol(0,G.tuner),end=t+len+(type==='bell'?1.1:.35);
- const osc=(form,f,out)=>{const o=audio.createOscillator();o.type=form;o.frequency.value=f;o.connect(out);o.start(t);o.stop(end);return o};
- g.gain.setValueAtTime(0,t);
- if(type==='pad'){g.gain.linearRampToValueAtTime(v,t+.5);g.gain.setTargetAtTime(0,t+len-.3,.09)}
- else{g.gain.linearRampToValueAtTime(v,t+.012);g.gain.setTargetAtTime(0,t+.012,type==='bell'?.3+len*.22:.34);g.gain.setTargetAtTime(0,end-.2,.03)}
- osc(type==='bell'?'sine':'triangle',f,g).onended=()=>g.disconnect();
- if(type==='bell'){const h=vol(0,g);h.gain.setValueAtTime(.32,t);h.gain.setTargetAtTime(0,t,.07);osc('sine',f*4,h)}
+// ---------- Дополнительные источники ----------
+// Другая часть игры добавляет свой звук, не меняя этот файл:
+//   const my=gameSound.plug((audio,out)=>{…создать узлы и подключить их к out…});
+//   my.volume=.5;
+// Функция вызывается один раз, когда игрок включит звук: раньше браузер не даёт. out — стерео, дальше общий ограничитель.
+// volume — своя громкость, 1 — обычная. Она умножается на «Звук машины» из «Настроек». В меню и за ноутбуком источник молчит.
+const plugs=[];
+function wire(p){p.out=wide(vol(0,G.out));p.build(audio,p.out)}
+function plug(build){const p={build,own:{volume:1}};plugs.push(p);if(audio)wire(p);return p.own}
+
+// ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
+const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','phonk-execution','aggressive','badly','drift-rush','drift-phonk','phonk-night'];
+// Yasuha — Flyday Chinatown (1981). Все права на запись принадлежат правообладателям.
+const premium='flyday-chinatown',price=50000;
+let available=false;
+const unlocked=()=>available&&save.flydayOwned===true;
+const playlist=()=>unlocked()?[...SONGS,premium]:SONGS;
+const player=new Audio();player.preload='auto';
+let queue=[],song='',broken=0,quiet=0,wanted=false;
+// Магнитола со встроенным плейлистом.
+const titles=['Phonk Time','Re Adjustment','Brazilian Phonk','Montagem','Phonk Execution','Aggressive','Badly','Drift Rush','Drift Phonk','Phonk Night'];
+const deck=document.createElement('section');
+deck.id='deck58';deck.hidden=true;
+deck.innerHTML=`
+ <button data-act="panel" class="fm58" aria-expanded="false"><span>♫ &nbsp; РАДИО</span><strong>Выкл.</strong><kbd>Ё</kbd></button>
+ <div class="tuner58" hidden>
+  <header><b>БОКОВОЙ &nbsp; / &nbsp; FM</b><button data-act="panel" aria-label="Закрыть">×</button></header>
+  <div class="bar58"><button data-act="power"></button><button data-act="prev" aria-label="Предыдущий трек">◀</button><button data-act="next" aria-label="Следующий трек">▶</button></div>
+  <div class="list58"></div>
+  <small role="status"></small>
+ </div>`;
+document.body.appendChild(deck);
+const el=s=>deck.querySelector(s),tuner=el('.tuner58'),listing=el('.list58');
+let problem='',lastDisplay='';
+function trackName(id){return id===premium?'Flyday Chinatown':titles[SONGS.indexOf(id)]}
+function buildList(){
+ listing.replaceChildren();
+ const special=document.createElement('button');
+ special.dataset.track=premium;special.title='Yasuha — Flyday Chinatown';
+ special.style.cssText='color:#ffb564;white-space:normal;text-align:left;border-bottom:1px solid #49515c';
+ if(available)listing.appendChild(special);
+ for(const [i,id] of SONGS.entries()){
+  const b=document.createElement('button');b.dataset.track=id;
+  b.textContent=String(i+1).padStart(2,'0')+'    '+trackName(id);
+  listing.appendChild(b)
+ }
 }
-function radio(){
- const t=audio.currentTime;if(tune.at<t)tune.at=t+.15;
- if(tune.at>t+.5)return;
- const at=tune.at;tune.at+=4*BEAT;
- if(tune.rest>0){tune.rest--;return}
- const p=PART[tune.part],b=tune.bar,[bass,...pad]=CHORD[p.bars[b]],beat=n=>at+BEAT*(n%1===.5?n+.09:n);
- note(at,bass+(bass<40?12:0),1.6*BEAT,.1,'bass');if(b%2)note(beat(2.5),bass+(bass<40?12:0),BEAT,.06,'bass');
- for(const n of pad)note(at,n,4*BEAT,.014,'pad');
- for(const n of [1,3])shot(sound('brush'),G.tuner,.05,rnd(1.05,.95),0,at-t+n*BEAT);
- if(b%2===0){const say=pick(p.say[b/2]);if(say)for(const [n,m,len] of say)note(beat(n),m,len*BEAT,.085*rnd(1.1,.85),'bell')}
- if(++tune.bar===p.bars.length){tune.bar=0;tune.part=(tune.part+1)%PART.length;tune.rest=2+(Math.random()*5|0)}
+buildList();
+// Предложение появляется только после успешной проверки файла в этой установке.
+const probe=new Audio();
+probe.preload='auto';
+probe.oncanplay=()=>{
+ if(!Number.isFinite(probe.duration)||probe.duration<=0)return;
+ probe.oncanplay=null;available=true;lastDisplay='';buildList();
+ probe.removeAttribute('src');probe.load()
+};
+probe.src='radio-'+premium+'.ogg';
+let confirmUntil=0;
+function buySong(){
+ const say=msg=>{problem=msg;refreshDeck()};
+ if(night44)return say('Сначала заверши Тихий рейс');
+ if(!Number.isFinite(save.cash)||save.cash<price)return say('Для покупки нужно 50 000 ₽');
+ if(performance.now()>=confirmUntil){
+  confirmUntil=performance.now()+6000;
+  return say('Нажми ещё раз для покупки за 50 000 ₽')
+ }
+ confirmUntil=0;
+ save.cash-=price;save.flydayOwned=true;
+ if(!persist()){
+  save.cash+=price;delete save.flydayOwned;
+  return say('Ошибка сохранения. Деньги не списаны')
+ }
+ queue=[];lastUI=0;return true
+}
+// Магнитолу можно показать: игрок за рулём, интерфейс не скрыт и ничего не открыто поверх езды.
+const canShow=()=>active&&project&&!walking&&!truckMode&&!shop&&!notebook&&!editing13&&jobs10.hidden&&lighting.hidden&&!clean&&!held.KeyX;
+function refreshDeck(){
+ if(!canShow()||view!==1&&tuner.hidden){confirmUntil=0;if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
+ if(deck.hidden)deck.hidden=false;
+ if(confirmUntil&&performance.now()>=confirmUntil){confirmUntil=0;problem=''}
+ const on=gameMenu.radio,msg=problem||(broken>=playlist().length?'Не удалось воспроизвести радио':gameMenu.placeVolume===0?'Прибавь «Звук улицы» в настройках':'[ и ] переключают треки');
+ const tag=[on,song,tuner.hidden,msg,unlocked(),confirmUntil].join('|');
+ if(lastDisplay===tag)return;
+ lastDisplay=tag;
+ if(available)listing.children[0].textContent=unlocked()?'★   Flyday Chinatown':confirmUntil?'Купить за 50 000 ₽?':'Flyday Chinatown · 50 000 ₽';
+ el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
+ el('strong').textContent=on?(trackName(song)||'Выбери трек'):'Выкл.';
+ el('[data-act=power]').textContent=on?'Выключить':'Включить';
+ deck.classList.toggle('on58',on);
+ for(const b of listing.children)b.setAttribute('aria-pressed',String(song===b.dataset.track&&on));
+ el('small').textContent=msg
+}
+function tune(id){
+ song=id;queue=queue.filter(x=>x!==id);
+ player.src='radio-'+id+'.ogg';
+ lastDisplay=''
+}
+function deckKey(cmd){
+ if(!active||!project||walking||truckMode||editing13||shop||notebook||!jobs10.hidden)return;
+ if(cmd===premium&&!available)return;
+ if(cmd!==premium){confirmUntil=0;problem=''}
+ if(cmd===premium&&!unlocked()&&!buySong())return;
+ if(cmd==='panel'){
+  if(!canShow())return;
+  tuner.hidden=!tuner.hidden;drag=false;document.exitPointerLock?.();
+  el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
+ }else{
+  start();broken=0;problem='';
+  if(cmd==='power'){
+   gameMenu.radio=!gameMenu.radio;
+   if(!gameMenu.radio)player.pause()
+  }else{
+   const ids=playlist(),idx=ids.indexOf(song);
+   if(cmd==='prev'||cmd==='next')cmd=ids[(idx<0?(cmd==='next'?0:ids.length-1):(idx+(cmd==='next'?1:-1)+ids.length)%ids.length)];
+   if(!ids.includes(cmd))return;
+   gameMenu.radio=true;tune(cmd)
+  }
+  if(gameMenu.radio)radio(true,0)
+ }
+ refreshDeck()
+}
+deck.onclick=e=>{const b=e.target.closest('button');if(b){b.blur();deckKey(b.dataset.track||b.dataset.act)}};
+function next(){
+ if(!queue.length){
+  queue=playlist().map(name=>[Math.random(),name]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
+  if(queue.at(-1)===song)queue.unshift(queue.pop())
+ }
+ tune(queue.pop())
+}
+player.onended=next;
+player.onplaying=()=>{broken=0};
+// Файл не открылся: берём следующий. Если не открылся ни один, радио молчит, пока его не включат заново. Настройку игрока не трогаем.
+player.onerror=()=>{
+ if(song===premium){
+  available=false;queue=[];buildList();lastDisplay='';
+  problem='Запись недоступна на этом компьютере'
+ }
+ if(++broken<playlist().length)next()
+};
+function radio(on,dt){
+ if(on&&!wanted)broken=0;
+ wanted=on;
+ if(on){
+  quiet=0;if(broken>=playlist().length)return;
+  if(!song||player.error)next();
+  if(player.paused)player.play().catch(()=>{})
+ }else if(!player.paused&&(quiet+=dt)>.6)player.pause()
 }
 
 // ---------- Кадр ----------
@@ -253,6 +363,7 @@ const trail=new WeakMap();
 const guess=v=>900+v*[485,264,180,136,110][Math.min(4,v/12|0)];
 
 function frame(dt,now){
+ refreshDeck();
  if(!audio||audio.state==='suspended')return;
  const g=G,s=state,busy=editing13||notebook||shop||!jobs10.hidden,still=!active||busy;
  const shopIn=active&&indoors10(),me=walking?walk:s,bay=isShopPoint(me.x,me.z),cabin=!walking&&view===1&&!truckMode&&active;
@@ -299,6 +410,8 @@ function frame(dt,now){
   lastHit=hit
  }
 
+ for(const p of plugs)to(p.out.gain,still?0:motorV*p.own.volume,.06);
+
  // Место. Когда мотор молчит, мир проступает через пару секунд.
  const noise=still?0:lim(loud*fall*1.6+v*.03);calm=near(calm,1-noise,1-Math.exp(-dt*(1-noise>calm?.75:3)));
  const wx=weather.wind.x,wz=weather.wind.z,t=now/1000,puff=.5+.24*Math.sin(t*.37)+.16*Math.sin(t*.83+1.3)+.1*Math.sin(t*1.9+4),w=Math.hypot(wx,wz)*(.5+puff),wood=lim((-me.z-150)/60);
@@ -333,8 +446,11 @@ function frame(dt,now){
 
  // Радио
  const play=gameMenu.radio&&!still&&project&&!truckMode&&(!walking||motor);
- to(g.radio.gain,play?placeV*(cabin?.95:walking?.25/(1+(away/2.5)**2)*(shopIn?0:1):.16):0,.12);to(g.speaker.frequency,cabin?3400:420,.12);
- if(play)radio();
+ // В салоне музыка звучит целиком. Снаружи она тише и глуше, и чем дальше от машины, тем сильнее: с внешней камеры ещё слышна мелодия, пешком только бас.
+ const off=walking?away:Math.hypot(ear.x-s.x,ear.y,ear.z-s.z);
+ to(g.radio.gain,play?placeV*(cabin?.45:walking?.3/(1+(off/2.5)**2)*(shopIn?0:1):.3/(1+(off/14)**2)):0,.12);
+ to(g.speaker.frequency,cabin?14000:walking?420/(1+off/12):8000/(1+off),.12);
+ radio(play,dt);
 
  // Чужие машины: слышны две ближайшие.
  to(g.others.gain,still?0:motorV*(cabin?.45:shopIn?.3:1),.08);
@@ -358,12 +474,12 @@ function frame(dt,now){
 // Вызывается только из действий игрока: без них браузер не даёт включить звук.
 function start(){
  if(audio){if(audio.state==='suspended')audio.resume();return}
- audio=new AudioContext();build();
+ audio=new AudioContext();build();plugs.forEach(wire);
  // Остальные заготовки делаются по одной между кадрами.
- const later=['snow','floor','thud','crash','starter','dump','tick','bark','brush','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
+ const later=['snow','floor','thud','crash','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
 }
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
-document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05)});
-addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05)});
-return{start,frame}
+document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
+addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others,...plugs.map(p=>p.out)])to(b.gain,0,.05);player.pause()});
+return{start,frame,plug,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();

@@ -5,7 +5,7 @@ import {createRequire} from 'module';
 const dir=new URL('../Bokovoy/',import.meta.url),require=createRequire(dir),warn=console.warn;
 console.warn=()=>{};const T=require('./three.min.js');console.warn=warn;
 const D=require('./drive.js'),src=fs.readFileSync(new URL('game.js',dir),'utf8');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Грузовик'],TRUCK=6,CARS=[0,1,2,3,4,5];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'],TRUCK=7,CARS=[0,1,2,3,4,5,6];
 const HP=JSON.parse(src.match(/function hp\(i,c\)\{return (\[.*?\])/)[1]),TURBO=JSON.parse(src.match(/\[i\]\+(\[.*?\])/)[1]);
 const stock={gear:3.9,grip:62,lower:4},deg=180/Math.PI;
 const make=(i,c={},turbo=i===4||i===5?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);
@@ -127,5 +127,20 @@ for(const i of [0,3]){
  const rows={'с завода':line({lower:0}),'для дрифта':line({grip:35,gear:4.4,lower:7}),'зацеп 15':line({grip:15}),'зацеп 95':line({grip:95}),'пара 3,2':line({gear:3.2}),'пара 4,8':line({gear:4.8}),'посадка 0':line({lower:0}),'посадка 10':line({lower:10}),'без турбины':line({},0),'турбина 3':line({},3)};
  console.log(' '+NAMES[i]);for(const [n,r] of Object.entries(rows))console.log('   '+n.padEnd(13)+r.map((v,k)=>v.toFixed(k===2?2:1)).join(' · '));
  const a=rows['с завода'],b=rows['для дрифта'];check('«Для дрифта» скользче и боком дальше',(b[1]/a[1]*100-100).toFixed(0)+' % пути, +'+(b[3]-a[3]).toFixed(0)+'°',b[1]>a[1]*1.08&&b[3]>a[3]+4)
+}
+// Побитая машина: перекос передних колёс bent и предел скорости cap. Наибольшие значения — из docs/решения-аварии.md и плана.
+console.log('\nПерекос колёс 1,5° и предел 80 км/ч');
+for(const i of [...CARS,TRUCK]){
+ const p=make(i),bent=(b,c=0)=>({...p,bent:b/deg,cap:c/3.6}),course=(p,k)=>{const s=start(60/3.6);ride(p,s,k,2);return s.yaw*deg};
+ const left=course(bent(1.5),'W'),right=course(bent(-1.5),'W'),same=course(p,'W');
+ const held=start(60/3.6);let off=0;ride(bent(1.5),held,()=>held.yaw>.01?'WD':'W',4,{each:s=>off=Math.max(off,Math.abs(s.yaw*deg))});
+ let top=0;ride(bent(0,80),start(),'W',40,{each:s=>top=Math.max(top,kmh(s))});
+ const fast=start(110/3.6);let push=0;ride(bent(0,80),fast,'W',1,{each:s=>push=Math.max(push,kmh(s))});
+ check(NAMES[i]+': увод влево, вправо и у целой, °',left.toFixed(0)+', '+right.toFixed(0)+', '+same.toFixed(0),left>2&&left<60&&Math.abs(left+right)<1&&Math.abs(same)<.1);
+ check('  подруливая клавишей D, едет прямо: курс до, °',off.toFixed(1),off<5);
+ check('  разгон с пределом, км/ч; выше предела газ не везёт',top.toFixed(0)+'; 110 → '+kmh(fast).toFixed(0),top>(i===TRUCK?70:75)&&top<80.5&&push<=110.01&&kmh(fast)<110);
+ if(i===TRUCK)continue;
+ const both=['WA','WD'].map(k=>{const s=start(50/3.6);let sum=0,n=0;ride(bent(1.5),s,k,8,{each:(s,t)=>{if(t>3){sum+=slip(s);n++}}});return sum/n});
+ check('  занос держится в обе стороны, °',both.map(v=>v.toFixed(0)).join(' и '),both[0]>12&&both[1]< -12&&both.every(v=>Math.abs(v)<65))
 }
 console.log('\n'+(bad?'Не прошло: '+bad:'Всё в порядке'));process.exitCode=bad?1:0;

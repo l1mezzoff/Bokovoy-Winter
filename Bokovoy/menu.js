@@ -174,7 +174,7 @@ function stage(){
 return{
  get motorVolume(){return own.motor/100},
  // Доли от 0 до 1.
- get help(){return own.help/100},get placeVolume(){return own.place/100},get radio(){return own.radio},
+ get help(){return own.help/100},get placeVolume(){return own.place/100},get radio(){return own.radio},set radio(v){FIELD.radio.set(!!v)},
  start(){root=document.createElement('section');$('menu').appendChild(root);build();listen();still()},
  // Открыть меню; id сразу открывает раздел.
  open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;stage();draw(true)},

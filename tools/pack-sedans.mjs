@@ -346,13 +346,64 @@ function lada(){
  out.push(...lamps(out,[[.475,.66,.1,.062]]));
  return pack([...out,...own],{plates:{front:.37,rear:.67},skin:t=>['210711','210713'].includes(t.g),axle:r4(axle),track:r4(-box.mid[0]),radius:r4((box.b[1]-box.a[1])/2)})
 }
+// ---------- Supra ----------
+function supra(){
+ const list=soup('toyota_supra.glb',p=>[-p[0],p[1],-p[2]]),tyres=pieces(list.filter(t=>t.m==='Tire')).map(bounds);
+ // The front wheels of the source are turned in opposite phase, so the axle is the mean of both.
+ const mean=sign=>{const v=tyres.filter(b=>b.mid[2]*sign>0);return v.reduce((a,b)=>a+b.mid[2],0)/v.length},shift=(mean(-1)+mean(1))/2,axle=(mean(1)-mean(-1))/2,lift=-Math.min(...tyres.map(b=>b.a[1]));
+ const kinds={Main_Color_Body:'paint',Glass:'glass',Bottom:'black',Dark_For_Glass:'black',Dark_Car:'black',Light_Metall:'chrome',Dark_Grey:'plastic',Brake:'caliper',Disc:'rim',Chrome:'chrome',Grey:'grey',Brake_disk:'disc',Tire:'rubber',Orange_Light:'amber','Glass.001':'clear','Light_Metall.001':'silver','Dark_Car.002':'black',Red_Black_Lights_Dop:'lamp',Dark_Chrome:'grey',Red_Lights:'lamp',Reverse_Lights:'white',Main_Lights_D:'lens',Main_Lights_Base:'lens',Main_Lights_Another:'lens',Metall:'silver',Mirror:'mirror'};
+ for(const t of list){t.p=t.p.map(p=>[p[0],p[1]+lift,p[2]-shift]);t.k=kinds[t.m];t.q=t.o.split('/')[1]}
+ normals(list);
+ const out=[],add=(set,panel,k)=>{if(k)for(const t of set)t.k=k;put(set,panel);out.push(...set)},obj=(q,panel,k)=>add(list.filter(t=>t.q===q),panel,k),main=m=>list.filter(t=>t.q==='Plane'&&t.m===m);
+ for(const m of ['Glass','Dark_For_Glass'])for(const set of pieces(main(m))){const {mid}=bounds(set);add(set,mid[0]<-.3?9:mid[0]>.3?10:mid[2]<0?7:8)}
+ for(const set of pieces(main('Dark_Car'))){const {a,mid}=bounds(set);add(set,a[1]>.75&&mid[2]<0?7:0)}
+ add(main('Bottom'),0);
+ for(const q of ['Plane.018','Plane.019'])obj(q,side(5,6));
+ obj('Cube.003',side(11,12));
+ for(const q of ['Cylinder.006','Plane.028','Cylinder.002','Plane.029'])obj(q,7);
+ for(const q of ['Cylinder.004','Plane.030'])obj(q,8);
+ obj('Plane.020',side(1,2));
+ // Nose: lamps, turn signals, intercooler and badge.
+ for(const q of ['Plane.001','Plane.002','Plane.003','Cylinder','Plane.022','Plane.023','Cube.001','Cube.002','Circle.018'])obj(q,15);
+ // Tail: lamps stay with the bumper, badges and the upper stop lamp with the lid.
+ for(const q of ['Plane.008','Plane.009','Plane.011','Plane.021','Circle.021'])obj(q,14);
+ for(const q of ['Plane.007','Plane.010','Plane.025','Curve','Circle.020'])obj(q,13);
+ obj('Plane.026',21);
+ // Only the visible end of the exhaust. The rest is on the assembly list.
+ add(cut(list.filter(t=>t.q==='Cylinder.001'),p=>1.5-p[2])[0],14);
+ // Panels.
+ const [nose,rest]=cut(main('Main_Color_Body'),p=>p[2]+.553,1);
+ {
+  const [ahead,back]=cut(nose,p=>p[2]+1.28),[low,high]=cut(ahead,p=>p[1]-.55,15);add(low,15);
+  const [front,over]=cut(high,p=>p[2]+2.017,16);add(front,15);
+  const [lid,wing]=cutLine([...over,...back],AX,Z,[[-2.1,.335],[-1.99,.335],[-1.907,.385],[-1.827,.6],[-1.657,.655],[-.857,.722],[-.5,.735]],16);add(lid,16);add(wing,side(1,2))
+ }
+ const [doors,tail]=cut(rest,p=>p[2]-.72,3);
+ {
+  const [low,high]=cut(doors,p=>p[1]-.9);add(high,0);
+  const [sill,door]=cut(low,p=>p[1]-.3,5);add(sill,0);add(door,side(5,6))
+ }
+ {
+  const [bump,up]=cutLine(tail,Y,Z,[[.7,.1],[1.55,.1],[1.6,.5],[1.8,.57],[2.03,.737],[2.5,.737]],14);add(bump,14);
+  const [back,ahead]=cut(up,p=>1.54-p[2]);const [lid,edge]=cutLine(back,AX,Z,[[1.5,.6],[1.7,.655],[2,.672],[2.4,.672]],13);
+  const [middle,sides]=cut(lid,p=>AX(p)-.165);add(middle,13);const [round,top]=cut(sides,p=>p[1]-.872,13);add(round,14);add(top,13);
+  const [flank,pillar]=cutLine([...ahead,...edge],Y,Z,[[.7,.9],[1.05,.95],[1.54,1.02],[2.4,1.02]]);add(flank,side(3,4));add(pillar,0)
+ }
+ // Door gaps run only between the sill and the window line, the bumper gap stops at the lamps.
+ seams=seams.filter(s=>s.panel===15?AX(s.a.p)>.335||AX(s.b.p)>.335:!(s.panel===1||s.panel===3)||s.a.p[1]>.3&&s.a.p[1]<.9);
+ for(const s of seams)if(s.panel===5||s.panel===1||s.panel===3)s.panel=s.a.p[0]<0?s.panel:s.panel+1;
+ out.push(...seamStrips());
+ const own=list.filter(t=>['Tire','Disc','Chrome','Brake','Brake_disk'].includes(t.m)||/^Circle\.0(01|06|10|11)$/.test(t.q)).filter(t=>middle(t)[0]<0&&middle(t)[2]>.5),box=bounds(own.filter(t=>t.k==='rubber'));
+ for(const t of own){t.p=t.p.map(p=>sub(p,box.mid));t.panel=t.k==='caliper'||t.k==='disc'?18:17}
+ return pack([...out,...own],{plates:{front:.3,rear:.6},axle:r4(axle),track:r4(-box.mid[0]),radius:r4((box.b[1]-box.a[1])/2)})
+}
 function pack(list,spec){
  const all=finish(list),{rows,data}=encode(all);
  const tris=n=>all.filter(n).length;console.log('  треугольников',all.length,'· салон',tris(t=>t.panel>=19&&t.panel<21),'· колесо',tris(t=>t.panel===17),'· панели',[...Array(17).keys()].map(p=>tris(t=>t.panel===p)).join(' '));
  const {plates,skin,...rest}=spec;return {spec:{...rest,...measure(all,spec.axle,plates,skin)},rows,data}
 }
 const cars={};
-for(const [i,name,build] of [[0,'Mark II',mark],[1,'Chaser',chaser],[3,'ВАЗ-2107',lada]]){console.log(name);cars[i]=build();console.log('  ',JSON.stringify({axle:cars[i].spec.axle,track:cars[i].spec.track,radius:cars[i].spec.radius,top:cars[i].spec.top,ends:cars[i].spec.ends,front:cars[i].spec.front.length,rear:cars[i].spec.rear.length,plates:cars[i].spec.plates}))}
-const note='// Mark II: "Toyota Mark II Jzx100" by own.guest. Chaser: "Toyota Chaser" by Blue3D. VAZ 2107: "Vaz 2107" by mamont nikita (tnikita). All CC BY 4.0, see CARS-LICENSE.txt.\n// Built by tools/pack-sedans.mjs. Rows: [panel 0-16, 17 wheel, 18 brakes, 19 cabin, 20 upper trim, 21 factory spoiler], finish, vertices, indices, offset.\n';
+for(const [i,name,build] of [[0,'Mark II',mark],[1,'Chaser',chaser],[3,'ВАЗ-2107',lada],[6,'Supra',supra]]){console.log(name);cars[i]=build();console.log('  ',JSON.stringify({axle:cars[i].spec.axle,track:cars[i].spec.track,radius:cars[i].spec.radius,top:cars[i].spec.top,ends:cars[i].spec.ends,front:cars[i].spec.front.length,rear:cars[i].spec.rear.length,plates:cars[i].spec.plates}))}
+const note='// Mark II: "Toyota Mark II Jzx100" by own.guest. Chaser: "Toyota Chaser" by Blue3D. VAZ 2107: "Vaz 2107" by mamont nikita (tnikita). Supra: "Toyota Supra" by Ilya (delovoy_ilyxa). All CC BY 4.0, see CARS-LICENSE.txt.\n// Built by tools/pack-sedans.mjs. Rows: [panel 0-16, 17 wheel, 18 brakes, 19 cabin, 20 upper trim, 21 factory spoiler], finish, vertices, indices, offset.\n';
 const file=path.join(root,'Bokovoy/sedans-data.js');fs.writeFileSync(file,note+'const sedanPacks='+JSON.stringify(cars)+';\n');
 console.log(path.relative(root,file),(fs.statSync(file).size/1e6).toFixed(2)+' МБ');

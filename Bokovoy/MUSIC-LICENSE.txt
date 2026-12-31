@@ -1,0 +1,20 @@
+Музыка радио: файлы radio-*.ogg. Права остаются у авторов.
+Изменения во всех треках: убрана тишина по краям, выровнена громкость, формат Opus 96 кбит/с.
+
+CC0 1.0, общественное достояние — https://creativecommons.org/publicdomain/zero/1.0/
+  radio-phonk-time.ogg        Play House — Phonk Time                                     https://freemusicarchive.org/music/play-house/single/phonk-time/
+  radio-re-adjustment.ogg     HoliznaCC0 — Re Adusjtment                                  https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/re-adusjtment/
+
+Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0) — https://creativecommons.org/licenses/by-nc/4.0/
+Только для некоммерческого использования. Игра бесплатная. Если её начнут продавать, эти треки нужно убрать.
+  radio-brazilian-phonk.ogg   Alex-Productions — Extreme Sport | Brazilian Phonk          https://freemusicarchive.org/music/alex-productions/single/extreme-sport-brazilian-phonk/
+  radio-phonk-execution.ogg   Alex-Productions — Phonk execution                          https://freemusicarchive.org/music/alex-productions/single/phonk-execution/
+  radio-aggressive.ogg        Alex-Productions — Phonk Aggressive Powerful Instrumental   https://freemusicarchive.org/music/alex-productions/single/phonk-aggressive-powerful-instrumental/
+  radio-badly.ogg             Alex-Productions — Phonk Powerful Electronic | Badly        https://freemusicarchive.org/music/alex-productions/single/phonk-powerful-electronic-badly/
+  radio-drift-rush.ogg        Artur Aravidi — Drift Rush House Phonk                      https://freemusicarchive.org/music/artur-aravidi/single/drift-rush-house-phonkmp3/
+  radio-drift-phonk.ogg       Artur Aravidi — Drift Phonk                                 https://freemusicarchive.org/music/artur-aravidi/single/drift-phonkmp3/
+
+Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) — https://creativecommons.org/licenses/by-sa/4.0/
+Эти два файла распространяются на тех же условиях.
+  radio-montagem.ogg          DJ Plasmastick — MONTAGEM                                   https://freemusicarchive.org/music/dj-plasmastick/single/montagemmp3/
+  radio-phonk-night.ogg       DJ Plasmastick — PHONK NIGHT                                https://freemusicarchive.org/music/dj-plasmastick/single/phonk-night/

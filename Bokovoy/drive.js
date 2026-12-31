@@ -1,6 +1,9 @@
 // Модель езды: оси, шины, мотор, привод и помощники для клавиатуры. Без three.js и без переменных игры,
 // поэтому её можно проверять в Node.js: tools/check-drive.mjs. Игра вызывает её из carForces() в game.js.
 // Знаки: side > 0 вправо, spin > 0 и поворот колёс > 0 влево. Скорость колёс wF, wR — по ободу, в м/с.
+// Побитая машина — это те же числа из car() с двумя другими полями: {...rideCar(), bent, cap}.
+// bent — перекос передних колёс, рад, > 0 тянет влево; cap — предел скорости, м/с, 0 — без предела. У целой оба 0.
+// Слабый мотор — меньше tune, слабое сцепление — меньше mu в ground.
 'use strict';
 const carPhysics=(()=>{
 const G=9.81,clamp=(x,a,b)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,ease=(x,to,step)=>x+clamp(to-x,-step,step);
@@ -25,7 +28,10 @@ const CARS=[
   lock:.66,angle:21,slip:.42,bite:.21,turn:5.5,tail:1.06,soft:.75,tyre:1.04,awd:1},
  // McLaren 720S: числа приблизительные, по источникам не сверялись.
  {m:1500,L:2.67,front:.42,h:.45,k:1,R:.345,gears:[3.98,2.61,1.91,1.48,1.16],back:3.6,fd:3.31,disp:4,Ie:.18,idle:900,limit:8500,lag:.25,tq:[[900,260],[2000,480],[3000,610],[4000,690],[5500,770],[6500,765],[7500,674],[8500,500]],
-  lock:.62,angle:24,slip:.34,bite:.2,turn:6.5,tail:1.12,soft:.6,tyre:1.05}
+  lock:.62,angle:24,slip:.34,bite:.2,turn:6.5,tail:1.12,soft:.6,tyre:1.05},
+ // Supra RZ: передачи без шестой, главная пара, база и пик момента — j-garage.com, масса — auto-data.net; развесовка и высота центра масс — оценка.
+ {m:1585,L:2.55,front:.53,h:.5,k:1.06,R:.332,gears:[3.724,2.246,1.541,1.205,1],back:3.192,fd:3.266,disp:3,Ie:.24,idle:800,limit:7000,lag:.35,tq:[[800,170],[1800,320],[3000,420],[3600,451],[4800,440],[5600,414],[6400,350],[7000,290]],
+  lock:.76,angle:35,slip:.44,bite:.22,turn:5.8,tail:1.06,soft:.85}
 ];
 // Рейсовый грузовик: масса с грузом и мощность игровые. Обороты вдвое выше настоящих, под общий тахометр.
 const TRUCK={m:9000,L:4.77,front:.42,h:1,k:1.1,R:.5,gears:[4.2,2.9,2,1.4,1],back:4,fd:10.5,disp:10.8,Ie:.7,idle:1100,limit:5600,lag:.3,tq:[[600,520],[3400,637],[5200,567],[5600,420]],
@@ -53,7 +59,7 @@ function car(i,c,hp,truck){
  const o=truck?TRUCK:CARS[i],studs=!truck&&c.studs,L=o.L,a=L*(1-o.front),b=L-a,grip=truck?0:c.grip-62,pair=truck?1:c.gear/3.9,low=truck?0:c.lower;
  let top=0;for(const [n,t] of o.tq)top=Math.max(top,n*t);
  const power=(o.hp||hp)*735.5,scale=power/(top*Math.PI/30),kick=clamp(power/o.m/165,.4,2);
- return{...o,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
+ return{...o,bent:0,cap:0,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
   // На шипах газ и руль не срывают зад, боком едут только с ручником: он держит колёса сильнее.
   studs,hand:studs?1.1:.55,
   // Меньше зацепа — раньше уходит зад.
@@ -116,7 +122,7 @@ function step(s,p,u,ground,dt){
  q.d=ease(q.d,aim,dt*(u.straight||want?5:Math.min(5,.4+1.6*V)));s.steer=q.d/lock;
 
  // ---- Нагрузка на оси и скорости пятен контакта.
- const Nf=clamp(W*b/L-m*q.ax*p.h/L,W*.05,W*.95),Nr=W-Nf,cos=Math.cos(q.d),sin=Math.sin(q.d);
+ const Nf=clamp(W*b/L-m*q.ax*p.h/L,W*.05,W*.95),Nr=W-Nf,cos=Math.cos(q.d+p.bent),sin=Math.sin(q.d+p.bent);
  const yF=s.side-s.spin*a,yR=s.side+s.spin*b,fx=s.v*cos-yF*sin,fy=s.v*sin+yF*cos;
  const muF=p.mu*ground.f.mu*Nf,muR=p.mu*p.tail*ground.r.mu*Nr;
  const slope=(vx,vy,w,N)=>{const F=tyre(vx,vy,w,N)[0];return[F,Math.max((tyre(vx,vy,w+.02,N)[0]-F)/.02,Math.abs(F)/(Math.abs(w-vx)+.05))]};
@@ -132,6 +138,7 @@ function step(s,p,u,ground,dt){
   gas*=clamp(.85*muR*R/(Math.abs(g)*full)+(to-now)*.5,0,1)
  }
  if(p.top)gas*=clamp(p.top-V,0,1);
+ if(p.cap)gas*=clamp(p.cap-V,0,1);
  if(back)gas*=clamp(10-V,0,1);
  if(!u.motor)gas=0;
  if(rpm>p.limit)q.cut=true;else if(rpm<p.limit-140)q.cut=false;
