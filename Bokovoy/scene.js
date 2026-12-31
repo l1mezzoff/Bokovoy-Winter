@@ -162,10 +162,10 @@ function make({solids,trees=()=>[],ground}){
      if(best&&score<=best.score)continue;
      // Между шестью мигами машина могла пройти за стволом, а камера — задеть его.
      let lost=0;for(const {t,real} of ride){const P=spot(c,t,real);lost+=open(...P)?1-whole(P,near(t),t):9}
-     score-=8*lost/ride.length;if(!best||score>best.score)best={...c,score,see:min(see,1-lost/ride.length),hurt}
+     score-=12*lost/ride.length;if(!best||score>best.score)best={...c,score,see:min(see,1-lost/ride.length),hurt}
     }
    }
-   if(best&&best.see>.85)break
+   if(best&&best.see>.9)break
   }
   best||={q:chase,d:7,h:2.6,turn:0,push:0,keep:.8,see:0,hurt:0};
   // Медленный облёт в сторону смятого и лёгкий наезд. Если он прячет машину — в другую сторону или стоять на месте.
