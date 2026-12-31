@@ -71,7 +71,7 @@ const DT=1/120,cars7=[0,1,2,3,4,5,6];
 const TREE=(x=0,z=-4)=>({x,z,r:.15,top:8,kind:'tree',id:1}),POST=(x=0,z=-4)=>({x,z,r:.13,top:7,kind:'post',id:2}),WALL=(x=0,z=-6)=>({x,z,hw:6,hl:2,top:3,kind:'wall',id:3});
 const turn=([x,y,z,w],[a,b,c])=>{const p=2*(y*c-z*b),q=2*(z*a-x*c),r=2*(x*b-y*a);return[a+w*p+y*r-z*q,b+w*q+z*p-x*r,c+w*r+x*q-y*p]};
 function ram(i,o){
- const c=C.car(i),m=C.motion(),w=C.world({solids:()=>o.solids}),yaw=o.yaw||0,b=yaw+(o.slip||0),V=o.kmh/3.6;
+ const c=C.car(i),m=Object.assign(C.motion(),o.sway&&{sway:{...C.motion().sway,...o.sway}}),w=C.world({solids:()=>o.solids}),yaw=o.yaw||0,b=yaw+(o.slip||0),V=o.kmh/3.6;
  // v вперёд, side вправо: slip поворачивает нос от пути, путь остаётся прежним.
  const a={x:(o.x||0)+(o.off||0),z:o.z||0,yaw:b,v:V*Math.cos(o.slip||0),side:V*Math.sin(o.slip||0),spin:0,steer:0},row=[],hits=[];
  let t=0,free=-1,lost=0;
@@ -98,6 +98,11 @@ for(const [name,o] of [['дерево',TREE()],['столб',POST()],['стен�
  const lean=r.row.map(q=>q.q?Math.asin(turn(q.q,[0,0,-1])[1]):q.sway.p),peaks=[];let last=lean[down];
  for(let k=down+1;k<lean.length-1;k++)if((lean[k]-lean[k-1])*(lean[k+1]-lean[k])<=0&&Math.abs(lean[k]-last)>.0044){peaks.push(lean[k]);last=lean[k]}
  ok(name+': подвеска качается ещё 2–3 раза',peaks.length>=2&&peaks.length<=4,peaks.map(p=>(p*57.3).toFixed(1)+'°').join(' '))
+}
+{
+ // До удара машина тормозила, разгонялась или прыгала на бугре: кузов уже наклонён.
+ const cm=[];for(const p of [-.035,0,.035])for(const vp of [-.2,0,.2])for(const y of [-.04,0,.04])cm.push(Math.round(ram(0,{kmh:90,sec:1.5,z:-1.5,solids:[TREE()],sway:{p,vp,y}}).stern*100));
+ ok('кузов уже клюнул или присел: корма не остаётся внизу и не летит через крышу',Math.min(...cm)>=45&&Math.max(...cm)<=100,Math.min(...cm)+'–'+Math.max(...cm)+' см')
 }
 console.log('\nВсе легковые: дерево, столб, стена на 30, 60 и 90 км/ч');
 // Препятствие в осях кузова. Внутрь оно входит не глубже смятия с запасом на упругость, в середине салона его не бывает.

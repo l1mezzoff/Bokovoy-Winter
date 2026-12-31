@@ -5,7 +5,7 @@
 //   await withGame({},async game=>{
 //    await game.seat(0,{x:-300,z:-400,yaw:0,speed:60/3.6});   // за руль: 0–6 — номер из models в game.js, 'truck' — грузовик
 //    const at=await game.drive('KeyW KeyA',3);                // держит клавиши 3 секунды; вернёт x, z, yaw, v, side, kmh
-//    const n=await game.run(()=>solidsNear(state).length);    // код на странице: видны все переменные game.js
+//    const n=await game.run(()=>solidsNear(state.x,state.z).length);    // код на странице: видны все переменные game.js
 //    await game.run(kmh=>{state.v=kmh/3.6},90);               // значения снаружи передавать так, замыкания не работают
 //    await game.shot('C:/…/снимок.png');
 //    if(game.errors.length)throw new Error(game.errors.join('\n'))
