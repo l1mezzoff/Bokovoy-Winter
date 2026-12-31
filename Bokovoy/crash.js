@@ -530,7 +530,7 @@ function begin(i,m,a,W,broke){
  const s={p:[a.x+o[0],e.y+k.y+o[1],a.z+o[2]],q,v:[C*a.side-S*a.v,k.vy,-C*a.v-S*a.side],w,t:0,comp:[0,0,0,0],dent:[],marks:[],hits:[],sink:{},broke:new Set(broke),paid:Object.fromEntries(Object.entries(m.paid).map(([k,t])=>[k,t-m.t])),near:[],nx:1e9,nz:1e9,jam:0,calm:0,stand:0,sleep:false,down:4,up:M[4]};
  // Помятое место, в котором препятствие ещё стоит.
  for(const {o,n:[x,z],k} of m.nest){const N=[x,0,z],A=box(i,a),P=touch(A,o)?.P||[],at=P.length?tmul(M,[(P[0].x+P.at(-1).x)/2-s.p[0],0,(P[0].z+P.at(-1).z)/2-s.p[2]]):[0,0,0];s.dent.push({os:[o],t:-1,N,n:tmul(M,N),face:null,r:at,at,here:at,half:P.length>1?hyp(P[0].x-P[1].x,P[0].z-P[1].z)/2:0,a:k,depth:k,done:true})}
- return{B,W,s,f:new Float32Array(ROW*120*LONG),n:0,hits:s.hits,said:0,tau:0,hold:.25,flip:-1,still:0,done:false}
+ return{B,W,s,f:new Float32Array(ROW*120*LONG),n:0,hits:s.hits,said:0,tau:0,hold:.25,keep:0,flip:-1,still:0,done:false}
 }
 function extend(r,steps){
  const s=r.s,f=r.f;
@@ -700,8 +700,9 @@ function play(c,m,a,dt,W){
  sample(r,r.tau,p);const M=mat(p.q),yaw=Math.atan2(M[2],M[8]),S=Math.sin(yaw),C=Math.cos(yaw);
  a.x=m.x=p.x;a.z=m.z=p.z;a.yaw+=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.v=-S*p.v[0]-C*p.v[2];a.side=C*p.v[0]-S*p.v[2];a.spin=p.w[1];
  // Руль возвращается, когда машина стоит на колёсах, а качка затихает. hold — раньше этого события рано.
+ // keep — раньше этой секунды рано даже для той, что уже встала: так сцена аварии держит её до своего конца.
  const end=r.done&&r.tau>=r.n*DT;
- if(p.stand&&r.tau>r.hold&&r.flip<=r.tau||end&&stands(r))drop(m,a,W,M);
+ if(r.tau>=r.keep&&(p.stand&&r.tau>r.hold&&r.flip<=r.tau||end&&stands(r)))drop(m,a,W,M);
  else if(r.done&&r.tau>=r.still&&!stands(r)){m.lying=true;m.stage='lying';if(end)a.v=a.side=a.spin=0}
  if(m.run)shove(c,m,a,dt,W);
  return out
