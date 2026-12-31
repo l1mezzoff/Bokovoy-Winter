@@ -29,11 +29,14 @@ function sign(){
  }
  return [p.z<-176?'Лесное кольцо':'Берёзовка',(walking?'Пешком':car)+' · '+hourText12]
 }
+// ---------- Машине не выбраться самой: лежит или застряла ----------
+const help=()=>walking||!jobs10.hidden?'':moves.stage==='lying'?moves.pose.up<.5?'Машина лежит':'Застряла':stuck03&&!moves.run?'Застряла':'';
 // ---------- Две–четыре клавиши, которые нужны прямо сейчас. Полный список в «Настройках» ----------
 function hints(){
  if(!jobs10.hidden)return [];
  if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['A D','Отмычка'],['E','Фиксация'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
  if(truckMode)return [['R','На дорогу'],['C','Камера'],['J','Заказ']];
+ if(help())return [['C','Камера'],['F','Выйти'],['Esc','Меню']];
  if(walking&&inBay()){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
   if(carry>=0)return [['E','Поставить'],['Q','Вернуть'],['T',guided061()?'Без подсказок':'Подсказки']];
@@ -78,6 +81,7 @@ return{
   root.innerHTML='<div class="place"><span class="dir" data-h="dir">'+ARROW+'</span><b data-h="title"></b><em data-h="dist"></em><span class="sub" data-h="sub"></span></div>'
    +'<div class="spd"><div class="disc" data-h="disc"><b data-h="kmh"></b><small>км/ч</small></div><i data-h="gear"></i></div>'
    +'<div class="drift"><div class="tri" data-h="tri">'+SLIPPERY+'</div><b data-h="score"></b><span data-h="ang"></span></div>'
+   +'<div class="tip"><b data-h="tip"></b><span><kbd>R</kbd>Вернуться на дорогу</span></div>'
    +'<div class="keys" data-h="keys"></div><div class="cash" data-h="cash"></div><div class="fps" data-h="fps"></div>';
   for(const e of root.querySelectorAll('[data-h]'))el[e.dataset.h]=e;
   cash=save.cash
@@ -88,6 +92,7 @@ return{
   const [title,sub]=sign();put('title',title);put('sub',sub+(room?' · в комнате: '+(guests.size+1):''));
   put('keys',hints().map(([k,t])=>'<span><kbd>'+k+'</kbd>'+t+'</span>').join(''),true);
   put('fps',showFPS?fps+' FPS'+(economy?' · ЭКО':'')+' · '+aim40.info():'');
+  const why=help();if(why)put('tip',why);flag('help',why);
   flag('job',jobActive);flag('walk',walking);flag('cab',view===1&&!walking&&!truckMode);
   money(now);
   if(result&&now>result.till){result=null;flag('won',false);flag('lost',false)}

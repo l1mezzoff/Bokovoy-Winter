@@ -37,6 +37,16 @@ console.log('Форма кузова');
   ok('крыша проседает, двери ниже стекла стоят',low>.12&&door<.02,cm(low)+' см');
  }
  {
+  // Настоящий кувырок: Mark II несёт боком на снежный вал у дороги, дальше всё решает расчёт аварии.
+  const DT=C.DT,val=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs(x))/3.4));return .3*u*u*(3-2*u)};
+  const roll=kmh=>{
+   const c=C.car(0),m=C.motion(),w=C.world({height:val}),V=kmh/3.6,b=1.4,a={x:3,z:0,yaw:b-.7,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};let up=1,low=0;
+   for(let t=0;t<8;t+=DT){C.move(c,m,a,DT,w);if(m.run)up=Math.min(up,m.pose.up);else for(const k of ['v','side','spin'])a[k]*=Math.exp(-DT*.35)}
+   const X=metal(c.hits).S.X;for(let i=0;i<R.length;i+=3)if(R[i+1]>1.25)low=Math.max(low,R[i+1]-X[i+1]);return{up,low}
+  },l=[80,110,130].map(roll);
+  ok('после переворота крыша просела',l.every(r=>r.up<-.8&&r.low>.1&&r.low<.45),l.map(r=>cm(r.low)).join(', ')+' см на 80, 110 и 130 км/ч')
+ }
+ {
   // Глубина у расчёта и у вида одна, счёт от металла: повторный удар мнёт дальше у обоих. Габарит в расчёте прямой, а кузов скруглён, отсюда допуск.
   const at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.05&&Math.abs(X[i+1]-p[1])<.2)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(0,40)],[tree(0,60)],[wall(60)],[tree(0,45),tree(0,45)],[tree(0,45),wall(50)]].map(hits=>{const c=list(...hits),h=c.hits.at(-1),X=metal(c.hits).S.X;return[C.dented(c,h.p)[2]-h.p[2],at(X,h.p)-at(R,h.p)]});
   ok('глубина у физики и у вида одна',rows.every(([a,b])=>Math.abs(a-b)<.07),rows.map(r=>r.map(cm).join('/')).join(', ')+' см');
