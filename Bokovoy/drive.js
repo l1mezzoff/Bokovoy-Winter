@@ -1,6 +1,9 @@
 // Модель езды: оси, шины, мотор, привод и помощники для клавиатуры. Без three.js и без переменных игры,
 // поэтому её можно проверять в Node.js: tools/check-drive.mjs. Игра вызывает её из carForces() в game.js.
 // Знаки: side > 0 вправо, spin > 0 и поворот колёс > 0 влево. Скорость колёс wF, wR — по ободу, в м/с.
+// Побитая машина — это те же числа из car() с двумя другими полями: {...rideCar(), bent, cap}.
+// bent — перекос передних колёс, рад, > 0 тянет влево; cap — предел скорости, м/с, 0 — без предела. У целой оба 0.
+// Слабый мотор — меньше tune, слабое сцепление — меньше mu в ground.
 'use strict';
 const carPhysics=(()=>{
 const G=9.81,clamp=(x,a,b)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,ease=(x,to,step)=>x+clamp(to-x,-step,step);
@@ -56,7 +59,7 @@ function car(i,c,hp,truck){
  const o=truck?TRUCK:CARS[i],studs=!truck&&c.studs,L=o.L,a=L*(1-o.front),b=L-a,grip=truck?0:c.grip-62,pair=truck?1:c.gear/3.9,low=truck?0:c.lower;
  let top=0;for(const [n,t] of o.tq)top=Math.max(top,n*t);
  const power=(o.hp||hp)*735.5,scale=power/(top*Math.PI/30),kick=clamp(power/o.m/165,.4,2);
- return{...o,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
+ return{...o,bent:0,cap:0,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
   // На шипах газ и руль не срывают зад, боком едут только с ручником: он держит колёса сильнее.
   studs,hand:studs?1.1:.55,
   // Меньше зацепа — раньше уходит зад.
@@ -119,7 +122,7 @@ function step(s,p,u,ground,dt){
  q.d=ease(q.d,aim,dt*(u.straight||want?5:Math.min(5,.4+1.6*V)));s.steer=q.d/lock;
 
  // ---- Нагрузка на оси и скорости пятен контакта.
- const Nf=clamp(W*b/L-m*q.ax*p.h/L,W*.05,W*.95),Nr=W-Nf,cos=Math.cos(q.d),sin=Math.sin(q.d);
+ const Nf=clamp(W*b/L-m*q.ax*p.h/L,W*.05,W*.95),Nr=W-Nf,cos=Math.cos(q.d+p.bent),sin=Math.sin(q.d+p.bent);
  const yF=s.side-s.spin*a,yR=s.side+s.spin*b,fx=s.v*cos-yF*sin,fy=s.v*sin+yF*cos;
  const muF=p.mu*ground.f.mu*Nf,muR=p.mu*p.tail*ground.r.mu*Nr;
  const slope=(vx,vy,w,N)=>{const F=tyre(vx,vy,w,N)[0];return[F,Math.max((tyre(vx,vy,w+.02,N)[0]-F)/.02,Math.abs(F)/(Math.abs(w-vx)+.05))]};
@@ -135,6 +138,7 @@ function step(s,p,u,ground,dt){
   gas*=clamp(.85*muR*R/(Math.abs(g)*full)+(to-now)*.5,0,1)
  }
  if(p.top)gas*=clamp(p.top-V,0,1);
+ if(p.cap)gas*=clamp(p.cap-V,0,1);
  if(back)gas*=clamp(10-V,0,1);
  if(!u.motor)gas=0;
  if(rpm>p.limit)q.cut=true;else if(rpm<p.limit-140)q.cut=false;
