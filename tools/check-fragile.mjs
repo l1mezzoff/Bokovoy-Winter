@@ -15,7 +15,7 @@ function town(more=[]){
  const w=F.world({
   number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
-  park:o=>list.push(o),near,height:()=>w.snow||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
+  park:o=>list.push(o),near,height:(x,z)=>w.hill?.(x,z)??w.snow??0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  return Object.assign(w,{list,near})
 }
@@ -215,6 +215,79 @@ console.log('\nФонари и столбы линии');
    ok(NAME[kind]+': через пять минут встаёт, но не на глазах',lies===1&&!w.down.size&&w.list.includes(w.solid)&&w.solid.id===50)
   }
   const w=ride(tall('lamp'),0,{kmh:30,sec:2}).w,r=rec(w),q=tall('lamp');q.put(JSON.parse(JSON.stringify(r)));ok('согнутый у друга тоже согнут и твёрд, через пять минут прямой',q.list.length===1&&q.down.size===1&&(w.frame(r.at+302e3),!w.down.size&&w.list.length===1))
+ }
+}
+
+console.log('\nДеревья');
+{
+ // Толщина ствола в сантиметрах, высота как у ели такой толщины. Вид по толщине выбирает сам расчёт.
+ const wood=(cm,{more,x=0,z=-6}={})=>{const w=town(more),solid={x,z,r:cm/200,top:cm*.52,kind:'tree',id:60},kind=F.tree(solid.r);w.list.push(solid);w.it=kind?w.add(kind,solid):null;w.start();return Object.assign(w,{solid})};
+ const cars7=cars.slice(0,7),rec=w=>[...w.down.values()][0],span=q=>f(Math.min(...q.map(r=>r.gone)))+'–'+f(Math.max(...q.map(r=>r.gone)));
+ for(const [name,list,speeds,lo,hi] of [['до 10 см',[4,7,9.9],[15,30,60,90],.5,1.5],['10–15 см',[10.1,12,14.9],[30,60,90],3.2,4.8],['15–20 см',[15.1,18,19.9],[60,75,90],8,10]]){
+  const all=speeds.map(kmh=>list.flatMap(cm=>cars7.map(i=>ride(wood(cm),i,{kmh,sec:Math.max(1.2,36/kmh)}))));
+  ok(name+': легковая теряет '+lo+'–'+hi+' км/ч',all.flat().every(r=>r.gone>=lo&&r.gone<=hi),all.map(span).join(', ')+' на '+speeds.join(', '));
+  ok(name+': упало с одного удара, на его месте пусто, машина едет дальше',all.flat().every(r=>r.hits.filter(h=>h.broke).length===1&&r.w.down.size===1&&!r.w.list.length&&!r.run&&r.a.z<-6))
+ }
+ const slow=[20,30].flatMap(kmh=>[15.1,18].flatMap(cm=>cars7.map(i=>ride(wood(cm),i,{kmh,sec:1.5}))));
+ ok('15–20 см: на 30 км/ч останавливает машину и стоит',slow.every(r=>r.w.list.length===1&&!r.w.down.size&&r.a.z>-5&&!r.hits.some(h=>h.broke)));
+ const thick=[60,130,220].flatMap(kmh=>[20.1,24,40].flatMap(cm=>cars.map(i=>ride(wood(cm),i,{kmh,sec:2}))));
+ ok('толще 20 см стоит на любой скорости, и от грузовика',!F.tree(.1001)&&thick.every(r=>r.w.list.length===1&&!r.hits.some(h=>h.broke)),'до 220 км/ч');
+ const park=[7,12].map(cm=>ride(wood(cm,{z:-4}),0,{kmh:4,sec:4}));ok('на скорости пешехода и тонкое держит машину',park.every(r=>!r.w.down.size&&r.a.z>-2.5));
+
+ // Ствол в каждый миг: точка на высоте y стоящего дерева — где она теперь.
+ const ground=w=>(x,z)=>w.hill?.(x,z)??0,trunk=(w,t)=>{const o=w.solid,S={c:[o.x,o.top/2,o.z],pts:[]},P=F.pose(w.it,rec(w),t,S,ground(w));return{done:P.done,at:y=>F.place(P,S.c,[o.x,y,o.z])}};
+ for(const [name,cm,speeds] of [['до 10 см',7,[15,30,60,90,130]],['10–15 см',12,[15,30,45,60,90,130]],['15–20 см',18,[52,60,75,90,130]]]){
+  const low=F.KINDS[F.tree(cm/200)].cut||0,h=cm*.52;let n=0,through=0,worst='',along=1,late=0,far=0,high=0,under=0,jump=0,park=1e9;
+  for(const kmh of speeds)for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,7]){
+   if(i===7&&slip)continue;
+   const w=wood(cm),car=ride(w,i,{kmh,off,slip,sec:3}),r=rec(w);if(!r)continue;n++;
+   const B=I.bodies[i],top=C.SHELL[i]?.top??3.4,from=car.row.find(q=>q.t*1000>=r.at),next=car.row[car.row.indexOf(from)+1];let last=null,close=1e9;
+   for(const q of car.row){
+    const t=q.t-r.at/1000;if(t<0)continue;const T=trunk(w,t),s=Math.sin(q.yaw),c=Math.cos(q.yaw),now=[];
+    for(let k=0;k<=30;k++){
+     const p=T.at(low+(h-low)*k/30),X=p[0]-q.x,Z=p[2]-q.z,x=X*c-Z*s,z=X*s+Z*c-B.off;now.push(p);
+     if(last&&!r.bend)jump=Math.max(jump,Math.hypot(...p.map((v,e)=>v-last[k][e]))/DT/(kmh/3.6+8));
+     // Лежащее и прижатое бампером машина переезжает.
+     if(t>.05&&p[1]>.5&&p[1]<(i<7&&z<-.6?.8:top)-.1&&Math.abs(x)<B.hw-.15&&Math.abs(z)<B.hl-.15){through++;worst||=[kmh,off,slip,i,f(t,2),f(p[1],2)].join(' ')}
+     under=Math.min(under,p[1])
+    }
+    last=now
+   }
+   let t=0;while(!trunk(w,t).done&&t<20)t+=.1;late=Math.max(late,t);
+   const e=trunk(w,30),a=e.at(low),b=e.at(h),l=Math.hypot(b[0]-a[0],b[2]-a[2]),V=Math.hypot(next.x-from.x,next.z-from.z);
+   along=Math.min(along,((b[0]-a[0])*(next.x-from.x)+(b[2]-a[2])*(next.z-from.z))/l/V);far=Math.max(far,Math.hypot(a[0],a[2]+6));high=Math.max(high,a[1],b[1])
+  }
+  ok(name+': не проходит сквозь машину',through<n*.02,n+' падений, внутри кузова '+through+' точек '+worst);
+  ok(name+': падает по ходу удара',along>.7,'отклонение до '+f(Math.acos(along)*57.3,0)+'°');
+  ok(name+': лежит на снегу, под него не уходит',high<.45&&under>-.05,f(under*100)+' и '+f(high*100)+' см');
+  ok(name+': падает за секунды, без рывков, недалеко от пня',late<4&&jump<1.8&&far<28,'до '+f(late)+' с и '+f(far)+' м, скорость до '+f(jump,2)+' от машины')
+ }
+ // Вокруг лес и дом: лежит рядом с крепким стволом, а не сквозь него, и в стену не входит.
+ {
+  let cross=0,n=0,inside=0,m=0,gap=9;const house={x:0,z:-15,hw:9,hl:3.5,yaw:.3,top:5,kind:'wall',id:5};
+  for(const cm of [7,12,18])for(const kmh of [55,75,110])for(const off of [-.6,0,.6]){
+   for(const [x,z] of [[0,-9],[.5,-11],[-.8,-10],[2.5,-12],[-3,-13]]){
+    const w=wood(cm,{more:[{x,z,r:.15,top:14,kind:'tree',id:1}]});ride(w,0,{kmh,off,sec:14/kmh});if(!rec(w))continue;n++;const e=trunk(w,30);let near=9;for(let y=.4;y<cm*.52;y+=.05){const p=e.at(y);near=Math.min(near,Math.hypot(p[0]-x,p[2]-z)-.15)}gap=Math.min(gap,near);if(near<cm/200-.03)cross++
+   }
+   const w=wood(cm,{more:[house]});ride(w,0,{kmh,off,sec:14/kmh});m++;for(let t=0;t<5;t+=.05){const T=trunk(w,t);for(let y=.4;y<cm*.52;y+=.2){const p=T.at(y),X=p[0]-house.x,Z=p[2]-house.z,c=Math.cos(.3),s=Math.sin(.3);if(p[1]<4.6&&Math.abs(X*c-Z*s)<8.7&&Math.abs(X*s+Z*c)<3.2)inside++}}
+  }
+  ok('сквозь крепкое дерево не ложится',n>100&&cross===0,n+' падений, сквозь '+cross+', ближе всего '+f(gap*100)+' см');
+  ok('в дом не проваливается',!inside,m+' падений, внутри '+inside+' точек')
+ }
+ // Неровный снег: вал поперёк пути и склон.
+ {
+  let under=9,over=0,n=0;const hills=[(x,z)=>.6*Math.exp(-((z+9)**2)/2),(x,z)=>-.06*(z+6),(x,z)=>.1*Math.sin(x*.8)*Math.sin(z*.6),()=>-.11];
+  for(const hill of hills)for(const cm of [4,7,12,18])for(const kmh of [55,90])for(const off of [-.5,.4]){
+   const w=wood(cm);w.hill=hill;ride(w,0,{kmh,off});const e=trunk(w,30),low=F.KINDS[F.tree(cm/200)].cut||.1;n++;let near=9;for(let k=0;k<=20;k++){const p=e.at(low+(cm*.52-low)*k/20),h=p[1]-hill(p[0],p[2]);under=Math.min(under,h);near=Math.min(near,h)}over=Math.max(over,near)
+  }
+  ok('на неровном снегу лежит на нём, а не под ним',under>-.15&&over<.25,n+' падений, от '+f(under*100)+' см, просвет до '+f(over*100)+' см')
+ }
+ {
+  let same=0;const list=[[7,40],[12,25],[12,80],[18,70]];
+  for(const [cm,kmh] of list){const w=wood(cm);ride(w,0,{kmh,off:.2});const r=rec(w),q=wood(cm);q.put(JSON.parse(JSON.stringify(r)));if(Object.values(r).every(Number.isFinite)&&[.1,.5,1.3,9].every(t=>JSON.stringify([.3,3].map(trunk(w,t).at))===JSON.stringify([.3,3].map(trunk(q,t).at)))&&!q.list.length)same++}
+  ok('у друга по записи лежит так же',same===list.length,JSON.stringify(rec(ride(wood(18),0,{kmh:70}).w)));
+  const w=ride(wood(18),0,{kmh:70}).w,r=rec(w),tip=trunk(w,30).at(9);w.frame(r.at+1e4);w.eye=(x,z)=>Math.hypot(x-tip[0],z-tip[2])<6;w.frame(r.at+301e3);const lies=w.down.size;w.eye=()=>false;w.frame(r.at+302e3);
+  ok('через пять минут встаёт, но не на глазах',lies===1&&!w.down.size&&w.list.includes(w.solid)&&w.solid.id===60)
  }
 }
 
