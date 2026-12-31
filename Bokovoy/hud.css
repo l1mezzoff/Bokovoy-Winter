@@ -53,3 +53,24 @@
 #partAim:after{content:'';position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--bone)}
 #pcHint b{padding:.05em .4em;margin-right:.35em;border-radius:.2em;background:var(--hot);color:#1a0a03}
 .still #hud *{animation:none!important;transition:none!important}
+
+/* Магнитола */
+#deck58{position:fixed;right:2.4vw;bottom:15vh;z-index:18;width:clamp(268px,23vw,370px);font:15px "Segoe UI",sans-serif;color:#e3edf8;
+ & button{cursor:pointer;background:#213245;color:inherit;font:inherit;border:0;border-radius:6px;padding:8px 11px;text-align:left}
+ & button:hover{background:#324861}
+ & button:focus-visible{outline:2px solid #ffc680}
+ & .fm58{display:flex;align-items:center;width:100%;gap:12px;background:#08121eed;border:1px solid #ffffff36;box-shadow:0 6px 26px #0004}
+ & span,& b{font:14px Russo,sans-serif;letter-spacing:.04em}
+ & strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+ & kbd{border:1px solid #ffffff50;border-radius:4px;padding:3px 6px}
+ &.on58 span,& b{color:#ffb564}
+ & .tuner58:not([hidden]){position:absolute;bottom:calc(100% + 7px);width:100%;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(50px,1fr) auto auto;gap:9px;max-height:calc(83vh - 60px);overflow:auto;background:#0c1624f7;border:1px solid #526277;border-radius:12px;box-shadow:0 12px 40px #0006}
+ & header,& .bar58{display:flex;align-items:center;justify-content:space-between;gap:6px}
+ & header button{font-size:22px;line-height:1;padding:3px 9px}
+ & .bar58 button:first-child{flex:1;color:#101827;font-weight:700;background:#ffb564}
+ & .list58{min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-color:#506985 transparent}
+ & .list58 button{display:block;width:100%;white-space:pre;text-overflow:ellipsis;overflow:hidden;background:transparent}
+ & .list58 button:hover{background:#263b50}
+ & .list58 button[aria-pressed=true]{color:#87ece2;background:#143b40}
+ & small{color:#bdcada}
+}

@@ -2732,6 +2732,10 @@ function selectGear(n){
  manual=true;chosen=n;shiftRelease=.145;notice('МКПП  ·  '+(n<0?'R':n===0?'Нейтраль':n))
 }
 function control(cmd){
+ if(cmd==='Backquote'||cmd==='BracketLeft'||cmd==='BracketRight'){
+  if(lighting.hidden)gameSound.deckKey(cmd==='Backquote'?'panel':cmd==='BracketLeft'?'prev':'next');
+  return
+ }
  if(cmd==='KeyY'&&!walking&&!truckMode){state.steer=0;notice('Колёса прямо');return}
  if(!active||walking)return;
  if(cmd==='KeyI')turnKey()
@@ -2827,7 +2831,7 @@ for(let x of [-.718,.052,.223,.703]){
 }
 rimDash(rim04,.166,-.463,-.581,.416,.211,.144,.017);
 rimDash(graphite04,.114,-.632,-.381,.357,.19,.593,.038);
-for(let [x,key,name,c] of [[.032,'KeyL','ФАРЫ L','#c2e8ff'],[.136,'KeyP','ЩЁТКИ P','#e2f2ff'],[.24,'KeyM','КПП M','#ffc173'],[.373,'KeyI','ПУСК I','#ff8045']]){
+for(let [x,key,name,c] of [[-.071,'Backquote','FM','#8ceae4'],[.032,'KeyL','ФАРЫ L','#c2e8ff'],[.136,'KeyP','ЩЁТКИ P','#e2f2ff'],[.24,'KeyM','КПП M','#ffc173'],[.373,'KeyI','ПУСК I','#ff8045']]){
  rimDash(0x12161a,x,-.379,-.528,.103,.058,.061,.01);
  clickable(sticker(panel,name,x,-.379,-.493,.093,.037,'#242b32',c),key)
 }
@@ -3102,8 +3106,8 @@ function cockpit45(g,labels){
   panel(stack,orange,s*.145,0,.051,.004,.279,.003,.001);
   for(let i=0;i<5;i++)panel(stack,edge,s*.057,.074+.011*i,.052,.095,.004,.008,.001)
  }
- for(const [cmd,name,x,y] of [['KeyT','AERO   T',0,.025],['KeyL','LIGHTS',-.065,-.034],['KeyM','A / M',.065,-.034],['KeyP','WIPER',-.065,-.09],['KeyU','NEON',.065,-.09]]){
-  const w=cmd==='KeyT'?.236:.109;
+ for(const [cmd,name,x,y] of [['Backquote','FM',.065,.025],['KeyT','AERO   T',-.065,.025],['KeyL','LIGHTS',-.065,-.034],['KeyM','A / M',.065,-.034],['KeyP','WIPER',-.065,-.09],['KeyU','NEON',.065,-.09]]){
+  const w=.109;
   panel(stack,edge,x,y,.055,w+.007,.048,.012);
   button(label(stack,name,x,y,.063,w,.042,cmd==='KeyT'?'#ff8b38':'#c6d6e0'),cmd)
  }
@@ -4862,6 +4866,7 @@ function play(){
 // Открыть меню. part — раздел, который показать сразу: 'tune' для регулировки.
 function pause(part){lighting.hidden=true;if(inHand05){restoreFinish05();applying05=false;fitTime05=0}active=false;held={};drag=false;document.exitPointerLock?.();gameMenu.open(part)}
 onkeydown=e=>{
+ if(e.code==='Escape'&&gameSound.panelOpen){e.preventDefault();gameSound.deckKey('panel');return}
  if(editing13){if(e.code==='Escape'){e.preventDefault();close13(false)}else if(e.code==='KeyO'&&!e.repeat)close13(true);return}
  if(active&&!shop&&!notebook){
   if(key44(e)){e.preventDefault();return}
@@ -4922,7 +4927,7 @@ if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;carPhysics.reset(state);document.exitPointerLock?.()}else notice('Подойди к машине')}
 else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;carPhysics.reset(state);payDrift();outside()}else notice('Сначала остановись')}
 };
-onkeyup=e=>{delete held[e.code];if(e.code==='KeyA')delete held.pickLeft;if(e.code==='KeyD')delete held.pickRight};onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
+onkeyup=e=>{delete held[e.code];if(e.code==='KeyA')delete held.pickLeft;if(e.code==='KeyD')delete held.pickRight};onblur=()=>{if(gameSound.picking){held={};return}if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
 // Обзор мышью. Фильтр копит движение до кадра, не пускает скачки курсора и сообщает, если скачки идут подряд.
 function filter40(){
