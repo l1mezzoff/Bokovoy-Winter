@@ -206,7 +206,7 @@ function build(){
 }
 
 // ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
-const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','ora-gambori','brazil-mix','phonk-execution','aggressive','badly','drift-rush','drift-phonk','vortex','phonk-night'];
+const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','phonk-execution','aggressive','badly','drift-rush','drift-phonk','phonk-night'];
 const player=new Audio();player.preload='auto';
 let queue=[],song='',broken=0,quiet=0;
 function next(){
