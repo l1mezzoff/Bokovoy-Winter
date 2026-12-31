@@ -221,7 +221,7 @@ function contacts(s,B,W,M,out){
 }
 function slope(f,x,z){const e=.2,a=(f(x-e,z)-f(x+e,z))/(2*e),b=(f(x,z-e)-f(x,z+e))/(2*e),l=1/Math.sqrt(1+a*a+b*b);return[a*l,l,b*l]}
 // Смятое место у точки l (оси кузова) от препятствия o. face — только то, что начато с грани коробки.
-function dentOf(s,o,l,face){for(const d of s.dent)if((!face||d.face)&&hyp(l[0]-d.here[0],l[2]-d.here[2])<.95+d.half&&d.os.some(b=>same(b,o)))return d;return null}
+function dentOf(s,o,l,face){for(const d of s.dent)if((!face||d.face)&&hyp(l[0]-d.here[0],l[2]-d.here[2])<(d.face?1.2:.95)+d.half&&d.os.some(b=>same(b,o)))return d;return null}
 function ball(s,M,B,x,y,z,r,out,id,o){
  const l=tmul(M,[x-s.p[0],y-s.p[1],z-s.p[2]]),tall=o.top>2.2;let bn=null,bg=.4,ba;
  for(const b of B.boxes){
@@ -243,22 +243,31 @@ function ball(s,M,B,x,y,z,r,out,id,o){
  if(bn)out.push({r:mul(M,ba),n:bn,gap:bg,mu:.35,id,o,w:-1})
 }
 
-// Новое смятое место. Сила давит на высоте лонжеронов, ниже центра масс: нос клюёт, корма встаёт.
+// Каким местом кузов ляжет на грань n коробки b, когда войдёт в неё на 40 см: середина пятна, его вес и края вдоль грани.
+function press(s,B,M,b,n){
+ const ax=n[0]*b.c-n[2]*b.s,az=n[0]*b.s+n[2]*b.c;if(Math.max(Math.abs(ax),Math.abs(az))<.95)return null;
+ const [H,T]=Math.abs(ax)>.7?[b.hw,b.hl]:[b.hl,b.hw],k=tmul(M,n),side=Math.abs(k[0])>Math.abs(k[2]),y=B.rail-B.h;
+ const [p,q]=[-1,1].map(e=>{const r=mul(M,side?[-Math.sign(k[0])*B.hw,y,B.off+e*B.hl]:[e*B.hw,y,B.off-Math.sign(k[2])*B.hl]),x=s.p[0]+r[0],z=s.p[2]+r[2],X=x-b.x,Z=z-b.z;return{x,z,u:X*n[2]-Z*n[0],e:.4+H-X*n[0]-Z*n[2]}});
+ if(p.e>.8||q.e>.8)return null; // другая грань: кузов уже за ней
+ let f=0,g=1;const cut=(a,b)=>{ // оставить часть отрезка, где a + (b−a)·t > 0
+  if(a<=0&&b<=0)g=-1;else if(a<0)f=Math.max(f,a/(a-b));else if(b<0)g=Math.min(g,a/(a-b))};
+ cut(p.e,q.e);cut(T-p.u,T-q.u);cut(T+p.u,T+q.u);if(g<=f)return null;
+ const E=t=>p.e+(q.e-p.e)*t,a=E(f),c=E(g),t=f+(g-f)*(a+2*c)/(3*(a+c)||1),U=t=>p.u+(q.u-p.u)*t;
+ return{x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t,w:(a+c)*(g-f),lo:Math.min(U(f),U(g)),hi:Math.max(U(f),U(g))}
+}
+// Новое смятое место. Спереди и сзади сила давит на высоте лонжеронов, ниже центра масс: нос клюёт, корма встаёт.
+// Борт держат порог, стойки и крыша сразу, поэтому там она выше и машину валит слабее.
 function dent(s,B,M,c){
  const o=c.o,n=[c.n[0],0,c.n[2]],wall=!o.r&&c.id<3e3&&Math.abs(c.n[1])<.5,d={os:[o],t:s.t,N:[...c.n],n:tmul(M,c.n),face:null,r:tmul(M,c.r),half:0,x:Math.max(0,-c.gap),a:0,done:false};
  if(wall){
   // Стена давит серединой пятна, которое сомнётся. Соседние дома в одну линию — одна стена.
-  const yaw=Math.atan2(M[2],M[8]),A={x:s.p[0]-n[0]*.25,z:s.p[2]-n[2]*.25,yaw,hw:B.hw,hl:B.hl,off:B.off},P=[];d.face=d.N;d.os=[];
-  for(const b of s.near)if(!b.r){const h=impact.boxBox(A,b);if(h&&h.x*n[0]+h.z*n[2]>.9){d.os.push(b);P.push(...h.P)}}
-  if(!d.os.some(b=>same(b,o)))d.os.push(o);
-  if(P.length){
-   let x=0,z=0,k=0,lo=9e9,hi=-9e9;for(const p of P){const e=p.p+.01,u=p.z*n[0]-p.x*n[2];x+=p.x*e;z+=p.z*e;k+=e;lo=Math.min(lo,u);hi=Math.max(hi,u)}
-   // Угол, который долетел до стены отдельно от остального борта, мнётся сам.
-   const at=tmul(M,[x/k+n[0]*.25-s.p[0],c.r[1],z/k+n[2]*.25-s.p[2]]);if(hyp(at[0]-d.r[0],at[2]-d.r[2])<.95+(hi-lo)/2){d.r=at;d.half=(hi-lo)/2}
-  }
+  let k=0,at=[0,0],lo=9e9,hi=-9e9;const y=c.r[1];d.face=d.N;d.os=[o];
+  for(const b of s.near){const q=!b.r&&press(s,B,M,b,n);if(q){if(!same(b,o))d.os.push(b);k+=q.w;at[0]+=q.x*q.w;at[1]+=q.z*q.w;lo=Math.min(lo,q.lo);hi=Math.max(hi,q.hi)}}
+  // Угол, который долетел до стены отдельно от остального борта, мнётся сам.
+  if(k){at=tmul(M,[at[0]/k-s.p[0],y,at[1]/k-s.p[2]]);if(hyp(at[0]-d.r[0],at[2]-d.r[2])<1.2+(hi-lo)/2){d.r=at;d.half=(hi-lo)/2}}
  }
- const y=o.r?.5:Math.min(.52,o.top*.6);
- if(o.top>.6&&Math.abs(c.n[1])<.5&&d.r[1]<.4)d.r[1]=B.rail-B.h;
+ const at=tmul(M,c.r)[1]+B.h,y=at>.9?at:o.r?.5:Math.min(.52,o.top*.6);
+ if(o.top>.6&&Math.abs(c.n[1])<.5&&d.r[1]<.4)d.r[1]=(B.rail-B.h)*(1-.5*Math.abs(d.n[0]));
  d.at=d.here=[...d.r];
  d.hit={t:s.t,id:o.id,kind:o.kind,p:[d.r[0],y,d.r[2]],dir:d.n,r:o.r||clamp(d.half,.1,.9),panel:-1,speed:0,depth:0,time:0};
  s.dent.push(d);s.hits.push(d.hit);return d
