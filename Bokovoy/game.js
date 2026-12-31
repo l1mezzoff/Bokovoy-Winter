@@ -293,7 +293,8 @@ function lockFrame49(n){
  c.translate(400,370);c.lineCap='round';
  function arc(r,a,b,w,col){c.beginPath();c.arc(0,0,r,a-pi/2,b-pi/2);c.strokeStyle=col;c.lineWidth=w;c.stroke()}
  arc(227,-1.49,1.49,24,'#32455a');
- arc(227,n.goal-n.zone,n.goal+n.zone,24,mint);
+ // Концы зелёного сектора прямые: скругления вышли бы за зону, в которой засчитывается E.
+ c.lineCap='butt';arc(227,n.goal-n.zone,n.goal+n.zone,24,mint);
  for(let i=-14;i<=14;i++){c.save();c.rotate(i*.1);c.fillStyle='#889daf';c.fillRect(-1.5,-202,3,i%5?10:21);c.restore()}
  arc(64,0,2*pi,14,'#566d84');arc(48,0,2*pi,7,'#25364a');
  c.save();c.rotate(n.angle);
@@ -1695,9 +1696,13 @@ const inBay=()=>isShopPoint(walking?walk.x:state.x,walking?walk.z:state.z);
 const baySteel=0x303e48,bayMetal=0x4f7a8c,brick=0x8e5146,slate=0x26373e,coral=0xa83a22,straw=0xe9952b,stripLight=lit(0xfff1d0),paneLight=lit(0xb4ccd6);
 // Внутри стен светят лампы, подсветка полок и неоновые трубки, снаружи солнце и небо. Свет выбирается в шейдере
 // по месту точки, поэтому гараж одинаков в любое время суток, из меню и с улицы, а машина в воротах темнеет постепенно.
+// shopGlow: цвет трубок под потолком и горит ли неоновая вывеска. Массив общий для всех материалов, его заполняет look50.
+const shopGlow=new Float32Array(4);
+for(const k of ['lambert','phong','standard','physical','toon'])T.ShaderLib[k].uniforms.shopGlow={value:shopGlow};
 {
  const chunk=T.ShaderChunk;
  chunk.lights_pars_begin+=`
+uniform vec4 shopGlow;
 vec3 shopLamp(vec3 p,vec3 n,float x){
  vec3 l=vec3(clamp(p.x,x-1.5,x+1.5),4.1,mix(p.z,30.4,.45))-p;float d=dot(l,l);
  return vec3(1.,.72,.44)*max(0.,.66*dot(n,l)*inversesqrt(d)+.34)/(1.+.3*d);
@@ -1708,8 +1713,8 @@ vec3 shopLight(vec3 p,vec3 n){
  shelf=max(shelf*smoothstep(2.8,2.3,p.y),step(abs(p.x-.51),2.2)*step(abs(p.z-27.29),.36)*step(abs(p.y-.7),.6));
  vec3 room=normalize(vec3(-2.-p.x,3.2,30.4-p.z));
  return vec3(.11,.16,.32)*(1.+.35*n.y)+6.4*(shopLamp(p,n,-6.4)+shopLamp(p,n,2.4))
-  +shopTube(n,vec3(-10.45-p.x,3.95-p.y,0.),vec3(.2,3.4,5.4))+shopTube(n,vec3(6.45-p.x,3.95-p.y,0.),vec3(6.2,1.7,.4))
-  +shopTube(n,vec3(clamp(p.x,-3.2,-.5),3.4,36.9)-p,vec3(6.4,1.8,.8))
+  +shopTube(n,vec3(-10.45-p.x,3.95-p.y,0.),shopGlow.rgb)+shopTube(n,vec3(6.45-p.x,3.95-p.y,0.),shopGlow.rgb)
+  +shopTube(n,vec3(clamp(p.x,-3.2,-.5),3.4,36.9)-p,vec3(6.4,1.8,.8)*shopGlow.w)
   +vec3(2.7,2.4,2.)*shelf*(.6+.4*dot(n,room));
 }`;
  chunk.lights_fragment_begin=chunk.lights_fragment_begin.replace('IncidentLight directLight;',`$&
@@ -1744,7 +1749,7 @@ function lining(x,z,w,d){
 lining(-10.84,30.45,.02,13.8);lining(6.84,30.45,.02,13.8);lining(-2,37.34,17.7,.02);
 bayBox(slate,-2,4.324,23.43,18.06,1.07,.31);bayBox(baySteel,-2,4.92,30.4,18.78,.24,14.84);
 bayBox(snow,-2,5.15,30.4,18.78,.24,14.84);bayBox(0x353d52,-2,4.776,30.4,18,.07,14);
-sign(bayRoom,'БОКОВОЙ    /    07',-1.95,4.318,23.213,5.1,.85,'#182630','#fff3db',pi);
+sign(bayRoom,'БОКОВОЙ    /    07',-1.95,4.318,23.15,5.1,.85,'#182630','#fff3db',pi);
 for(let x of [-14,10]){
  solid(x,28,5.91,9);bayBox(brick,x,2.1,28,5.98,4.2,9);
  bayBox(baySteel,x,1.86,23.45,5.48,3.72,.14);bayBox(snow,x,4.3,28,6,.22,9.3);
@@ -1864,6 +1869,8 @@ const garageCost50=1000000,defaults50={wall:'#303947',floor:'#36404a',light:'#59
 function look50(){
  const opt=save.studio50;
  for(const [key,m] of Object.entries({wall:wall50,floor:deck50,light:accent50}))m.color.set(opt?.[key]||defaults50[key]);
+ // В деревянном боксе трубок и вывески нет, значит, и света от них тоже.
+ const {r,g,b}=accent50.color,k=opt?5.4:0;shopGlow.set([r*k,g*k,b*k,opt?1:0]);
  floorMesh.material.color.set(0x907e68);
  floorMesh.visible=!opt;
  studio50.visible=!!opt;cabin50.visible=!opt

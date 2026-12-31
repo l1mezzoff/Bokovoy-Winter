@@ -10,7 +10,8 @@
  & .plate{font:400 calc(var(--u)*1.75)/1.1 Russo,sans-serif;white-space:nowrap;& i{font:700 .92em/1 "Segoe UI",sans-serif}}
 
  &:has(.offers){width:min(96vw,calc(var(--u)*74));max-height:88vh;overflow:auto;top:50%}
- &.renovate{left:auto;right:3vw;top:50%;translate:0 -50%;width:min(92vw,390px);max-height:92vh;overflow:auto}
+ &.renovate{left:auto;right:3vw;top:50%;translate:0 -50%;width:min(92vw,max(390px,calc(var(--u)*30)));max-height:92vh;overflow:auto}
+ &.renovate .plate{white-space:normal}
  &.renovate label{display:flex;align-items:center;justify-content:space-between;font-size:17px}
  &.renovate input{width:7em;height:2.6em;border:none;background:#13254c;cursor:pointer}
  &.renovate small{font-size:15px;line-height:1.4}
