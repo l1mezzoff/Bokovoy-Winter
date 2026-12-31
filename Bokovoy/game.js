@@ -650,7 +650,7 @@ for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]
   // Тонкие ветки на картинке закрывают лишь часть точки. Со сглаживанием так и рисуем, в Bokovoy-Fast его нет, там порог.
   // Без centroid цвет на краю тонкой ветки считается уже за ней, и вдали берёзы сыплют белыми искрами.
   const color=k==='far'?'':'centroid varying vec3 vColor;';
-  shader.vertexShader='uniform vec4 airG[16],treeStep,gap05[2];uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader='uniform vec4 airG['+air.G.length/4+'],treeStep,gap05[2];uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
   ${k==='far'?far.treeVertex:`
   vec3 branch11=mat3(instanceMatrix)*position;
   float side11=dot(branch11.xz,normalize(airG[2].xz));
@@ -1220,29 +1220,87 @@ function warning(root,turn){
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
  let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79),post=firm({x:p.x+n.x*6.79,z:p.z+n.z*6.79,yaw:n.yaw-.22,r:.06,post:true},'post',2.8);g.rotation.y=post.yaw;hard46(post);fragile20.add('sign',post,()=>warning(g,d))
 }
+// ---------- Фонари, столбы и провода ----------
+// Провод знает оба своих конца: [предмет, x, y, z] — за что держится и где, пока всё цело. Сдвинулся предмет — концы едут с ним.
+// s — {a,b,n,sag}: концы, на сколько отрезков разбит, на сколько метров провисает.
 const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
-let sections=[];
+const deep24=()=>-99;
+function hang24(root,list){
+ const P=[],g=new T.BufferGeometry();
+ for(const s of list){
+  const {a,b}=s,l=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);s.size=l+8*s.sag**2/(3*l);s.g=g;s.from=P.length/3;P.push(...fragile.cable(a.slice(1),b.slice(1),s.size,s.n,deep24));
+  for(const [p,q] of [[a,b],[b,a]]){
+   const o=p[0];(o.wires??=[]).push(s);
+   // Столб линии держится верхом за соседние, фонарь провода не держат.
+   if(o.kind==='line')(o.hang??=[]).push([q[1]-p[1]+o.x,q[2],q[3]-p[3]+o.z,s.size])
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.computeBoundingSphere();g.boundingSphere.radius+=12;root.add(new T.LineSegments(g,cableMat))
+}
+// Предмет o теперь в позе P, null — на своём месте.
+function pull24(o,P){
+ o.pose24=P;
+ for(const {a,b,g,n,size,from} of o.wires||[]){
+  const [p,q]=[a,b].map(([o,...p])=>o.pose24?fragile.place(o.pose24,o.shape.c,p):p),at=g.attributes.position;
+  at.array.set(fragile.cable(p,q,size,n,a[0].pose24||b[0].pose24?village.surface:deep24),from*3);at.addUpdateRange(from*3,n*6);at.needsUpdate=true
+ }
+}
+// Щепа на изломе: на пне и на обломке. Материал обычный, поэтому в миг удара ничего не готовится и кадр не дёргается.
+const chips24=(()=>{
+ const P=[],N=[],v=V(),m=new T.Matrix4(),q=new T.Quaternion();
+ for(const [x,z,h,lean] of [[-.06,-.05,.3,.1],[.05,-.06,.17,-.2],[.06,.04,.38,.06],[-.05,.06,.22,.24],[0,0,.27,-.1],[-.01,-.08,.12,.3]]){
+  const g=new T.ConeGeometry(.034,h,4).toNonIndexed();m.compose(V(x,h/2-.03,z),q.setFromEuler(new T.Euler(lean,x*9,-lean)),V(1,1,1));g.applyMatrix4(m);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array)
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));return g
+})();
+// Столб линии: ниже cut остаётся пень, остальное висит на проводах.
+function line24(post,cut,draw){
+ const o=fragile20.add('line',post,draw),flip=new T.Quaternion(1,0,0,0),one=V(1,1,1);o.cut=cut;
+ o.show=P=>{
+  pull24(o,P);
+  if(!P){o.chips.forEach(m=>scene.remove(m));o.chips=null;return}
+  o.chips??=[0,1].map(()=>{const m=new T.Mesh(chips24,mat(0xb99763));m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);return m});
+  o.chips[0].matrix.makeTranslation(o.x,cut,o.z);
+  o.chips[1].matrix.compose(V(...fragile.place(P,o.shape.c,[o.x,cut,o.z])),new T.Quaternion(...P.q).multiply(flip),one);
+  for(const m of o.chips)m.matrixWorld.copy(m.matrix)
+ };
+ return o
+}
+function lamp(x,z){
+ const i=bulbs12.length;let o;
+ // Внутри светлого плафона спрятан тёмный: его видно, когда лампа погасла.
+ const draw=()=>{box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);box(world,0x565c66,x,7.35,z,.46,.4,.46)};
+ solid(x,z,.3,.3,7.6,'post');o=fragile20.add('lamp',obstacles.at(-1),draw);
+ const bulb=glow(world,x,7.1,z,4,0xffb05e);bulbs12.push(bulb);bulb.userData.lamp=o;
+ o.show=(P,r)=>{
+  const down=!!P&&r.bend<=0,t=P?(performance.now()-r.at)/1000:0,out=down&&(t>.5||Math.sin(t*50)<.3),head=P?fragile.place(P,o.shape.c,[x,7.1,z]):[x,7.1,z];
+  for(const m of [bulb.matrix,bulb.matrixWorld])head.forEach((v,k)=>m.elements[12+k]=v);bulb.visible=!out;
+  // Погасший плафон не светится, а снег с фонаря осыпался.
+  for(const {mesh,from,count} of o.pieces)if(out&&mesh.material===cream||down&&mesh.name.startsWith('village')){const a=mesh.geometry.attributes.position.array;for(let k=from*3;k<(from+count)*3;k++)a[k]=a[from*3+k%3]}
+  air.lamp(i,head,out);weather.lamp(i,head,out);village.lamp(x,z,out);pull24(o,P)
+ }
+}
+const spans24=[];
 for(let pts of [loop,access]){
  let poles=[],side=pts===loop?1:-1;
  for(let i=pts===loop?23:14;i<pts.length;i+=23){
  let p=pts[i],n=curveFrame(pts,i,pts===loop),x=p.x+n.x*side*8.15,z=p.z+n.z*side*8.15;if(projectRoad(x,z).dist<7.7)continue;
- let g=group(verge,x,0,z);g.rotation.y=n.yaw;hard46(firm({x,z,r:.11,post:true},'post',9));
- box(g,0x47454a,0,4.52,0,.2,9.04,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
- let row=[];for(let t of [-1.52,-.65,.65,1.52]){
- tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push(V(x+n.x*t,8.81,z+n.z*t))}
+ let g=group(verge,x,0,z);g.rotation.y=n.yaw;const post=firm({x,z,yaw:n.yaw,r:.11,post:true},'post',9),pole=line24(post,.9);hard46(post);box(g,0x47454a,0,.45,0,.2,.9,.2);
+ let row=[];
+ fragile20.more(pole,()=>{
+ box(g,0x47454a,0,4.97,0,.2,8.14,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
+ for(let t of [-1.52,-.65,.65,1.52]){
+ tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push([pole,x+n.x*t,8.81,z+n.z*t])}});
  poles.push(row)
  }
  if(pts===loop)poles.push(poles[0]);
- for(let i=1;i<poles.length;i++)for(let j=0;j<4;j++)for(let step=0;step<7;step++)for(let h=step;h<=step+1;h++){
- let u=h/7,v=poles[i-1][j].clone().lerp(poles[i][j],u);v.y-=4*u*(1-u)*.92;sections.push(v)
- }
+ for(let i=1;i<poles.length;i++)for(let j=0;j<4;j++)spans24.push({a:poles[i-1][j],b:poles[i][j],n:7,sag:.92});
  for(let i=3;i<pts.length-1;i+=15)for(let k of [-1,1]){
  let a=pts[i],n=curveFrame(pts,i,pts===loop),x=a.x+n.x*6.08*k,z=a.z+n.z*6.08*k;if(projectRoad(x,z).dist<5.9)continue;
  let g=group(verge,x,0,z);g.rotation.y=n.yaw;
  fragile20.add('marker',{x,z,yaw:n.yaw,r:.06,top:1.15},()=>{box(g,0xdedede,0,.58,0,.106,1.15,.095);box(g,0x1a232a,0,1.02,0,.111,.197,.101);box(g,k>0?red:cream,0,1.017,.055,.07,.092,.008)})
  }}
-scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(sections),cableMat));bake(verge);
-function lamp(x,z){box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);bulbs12.push(glow(world,x,7.1,z,4,0xffb05e));solid(x,z,.3,.3,7.6,'post')}
+hang24(scene,spans24.splice(0));bake(verge);
 // Berezovka • dimensions in metres. Bake static trim, batch repeated facade panels.
 const stores10=[];
 const shopGlass36=new T.MeshBasicMaterial({transparent:true,opacity:.43,depthWrite:false,side:T.DoubleSide,map:tex(512,256,(c,w,h)=>{
@@ -1944,11 +2002,13 @@ pine(120,-120,17);solid(120,-120,3,3,17,'tree');
 for(let j=0;j<36;j++){let a=j*2.4,r=4-j*.1;box(world,j%2?red:cream,120+Math.sin(a)*r,2+j*.37,-120+Math.cos(a)*r,.32,.32,.32)}
 for(let i of [-1,1]){
 for(let j of [-85,-50,50,85]){
-for(let side of [-1,1]){
-let x=i*12,z=j+side*7;
-box(world,0x6a7281,x,4.2,z,.17,8.4,.17);box(world,black,x,7.65,z,2.4,.11,.14);
-}
-for(let n of [-1,1])box(world,black,i*12+n,7.74,j,.023,.023,14);
+// Ближние к улице 5 м заняты въездом во двор, столб стоит за его краем.
+const x=i*12,ends=[-1,1].map(side=>{
+let z=j+side*7;if(Math.abs(z)===78)z=Math.sign(z)*83.2;if(Math.abs(z)===43)z=Math.sign(z)*48.2;
+box(world,0x6a7281,x,.25,z,.17,.5,.17);
+return line24({x,z,r:.1,top:8.4},.5,()=>{box(world,0x6a7281,x,4.45,z,.17,7.9,.17);box(world,black,x,7.65,z,2.4,.11,.14)})
+});
+for(let n of [-1,1])spans24.push({a:[ends[0],x+n,7.74,ends[0].z],b:[ends[1],x+n,7.74,ends[1].z],n:4,sag:.15});
 }
 for(let k of [-1,1]){
 let x=i*11,z=k*24;
@@ -4996,7 +5056,7 @@ function moveCar(dt,a,d){
  const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}
+ for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  const speed=Math.max(hard,snow*.5,thud);if(speed>.6&&!rush05){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
@@ -5080,10 +5140,13 @@ function solidsNear(x,z,R=4.7){
  out.push(...seen);return out
 }
 // Кто-нибудь стоит рядом с этим местом или видит его. Куда смотрит друг, неизвестно, поэтому вокруг него запас больше.
-function seen20(x,z){
+function seen20(x,z,top=0){
  const near=(o,r)=>(o.x-x)**2+(o.z-z)**2<r*r;
  if(near(state,60)||walking&&near(walk,60)||[...guests.values()].some(p=>near(p,130)))return true;
- ball.center.set(x,1,z);ball.radius=4;return near(cam.position,treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
+ ball.center.set(x,1,z);ball.radius=4;
+ // Высокое видно и поверх кадра с его подножием, а свет фонаря — насколько пускает туман.
+ if(top>5){ball.center.y=top/2;ball.radius=top*.8}
+ return near(cam.position,top>5?330:treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
 }
 // Мир, каким его видит расчёт аварии.
 const world03=carCrash.world({
