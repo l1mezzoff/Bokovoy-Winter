@@ -303,6 +303,8 @@ function snowCar(x,z,ry,paint,deep=.5,swept=false){
  heap(0,0,1.42+.3*deep,2.75+.35*deep,.3+.5*deep,{flat:3.2,rough:.16,n:18,m:6});
  heap(range(-.6,.6),2.3,1.5,.9,.45+.4*deep)
 }
+// Та же машина, но её можно сдвинуть: твёрдое для неё — последнее, что поставил solid().
+function buried(...at){fragile20.add('snowcar',obstacles.at(-1),()=>snowCar(...at))}
 const paints=[0x7c2b2b,0x2f4f3d,0xa8a48f,0x35507a,0xb9b3a2,0x5a6068,0x86592c];
 // Гараж-ракушка: складной жестяной короб. Ворота смотрят на +z.
 function shell(x,z,ry,paint){
@@ -467,7 +469,7 @@ function garden(x,front,dir,w,depth,{c,wood=0,car=0,gate=0}={}){
   // колода с топором
   go(x+wood*(w/2-3.4),front+dir*3.9);pole(0x8a6a4a,0,.2,0,.24,.4,9);bar(0x6f5236,[.02,.4,0],[.4,.78,.16],.035);block(0x8b9298,.03,.43,0,.05,.12,.2);trail([x,front+dir*2.4],[X-wood*.4,front+dir*3.7])
  }
- if(car){const X=x+car*(w/2-1.9),Z=end-dir*3.4;snowCar(X,Z,dir>0?Math.PI:0,pick(paints),range(.45,1));solid(X,Z,1.9,4.4,1.5,'car')}
+ if(car){const X=x+car*(w/2-1.9),Z=end-dir*3.4;solid(X,Z,1.9,4.4,1.5,'car');buried(X,Z,dir>0?Math.PI:0,pick(paints),range(.45,1))}
  go(x-(wood||car||1)*(w/2-1.9),front+dir*range(3,5));heap(0,0,range(1.1,1.6),range(1.3,2.2),.55)
 }
 function kiosk(x,z){
@@ -521,13 +523,13 @@ function crossroads(){
  for(const [z,c] of [[26.6,0x55705f],[29.7,0x7d4a38],[32.8,0x5a6c80]])shell(23,z,-Math.PI/2,c);solid(23,29.7,5.1,8.9,2.1);
  go(20.3,28.15);heap(0,0,1.1,.7,.6);go(20.4,31.25);heap(0,0,1,.7,.5);go(21.4,34.9);heap(0,0,2.2,.9,.9);
  path([[20.2,29.7],[17.6,29.3],[15.6,26.4],[14.4,21.4]],2.2,.26);
- snowCar(-24.4,27.6,.06,0x8f3326,.75);solid(-24.4,27.6,2.1,4.6,1.5,'car');
+ solid(-24.4,27.6,2.1,4.6,1.5,'car');buried(-24.4,27.6,.06,0x8f3326,.75);
  // Покрышка в стопке — отдельный предмет, шапка снега улетает с верхней.
  go(-18.2,25.4);const tops={};for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)tops[x]=fragile20.add('tyre',{x:ox+x,z:oz+z,r:.33,top:n*.21,row:'покрышки'},()=>pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14));
  heap(.3,1.4,1.3,.7,.5);fragile20.more(tops[0],()=>cap(.6,.6,.16,.86,{hang:.02,sag:.02,step:.5}));fragile20.more(tops[.75],()=>cap(.6,.6,.14,.65,{x:.75,z:.1,hang:.02,sag:.02,step:.5}));
  go(-24.7,31.6);heap(0,0,1.3,1.9,.9);
  // машину у обочины откапывали и ушли греться
- snowCar(22.3,14.2,1.45,0x35507a,.4,true);solid(22.3,14.2,4.6,2.1,1.5,'car');go(20.2,16.2);heap(0,0,1.5,.9,.6,{rough:.35});bar(0x9a7348,[.2,.3,0],[.75,1.55,.2],.035);block(0x8b9298,.1,.3,-.03,.3,.42,.04,.2,0,-.35);
+ solid(22.3,14.2,4.6,2.1,1.5,'car');buried(22.3,14.2,1.45,0x35507a,.4,true);go(20.2,16.2);heap(0,0,1.5,.9,.6,{rough:.35});bar(0x9a7348,[.2,.3,0],[.75,1.55,.2],.035);block(0x8b9298,.1,.3,-.03,.3,.42,.04,.2,0,-.35);
  trail([20.6,15.6],[24,16.4],[28,15],[31,14.2]);
  // отвалы по краям площадки
  for(const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -560,7 +562,7 @@ function square(){
 function yards(){
  yards08.forEach(({x,z},id)=>{
   [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([a,b],i)=>{
-   if((i+id)%4===3)return;const X=x+a*9.7,Z=z+b*22.75;snowCar(X,Z,a*Math.PI/2+(rnd()<.4?Math.PI:0),paints[(id*3+i*2)%7],range(.35,1));solid(X,Z,4.5,1.75,1.5,'car');
+   if((i+id)%4===3)return;const X=x+a*9.7,Z=z+b*22.75;solid(X,Z,4.5,1.75,1.5,'car');buried(X,Z,a*Math.PI/2+(rnd()<.4?Math.PI:0),paints[(id*3+i*2)%7],range(.35,1));
    if((i+id)%4===0)trail([X-a*2,Z-b*1.1],[x+a*4,z+b*21.7],[x+a*1.2,z+b*22.6])
   });
   const a=id%2?1:-1;

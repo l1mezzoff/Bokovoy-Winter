@@ -5049,10 +5049,12 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
+ const was=moves.stage,run=moves.run,{hard,snow,lost,hits,tow}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
+ for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(thud,h.push===undefined?Math.max(.8,lost):h.speed)}else fragile20.lean(h,a,now);
+ // Сдвинутую машину расчёт везёт сам, картинка идёт по его времени. prev — время этого кадра.
+ for(const q of tow)fragile20.sync(q.id,q.sec,prev);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}

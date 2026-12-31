@@ -81,6 +81,14 @@ function part(A,B,c,limit){
  const k=Math.min(1,limit/(Math.hypot(x,z)+2*Math.abs(w)+1e-9));A.x+=x*k;A.z+=z*k;A.yaw+=w*k
 }
 
+// ---------- Сдвинутое ----------
+// Где через t секунд предмет, который толкнули: {x,z,yaw,vx,vz,spin,done}. Тормозит о снег ровно. r — запись о сдвиге из
+// fragile.js. По этой формуле его двигают и картинка, и расчёт аварии, поэтому для обоих он в одном месте.
+function glide(r,t){
+ const T=r.way?2*r.way/r.v:0,k=T?clamp(1-t/T,0,1):0,e=1-k*k,dx=Math.cos(r.dir),dz=Math.sin(r.dir);
+ return{x:r.x+dx*r.way*e,z:r.z+dz*r.way*e,yaw:r.yaw+r.turn*e,vx:dx*r.v*k,vz:dz*r.v*k,spin:T?r.turn*2*k/T:0,done:k===0}
+}
+
 // ---------- Край карты ----------
 // Через валы и сугробы ездят, их высота и сопротивление — в terrain46() и snowForces() из game.js. Глубокий снег,
 // из которого машину возвращает назад, остался только на краю мира.
@@ -197,6 +205,6 @@ function track(i){
  };
  return o
 }
-return{bodies,TRUCK,body,boxBox,boxRound,solve,part,rim,move,slideWorth,path,lag,track}
+return{bodies,TRUCK,body,boxBox,boxRound,solve,part,glide,rim,move,slideWorth,path,lag,track}
 })();
 if(typeof module==='object')module.exports=carImpact;
