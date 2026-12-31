@@ -414,6 +414,19 @@ console.log('\nСколько стоит кувырок');
  const best=[pass(),pass(),pass()].sort((a,b)=>a.mean-b.mean)[0];
  ok('в среднем не дороже 0,2 мс на кадр',best.mean<=.2,best.mean.toFixed(3)+' мс, 99 % кадров до '+best.top.toFixed(2)+' мс')
 }
+console.log('\nДля звука: скрежет и колёса о землю');
+{
+ // Своя запись по шагам: что машина скребёт и как шлёпнулись колёса. steer — как водитель держит руль.
+ const go=(a,o={})=>{const c=C.car(0),m=C.motion(),w=C.world({height:o.height,solids:()=>o.solids||[]}),row=[];a.spin=0;for(let t=0;t<(o.sec||2);t+=DT){o.steer?.(a);const r=C.move(c,m,a,DT,w);row.push({t,rub:r.rub,slam:r.slam,y:m.run?m.pose.y:0});if(!m.run)C.sway(c,m,a,DT,w)}return row};
+ const wall=[{x:0,z:0,hw:60,hl:2,top:3,kind:'wall',id:3}],rubs=go({x:-6,z:3,v:60/3.6,side:0},{solids:wall,sec:.8,steer(a){a.yaw=.05-Math.PI/2;a.spin=a.side=0}}).filter(q=>q.rub),top=Math.max(...rubs.map(q=>q.rub.v));
+ ok('бортом по стене: скребёт со скоростью машины',rubs.length>10&&rubs.every(q=>q.rub.kind==='wall')&&top>12&&top<18,'до '+(top*3.6).toFixed(0)+' км/ч, '+rubs.length+' шагов');
+ ok('на пустой дороге ничего не скребёт и не шлёпает',go({x:0,z:0,yaw:0,v:25,side:0}).every(q=>!q.rub&&!q.slam));
+ const R=Math.PI/180,V=95/3.6,lie=go({x:3,z:0,yaw:40*R,v:V*Math.cos(80*R),side:V*Math.sin(80*R)},{height:VAL,sec:8}),ground=lie.filter(q=>q.rub);
+ ok('легла и скользит: скребёт по земле, встала — молчит',laid(slide(0,{kmh:95,path:40,slip:80}))&&ground.length>20&&ground.every(q=>q.rub.kind==='ground')&&lie.slice(-60).every(q=>!q.rub),(ground.length*DT).toFixed(1)+' с');
+ // Трамплин. С высоты h колёса падают со скоростью √(2gh).
+ const jump=go({x:0,z:0,yaw:0,v:25,side:0},{height:(x,z)=>z<-10&&z>-14?(-10-z)*.3:0}),high=Math.max(...jump.map(q=>q.y)),slam=Math.max(...jump.map(q=>q.slam||0)),fall=Math.sqrt(2*9.81*high);
+ ok('после прыжка колёса шлёпаются со скоростью падения',high>.5&&slam>.6*fall&&slam<1.6*fall,'с '+high.toFixed(1)+' м — '+slam.toFixed(1)+' м/с')
+}
 console.log('\nНа ровной дороге');
 {
  let run=0,lean=0,n=0;
