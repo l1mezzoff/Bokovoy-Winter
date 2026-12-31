@@ -1,6 +1,6 @@
-// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает около 15 секунд.
+// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает около 30 секунд.
 // Бьёт машины через те же функции, что и игра, и смотрит на итог: зону, ступень, глубину, позу и что накопилось.
-// Тот же удар в настоящей игре: node tools/check-hit.mjs.
+// Тот же удар в настоящей игре: node tools/check-hit.mjs, переворот и возврат по R: node tools/check-roll.mjs.
 // Числа взяты из плана аварий и docs/решения-аварии.md, а не из кода. Новые проверки дописывай разделами ниже.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js');
@@ -223,5 +223,130 @@ console.log('\nУглы домов, тонкие стены и лавки');
   if(worst>.15)through++;energy=Math.max(energy,grows(r));if(!sane(r)&&!r.m.lying)broken++
  }
  ok('350 ударов: насквозь не проходит',!through&&!broken,through+' застряли, '+broken+' сломалось');ok('350 ударов: энергия не растёт',energy<=.06,'поднималась на '+(energy*100).toFixed(1)+' %')
+}
+// ---------- Переворот ----------
+// Прямая дорога вдоль z, по краям снежный вал высотой 30 см, как у лесной дороги.
+const VAL=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs(x))/3.4));return .3*u*u*(3-2*u)};
+// Машину i несёт со скоростью kmh под углом path к дороге, нос отвёрнут от пути на slip градусов. Руль никто не трогает:
+// пока едет плоский расчёт, скорость только немного гаснет. stages — какими были состояния по порядку.
+function slide(i,o){
+ // Сбитое ломкое, как и в игре, сразу пропадает из мира.
+ const gone=new Set(),c=C.car(i),m=C.motion(),w=C.world({height:o.height||VAL,solids:()=>(o.solids||[]).filter(q=>!gone.has(q.id)),rivals:()=>o.rivals||[]}),R=Math.PI/180,V=o.kmh/3.6,b=(o.slip||0)*R;
+ const a={x:o.x??3,z:o.z||0,yaw:-(o.path||0)*R+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:o.spin||0},row=[],stages=[''],hits=[];let jump=0;
+ for(let t=0;t<(o.sec||8);t+=DT){
+  const was=!!m.run,{x,z,v,side}=a,r=C.move(c,m,a,DT,w);for(const h of r.hits){hits.push({...h,at:t});if(h.broke)gone.add(h.id)}
+  if(!was&&m.run)jump=Math.max(jump,Math.abs(Math.hypot(a.x-x,a.z-z)-Math.hypot(v,side)*DT));
+  if((m.stage||'')!==stages.at(-1))stages.push(m.stage);
+  const p=m.run&&m.pose;row.push({t,run:!!m.run,stage:m.stage,x:a.x,z:a.z,yaw:a.yaw,y:p?p.y:0,q:p?[...p.q]:null,up:p?p.up:1,e:p?C.energy(i,p):null});
+  if(!m.run){C.sway(c,m,a,DT,w);const k=Math.exp(-DT*.35);a.v*=k;a.side*=k;a.spin*=k}
+ }
+ return{c,m,a,row,stages,hits,jump,lean:Math.acos(Math.min(1,...row.map(q=>q.up)))*57.3}
+}
+const laid=r=>r.lean>75,deg=l=>l.map(r=>Math.round(r.lean)+'°').join(' ');
+console.log('\nБоком на снежный вал');
+{
+ const fast=cars7.map(i=>slide(i,{kmh:130,path:40,slip:80})),slow=cars7.map(i=>slide(i,{kmh:40,path:40,slip:80}));
+ ok('на 130 км/ч ложится каждая легковая',fast.every(laid),deg(fast));
+ ok('на 40 км/ч не ложится ни одна, руль у игрока',slow.every(r=>r.row.every(q=>!q.run)),deg(slow));
+ // С какой скорости ложится: ВАЗ узкий и высокий, McLaren низкий и широкий.
+ const from=cars7.map(i=>[50,60,70,80,90,100,110,120,130].find(kmh=>laid(slide(i,{kmh,path:40,slip:80,sec:3})))||999);
+ ok('ВАЗ ложится раньше всех, McLaren позже всех',cars7.every(i=>from[3]<=from[i]&&from[5]>=from[i])&&from[3]<from[5],from.join(', ')+' км/ч');
+ // У края дороги стоят столбики-отражатели: проба и запись сносят их так же, как плоский расчёт, и не дважды.
+ const posts=()=>Array.from({length:20},(_,k)=>({x:6.08,z:4-k*4,r:.06,top:1.15,kind:'post',id:900+k,breaks:(v,mass)=>({lost:Math.min(.2*1300/mass,v/2),turn:.3})}));
+ const rows=cars7.map(i=>slide(i,{kmh:140,path:40,slip:80,solids:posts()})),count=rows.map(r=>r.hits.filter(h=>h.broke)),calm=slide(0,{kmh:40,path:40,slip:80,solids:posts()});
+ ok('столбики у дороги не мешают лечь, каждый сбит один раз',rows.every(laid)&&count.every(l=>l.length>0&&new Set(l.map(h=>h.id)).size===l.length),count.map(l=>l.length).join(' ')+' столбиков, '+deg(rows));
+ ok('сбитый столбик сам аварию не начинает',calm.stages.length===1&&calm.hits.some(h=>h.broke),calm.hits.length+' ударов');
+ // Обычный занос на дороге задевает вал краем: управление остаётся.
+ const drift=cars7.map(i=>slide(i,{kmh:70,path:7,slip:35,x:4,sec:3}));ok('занос 35° вдоль вала на 70 км/ч: руль у игрока',drift.every(r=>r.row.every(q=>!q.run)));
+ const all=fast.concat([80,95,150].flatMap(kmh=>cars7.map(i=>slide(i,{kmh,path:25,slip:90}))));
+ ok('начало кувырка без скачка',Math.max(...all.map(r=>r.jump))<.05,'до '+(Math.max(...all.map(r=>r.jump))*100).toFixed(1)+' см');
+ ok('энергия не растёт: игра машину не подкручивает',Math.max(...all.map(grows))<=.03,'поднималась на '+(Math.max(...all.map(grows))*100).toFixed(1)+' %');
+ ok('под снег не проваливается, числа целы',all.every(r=>r.row.every(q=>Number.isFinite(q.x+q.z+q.yaw+q.y)&&(!q.q||q.y+turn(q.q,[0,.6,0])[1]>.2))));
+ // Удар о снег и землю тоже портит машину, а крыша — отдельное место.
+ ok('кто лёг на крышу, помял её или борта',fast.every(r=>r.lean<120||Math.max(r.c.zones.roof,r.c.zones.left,r.c.zones.right)>0),fast.map(r=>[r.c.zones.roof,r.c.zones.left,r.c.zones.right].join('')).join(' '));
+ const end=all.filter(laid).map(r=>{const k=r.row.findIndex(q=>q.stage==='crash'),e=r.row.findIndex((q,j)=>j>k&&q.stage!=='crash');return r.row[e]?.t-r.row[k].t});
+ ok('кувырок кончается быстрее пяти секунд',end.every(t=>t<5),Math.min(...end).toFixed(1)+'–'+Math.max(...end).toFixed(1)+' с')
+}
+console.log('\nКуча, низкий край и обрыв');
+{
+ // Рельеф приходит в расчёт одной функцией, поэтому новые кучи, канавы и насыпи работают сами.
+ const heap=(x,z)=>{const u=1-(x/1.75)**2-(z/4.2)**2;return u>0?u*u*(3-2*u):0},kerb={x:9,z:0,hw:.3,hl:40,top:.33,kind:'wall',id:4},cut=x=>-1.2*Math.max(0,Math.min(1,(x-6)/2));
+ const one=(i,kmh)=>slide(i,{kmh,x:1.05,z:12,height:heap,sec:6}),edge=(i,kmh)=>slide(i,{kmh,path:90,slip:90,x:5,height:()=>0,solids:[kerb],sec:6}),ditch=(i,kmh)=>slide(i,{kmh,path:60,slip:85,x:2,height:cut,sec:6});
+ const heavy=[0,1,2,3,4,6]; // McLaren низкий и широкий, его проверяем отдельно
+ ok('одной стороной на метровую кучу: на 90 км/ч ложится, на 20 — нет',heavy.filter(i=>laid(one(i,90))).length>=5&&cars7.every(i=>!laid(one(i,20))),deg(cars7.map(i=>one(i,90))));
+ ok('боком о низкий край: на 80 км/ч ложится, на 15 — нет',heavy.every(i=>laid(edge(i,80)))&&cars7.every(i=>!laid(edge(i,15))),deg(cars7.map(i=>edge(i,80))));
+ ok('боком в канаву: на 90 км/ч ложится, на 12 — нет',heavy.every(i=>laid(ditch(i,90)))&&cars7.every(i=>!laid(ditch(i,12))),deg(cars7.map(i=>ditch(i,90)))+'; '+deg(cars7.map(i=>ditch(i,12))));
+ ok('носом через вал — как раньше, руль у игрока',cars7.every(i=>slide(i,{kmh:70,path:60,x:2,sec:2}).row.every(q=>!q.run)))
+}
+console.log('\nТри состояния аварии');
+{
+ const name=r=>r.stages.map(s=>s||'едет').join(' → '),tree=kmh=>slide(0,{kmh,x:0,z:4,solids:[TREE()],height:()=>0,sec:6});
+ const all=[60,80,95,110,130].flatMap(kmh=>cars7.map(i=>slide(i,{kmh,path:40,slip:80}))),flip=all.filter(laid),up=all.filter(r=>!laid(r)&&r.stages.length>1);
+ ok('кувырок: подбросило, авария, потом лежит или едет',flip.every(r=>/^,loose,crash,(lying)?$/.test(r.stages.join())),[...new Set(flip.map(name))].join('; '));
+ ok('подбросило, но не легла: сцены нет, руль вернулся',up.length>0&&up.every(r=>!r.stages.includes('crash')&&!r.m.run),up.length+' раз, наклон '+deg(up));
+ ok('лежит — кто на боку или на крыше, едет — кто на колёсах',flip.every(r=>r.m.lying===(r.m.pose.up<.85)&&!!r.m.run===r.m.lying),'легли '+flip.filter(r=>r.m.lying).length+', встали '+flip.filter(r=>!r.m.lying).length);
+ ok('удар на 90 км/ч — сразу авария, на 45 — без сцены',name(tree(90))==='едет → crash → едет'&&name(tree(45))==='едет → loose → едет',name(tree(90))+'; '+name(tree(45)));
+ // Лежащая машина никуда не ползёт и ждёт. Когда её переставят на дорогу, всё начинается заново, повреждения остаются.
+ const r=flip.find(r=>r.m.lying),{c,m,a}=r,w=C.world({height:VAL}),x=a.x,z=a.z,was=JSON.stringify(c);for(let k=0;k<1200;k++)C.move(c,m,a,DT,w);
+ ok('лежит и ждёт сколько угодно',m.stage==='lying'&&Math.hypot(a.x-x,a.z-z)<.02&&a.v===0);
+ Object.assign(a,{x:0,z:40,v:0,side:0,spin:0});C.move(c,m,a,DT,w);ok('переставили на дорогу — едет, повреждения те же',m.stage===''&&!m.run&&!m.lying&&JSON.stringify(c)===was)
+}
+{
+ // Сцене нужно знать заранее: чем кончится, где остановится и когда ляжет.
+ const c=C.car(0),m=C.motion(),w=C.world({height:VAL}),a={x:3,z:0,yaw:.7,v:5,side:30,spin:0};let t=0,from=-1,known=-1,end=null,flip=0;
+ for(;t<8;t+=DT){C.move(c,m,a,DT,w);if(m.stage==='crash'){if(from<0)from=t;if(known<0&&m.run.done){known=t;end=C.sample(m.run,m.run.n*DT);flip=m.run.flip}}if(m.stage==='lying'||from>=0&&!m.run)break}
+ ok('итог аварии известен заранее',from>0&&known-from<.8&&flip>0&&Math.hypot(end.x-a.x,end.z-a.z)<.6&&(end.up>.85)===!m.run,'через '+(known-from).toFixed(2)+' с после начала, за '+(t-known).toFixed(1)+' с до конца')
+}
+console.log('\nЗастряла');
+{
+ const m=C.motion(),a={x:0,z:0},go=(sec,gas,v=0)=>{let on;for(let t=0;t<sec;t+=DT){a.z-=v*DT;on=C.stuck(m,a,DT,gas)}return on};
+ ok('стоит без газа — не застряла',!go(10,false));ok('газ держат, а машина стоит — застряла',!go(1,true)&&go(2.5,true));
+ ok('подсказка держится, пока не сдвинулась',go(3,false)&&!go(1,true,3));ok('едет — не застряла',!go(10,true,3));
+ ok('раскачка вперёд-назад на месте — тоже застряла',(()=>{let on;for(let k=0;k<8;k++)on=go(.5,true,k&1?.8:-.8);return on})())
+}
+console.log('\nМашина друга въезжает в ту, которую ведёт запись');
+{
+ const friend=o=>Object.assign(I.body(0),{apart:true,...o});
+ // Лежит на обочине, друг едет в неё на 50 км/ч и тормозит только после удара.
+ const r=slide(0,{kmh:95,path:40,slip:80}),{c,m,a}=r,was={x:a.x,z:a.z,zones:JSON.stringify(c.zones)},b=friend({x:a.x,z:a.z+9,yaw:0,vz:-50/3.6}),w=C.world({height:VAL,rivals:()=>[b]});
+ let hit=null;const lay=m.stage;
+ for(let t=0;t<5;t+=DT){
+  const q=C.move(c,m,a,DT,w).hits.find(h=>h.kind==='car'),gave=b.vz+50/3.6;
+  if(q&&!hit){hit=q;const vz=m.pose.v[2];ok('сколько скорости потерял друг, столько получила лежащая',Math.abs(vz+gave)<.6&&gave>4,'друг '+gave.toFixed(1)+' м/с, она '+(-vz).toFixed(1)+' м/с')}
+  if(hit)b.vz*=.985
+ }
+ ok('лежачую сдвинуло, друг не проехал насквозь',lay==='lying'&&!!hit&&Math.hypot(a.x-was.x,a.z-was.z)>1&&b.z>a.z+1,'на '+Math.hypot(a.x-was.x,a.z-was.z).toFixed(1)+' м');
+ ok('удар друга портит машину и не начинает новую аварию',hit?.step>=2&&JSON.stringify(c.zones)!==was.zones&&m.stage==='lying',hit&&hit.zone+', ступень '+hit.step);
+ // Машина ещё летит от дерева, а друг уже бьёт её в бок.
+ const c2=C.car(2),m2=C.motion(),b2=friend({x:-7,z:-1.5,yaw:-Math.PI/2,vx:14}),w2=C.world({solids:()=>[TREE()],rivals:()=>[b2]}),a2={x:0,z:0,yaw:0,v:22,side:0,spin:0};let car=0,far=-9;
+ for(let t=0;t<3;t+=DT){const q=C.move(c2,m2,a2,DT,w2);car+=q.hits.filter(h=>h.kind==='car').length;far=Math.max(far,b2.x-a2.x);if(!m2.run){a2.v*=.98;a2.side*=.98;a2.spin*=.98}b2.vx*=.995}
+ ok('во время удара о дерево друг тоже не проезжает насквозь',car>0&&far<0&&c2.zones.left>0,'касаний '+car+', левый борт '+c2.zones.left)
+}
+console.log('\nСколько стоит кувырок');
+{
+ // Кадр — два шага по 1/120 с. Считается всё от первой пробы до остановки, вместе с просмотром вперёд.
+ // За валом лес, как у настоящей дороги. Компьютер бывает занят чужой работой, поэтому берётся лучший из трёх проходов.
+ const wood=Array.from({length:30},(_,k)=>({...TREE(),x:11.5+k%3*2,z:-k*2.5,id:500+k}));
+ const pass=()=>{
+  let ms=0,n=0;const list=[];
+  for(let k=0;k<28;k++){
+   const i=k%7,c=C.car(i),m=C.motion(),w=C.world({height:VAL,solids:(x,z,r)=>wood.filter(o=>Math.hypot(o.x-x,o.z-z)<r+o.r)}),V=(95+k)/3.6,b=1.4,a={x:3,z:0,yaw:-.7+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};
+   for(let f=0;f<480&&m.stage!=='lying';f++){const t=performance.now();C.move(c,m,a,DT,w);C.move(c,m,a,DT,w);const d=performance.now()-t;if(m.run||m.test){ms+=d;n++;list.push(d)}}
+  }
+  list.sort((a,b)=>a-b);return{mean:ms/n,top:list[Math.floor(list.length*.99)]}
+ };
+ const best=[pass(),pass(),pass()].sort((a,b)=>a.mean-b.mean)[0];
+ ok('в среднем не дороже 0,2 мс на кадр',best.mean<=.2,best.mean.toFixed(3)+' мс, 99 % кадров до '+best.top.toFixed(2)+' мс')
+}
+console.log('\nНа ровной дороге');
+{
+ let run=0,lean=0,n=0;
+ for(const i of cars7)for(const kmh of [60,110,160])for(const slip of [20,45,70,90,135,180])for(const spin of [-4,0,4]){
+  const r=slide(i,{kmh,slip,spin,sec:2.5,height:()=>0});n++;if(r.row.some(q=>q.run))run++;
+  // Тот же занос, но сразу в объёмном расчёте: ему ничто не мешает положить машину.
+  const V=kmh/3.6,b=slip*Math.PI/180,free=C.begin(i,C.motion(),{x:0,z:0,yaw:0,v:V*Math.cos(b),side:V*Math.sin(b),spin},C.world());
+  for(let k=0;k<30;k++){C.extend(free,10);lean=Math.max(lean,Math.acos(Math.min(1,free.s.up))*57.3)}
+ }
+ ok('ни в одном заносе никто не ложится',!run&&lean<8,n+' заносов до 160 км/ч, крен до '+lean.toFixed(1)+'°')
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exitCode=bad?1:0;
