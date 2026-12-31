@@ -139,6 +139,8 @@ outgoingLight+=diffuseColor.rgb*airLight(vFogRay+cameraPosition,airN)*AIR_BACK;
 }
 #endif
 `+C.opaque_fragment;
+// У края карты тень на домах и машинах гаснет плавно, а не обрывается линией.
+C.shadowmap_pars_fragment=C.shadowmap_pars_fragment.replace('return shadow;','vec2 rim=abs(shadowCoord.xy-.5);return mix(shadow,1.,smoothstep(.38,.495,max(rim.x,rim.y)));');
 // Краска отражает дневное небо. На улице приглушаем его по времени суток, в гараже (shopK из game.js) всё как было.
 C.lights_fragment_end=C.lights_fragment_end.replace('#if defined( RE_IndirectSpecular )',`$&
 #ifdef USE_FOG
@@ -147,7 +149,7 @@ C.lights_fragment_end=C.lights_fragment_end.replace('#if defined( RE_IndirectSpe
 
 // ---------- Состояние ----------
 const vec=()=>({value:new T.Vector3()}),w=[1,0,0,0],dir=new T.Vector3(.4159,.2773,-.8665),moon=new T.Vector3(-.44,.36,-1).normalize(),tone=new T.Color();
-const right=new T.Vector3(),up=new T.Vector3(),UP=new T.Vector3(0,1,0);
+const right=new T.Vector3(),up=new T.Vector3(),ahead=new T.Vector3(),UP=new T.Vector3(0,1,0);
 const sky={top:vec(),mid:vec(),cloudC:vec(),sunAt:vec(),sunC:vec(),clear:{value:1},dark:{value:0}},ground={lit:vec(),dim:vec(),tail:{value:0}},flake=vec();
 let hour=12,power=1,forest=[],cones=null,beamK=1,red=1;
 const mixed=(list,i)=>w[0]*list[0][i]+w[1]*list[1][i]+w[2]*list[2][i]+w[3]*list[3][i],one=list=>w[0]*list[0]+w[1]*list[1]+w[2]*list[2]+w[3]*list[3];
@@ -229,8 +231,10 @@ frame(dt,now){
  sunIn.intensity=.19+1.12*d;dash12.intensity=.47+1.43*d;bonnetColor.envMapIntensity=.74*(.18+.82*d);
  cones.visible=!economy&&lamp>.01;cones.material.uniforms.snowy.value=Math.min(1.5,.55+.45*weather.snow);
 },
-// Солнце или луна над точкой x, z. Карта теней сдвигается целыми текселями, поэтому края теней не дрожат.
-aim(x,z){
+// Солнце или луна над точкой x, z, а окно теней сдвинуто от неё вперёд по взгляду: позади его никто не видит.
+// Карта теней сдвигается целыми текселями, поэтому края теней не дрожат.
+aim(x,z,cam){
+ cam.getWorldDirection(ahead).setY(0).normalize();x+=ahead.x*22;z+=ahead.z*22;
  right.crossVectors(UP,dir).normalize();up.crossVectors(dir,right);
  const texel=92/2048,u=x*right.x+z*right.z,v=x*up.x+z*up.z,du=Math.round(u/texel)*texel-u,dv=Math.round(v/texel)*texel-v;
  sun.target.position.set(x,0,z).addScaledVector(right,du).addScaledVector(up,dv);

@@ -5,7 +5,7 @@ import {createRequire} from 'module';
 const dir=new URL('../Bokovoy/',import.meta.url),require=createRequire(dir),warn=console.warn;
 console.warn=()=>{};const T=require('./three.min.js');console.warn=warn;
 const D=require('./drive.js'),src=fs.readFileSync(new URL('game.js',dir),'utf8');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Грузовик'],TRUCK=6,CARS=[0,1,2,3,4,5];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'],TRUCK=7,CARS=[0,1,2,3,4,5,6];
 const HP=JSON.parse(src.match(/function hp\(i,c\)\{return (\[.*?\])/)[1]),TURBO=JSON.parse(src.match(/\[i\]\+(\[.*?\])/)[1]);
 const stock={gear:3.9,grip:62,lower:4},deg=180/Math.PI;
 const make=(i,c={},turbo=i===4||i===5?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);

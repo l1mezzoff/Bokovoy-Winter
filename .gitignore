@@ -12,6 +12,9 @@ Bokovoy/failure.txt
 Bokovoy/drive.png
 Bokovoy/preview.png
 
+# Песня с закрытыми правами: игра найдёт файл в папке, но выкладывать его нельзя
+Bokovoy/radio-flyday-chinatown.*
+
 # Автокопии Blender
 *.blend[0-9]*
 

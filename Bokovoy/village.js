@@ -858,7 +858,7 @@ function windows(){
 const steps={max:260,next:0,x:NaN,z:NaN,side:1};
 let prints;
 function surface(x,z){
- const near=1-ease(Math.hypot(x-state.x,z-state.z),10,16),cover=mix(.105,driftDepth(x,z),near),pressed=ease(snowSample(x,z),.015,.87),town=Math.max(Math.abs(x),Math.abs(z))<130;
+ const away=Math.hypot(x-state.x,z-state.z),near=1-ease(away,11,18),cover=mix(.105,driftDepth(x,z),1-ease(away,24,64)),pressed=ease(snowSample(x,z),.015,.87),town=Math.max(Math.abs(x),Math.abs(z))<130;
  if(town&&inRoad(x,z))return .004+cover-Math.max(0,cover-.012)*pressed*near;
  const r=projectRoad(x,z).dist;if(town)return -.01;
  const h=terrain46(x,z);return cover*(1-ease(r,5.1,7.2))*(1-pressed*near)+h-Math.max(0,h)*.46*pressed*near
@@ -912,7 +912,7 @@ function frame(dt,now){
  if(now<nextLook)return;nextLook=now+350;
  // Далёкое прячем там, где туман уже съел его целиком.
  const x=cam.position.x,z=cam.position.z,far=Math.min(economy?125:240,1.8/scene.fog.density);
- for(const s of sites){const on=Math.hypot(x-s.x,z-s.z)<(s.reach>400?s.reach:s.reach?Math.min(s.reach,far*1.2):far+30);if(s.mesh)s.mesh.visible=on;if(s.wire)s.wire.visible=on}
+ for(const s of sites){const on=Math.hypot(x-s.x,z-s.z)<(s.reach>400?s.reach:s.reach?Math.min(economy?s.reach:Math.max(s.reach,265),far*1.2):far+30);if(s.mesh)s.mesh.visible=on;if(s.wire)s.wire.visible=on}
  smokeMesh.geometry.instanceCount=Math.ceil(puffs.length*(economy?.5:1));
  signsMat.emissiveIntensity=1-.72*d;
  // Сколько окон горит: днём мало, вечером половина, глубокой ночью одно из десяти. Час московский, как у всей игры.
