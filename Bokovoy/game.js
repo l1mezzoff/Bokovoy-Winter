@@ -6169,9 +6169,9 @@ actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();
 // Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера
-// они получают последними, поэтому прежние не меняются.
+// они получают последними, поэтому прежние не меняются. Тоньше 7 см ствол не считаем: у самых маленьких вокруг него густые ветки.
 for(const t of trees){
- if(t.dressed)continue;if(!t.id)Object.assign(t,{kind:'tree',top:t.height,r:trunk21(t)});
+ if(t.dressed)continue;if(!t.id)Object.assign(t,{kind:'tree',top:t.height,r:Math.max(.035,trunk21(t))});
  const kind=fragile.tree(t.r);if(kind)fragile20.add(kind,t).show=show21
 }
 fragile20.start([scene]);dispatchers63.forEach(({x,z},i)=>makeWorker63(i,x,z));
