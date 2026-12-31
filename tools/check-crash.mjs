@@ -1,6 +1,6 @@
-// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает около 15 секунд.
+// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает около 30 секунд.
 // Бьёт машины через те же функции, что и игра, и смотрит на итог: зону, ступень, глубину, позу и что накопилось.
-// Тот же удар в настоящей игре: node tools/check-hit.mjs.
+// Тот же удар в настоящей игре: node tools/check-hit.mjs, переворот и возврат по R: node tools/check-roll.mjs.
 // Числа взяты из плана аварий и docs/решения-аварии.md, а не из кода. Новые проверки дописывай разделами ниже.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js');

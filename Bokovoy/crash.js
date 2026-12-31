@@ -6,11 +6,18 @@
 //   const W=carCrash.world({height,solids,rivals,edge,rest,bump})  мир вокруг, один на все машины
 //   const r=carCrash.move(c,m,a,dt,W)   шаг езды с ударами вместо carImpact.move(): {hard,snow,lost,hits}
 //   carCrash.sway(c,m,a,dt,W,soft)      качка кузова в обычной езде, только для показа
+//   carCrash.stuck(m,a,dt,gas)          застряла ли: газ держат, а машина не сдвигается
 //   const h=carCrash.hit(c,удар)  портит только машину c и возвращает {zone,step,wheel,depth,met}
 //
-// Пока m.run не пуст, машину ведёт запись удара: поза в m.pose, силы шин и мотора не считать. m.lying — запись
-// кончилась, а машина не на колёсах. Запись делает один расчёт: begin() ставит машину, extend() считает дальше,
-// sample() даёт позу в любой миг. Кувырок, сцена и повтор берут их же, второго расчёта не нужно.
+// Пока m.run не пуст, машину ведёт запись: поза в m.pose, силы шин и мотора не считать. m.stage — что происходит:
+//   ''       едет сама или короткий удар
+//   'loose'  подбросило или накренило, сцены нет
+//   'crash'  авария: сильнейший удар в этой записи или машина ложится на бок
+//   'lying'  лежит или стоит так, что колёсам не за что зацепиться, и ждёт R. m.lying — то же самое
+// Запись делает один расчёт: begin() ставит машину, extend() считает дальше, sample() даёт позу в любой миг. Кувырок,
+// сцена и повтор берут их же, второго расчёта не нужно. Наперёд известно: run.flip — на какой секунде машина ляжет
+// на бок, −1 — не ляжет; run.done — досчитано до конца; run.still — когда замрёт; run.tau — какая секунда идёт сейчас.
+// Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже.
 //
 // удар = { p, dir, speed, kind, r, panel }, оси кузова: +X вправо, +Y вверх, −Z вперёд, метры, дорога на нуле
 //   p      [x,y,z], точка удара
@@ -590,7 +597,7 @@ function trial(i,m,a,W){
   if(k<=m.seen.k&&side<m.seen.side&&m.t<m.seen.till){m.seen.till=m.t+.4;return null}
   q=m.test={r:begin(i,m,a,W),from:m.t,k,side,air:0}
  }
- for(let k=0;k<30;k++){
+ for(let k=0;k<16;k++){
   const r=q.r,s=r.s;extend(r,1);q.air=s.down?0:q.air+DT;
   if(q.air>AIR||s.up<LEAN&&lifted(s,B,W)){m.test=null;r.tau=m.t-q.from;r.hold=s.t;return r}
   // До препятствия машина доедет сама, и удар начнёт свою запись.
@@ -602,8 +609,9 @@ function start(c,m,r,a,dt,W){m.run=r;m.test=null;m.nest=[];m.stage='loose';retur
 function play(c,m,a,dt,W){
  const r=m.run,out={hard:0,snow:0,lost:0,hits:[]},p=m.pose;r.tau+=dt;
  // Итог аварии нужен заранее, поэтому она досчитывается до конца по кусочку. Остальное — на полсекунды вперёд.
+ // Удар отдаётся наружу сразу, с итогом, поэтому начатое смятие тоже досчитывается: это до 0,1 с.
  const far=m.stage==='loose'?r.tau+.5:LONG;
- for(let k=0;!r.done&&(r.n*DT<r.tau+DT*2||r.s.dent.some(d=>!d.done)||k<8&&r.n*DT<far);k++)extend(r,1);
+ for(let k=0;!r.done&&(r.n*DT<r.tau+DT*2||r.s.dent.some(d=>!d.back&&d.t<=r.tau+DT)||k<8&&r.n*DT<far);k++)extend(r,1);
  r.tau=Math.min(r.tau,r.n*DT);
  while(r.said<r.hits.length&&r.hits[r.said].t<=r.tau+1e-6){
   const h=r.hits[r.said++],solid=h.id!==undefined||h.kind!=='snow'&&h.kind!=='ground';out.hits.push({...h,...hit(c,h)});
