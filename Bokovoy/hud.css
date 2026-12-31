@@ -32,6 +32,12 @@
  &.won .drift b{color:#03182b;background:linear-gradient(100deg,var(--cold2),var(--cold));box-shadow:inset 0 0 0 .04em var(--cold2),inset 0 0 0 .08em #03182b;animation:hud-punch .24s var(--out)}
  &.lost .drift b{color:var(--ink);background:#c6ccd6;box-shadow:inset 0 0 0 .04em #c6ccd6,inset 0 0 0 .08em var(--ink)}
 
+ /* Лежит или застряла: белая табличка под щитом, на месте счёта заноса */
+ & .tip{position:absolute;left:50%;top:calc(var(--u)*10);translate:-50% 0;display:none;justify-items:center;gap:.55em;padding:.8em 1.5em .9em;border-radius:.5em;white-space:nowrap;background:var(--bone);color:var(--ink);box-shadow:inset 0 0 0 2px var(--bone),inset 0 0 0 4px var(--ink);
+  & b{font:400 calc(var(--u)*1.75)/1.1 Russo,sans-serif}& span{display:flex;gap:.6em;align-items:center}& kbd{background:var(--ink);color:#fff}}
+ &.help .tip{display:grid}
+ &.help .drift{visibility:hidden}
+
  /* Клавиши, деньги, счётчик кадров */
  & .keys{position:absolute;left:50%;bottom:calc(var(--u)*3);translate:-50% 0;display:flex;gap:1.3em;white-space:nowrap;padding:.55em 1.1em;border-radius:.4em;background:#0d2f78f2;box-shadow:inset 0 0 0 2px var(--line);& span{display:flex;align-items:center;gap:.5em}}
  & .keys:empty,& .fps:empty{display:none}
