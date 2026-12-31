@@ -213,7 +213,7 @@ let available=false;
 const unlocked=()=>available&&save.flydayOwned===true;
 const playlist=()=>unlocked()?[...SONGS,premium]:SONGS;
 const player=new Audio();player.preload='auto';
-let queue=[],song='',broken=0,quiet=0;
+let queue=[],song='',broken=0,quiet=0,wanted=false;
 // Магнитола со встроенным плейлистом.
 const titles=['Phonk Time','Re Adjustment','Brazilian Phonk','Montagem','Phonk Execution','Aggressive','Badly','Drift Rush','Drift Phonk','Phonk Night'];
 const deck=document.createElement('section');
@@ -269,12 +269,13 @@ function buySong(){
  }
  queue=[];lastUI=0;return true
 }
+// Магнитолу можно показать: игрок за рулём, интерфейс не скрыт и ничего не открыто поверх езды.
+const canShow=()=>active&&project&&!walking&&!truckMode&&!shop&&!notebook&&!editing13&&jobs10.hidden&&lighting.hidden&&!clean&&!held.KeyX;
 function refreshDeck(){
- const show=active&&project&&!walking&&!truckMode&&!shop&&!notebook&&!editing13&&jobs10.hidden&&lighting.hidden&&!clean&&!held.KeyX&&(view===1||!tuner.hidden);
- if(!show){confirmUntil=0;if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
+ if(!canShow()||view!==1&&tuner.hidden){confirmUntil=0;if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
  if(deck.hidden)deck.hidden=false;
  if(confirmUntil&&performance.now()>=confirmUntil){confirmUntil=0;problem=''}
- const on=gameMenu.radio,msg=problem||(gameMenu.placeVolume===0?'Прибавь «Звук улицы» в настройках':'[ и ] переключают треки');
+ const on=gameMenu.radio,msg=problem||(broken>=playlist().length?'Не удалось воспроизвести радио':gameMenu.placeVolume===0?'Прибавь «Звук улицы» в настройках':'[ и ] переключают треки');
  const tag=[on,song,tuner.hidden,msg,unlocked(),confirmUntil].join('|');
  if(lastDisplay===tag)return;
  lastDisplay=tag;
@@ -297,13 +298,14 @@ function deckKey(cmd){
  if(cmd!==premium){confirmUntil=0;problem=''}
  if(cmd===premium&&!unlocked()&&!buySong())return;
  if(cmd==='panel'){
+  if(!canShow())return;
   tuner.hidden=!tuner.hidden;drag=false;document.exitPointerLock?.();
   el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
  }else{
   start();broken=0;problem='';
   if(cmd==='power'){
    gameMenu.radio=!gameMenu.radio;
-   if(!gameMenu.radio)player.pause();else if(!song)next()
+   if(!gameMenu.radio)player.pause()
   }else{
    const ids=playlist(),idx=ids.indexOf(song);
    if(cmd==='prev'||cmd==='next')cmd=ids[(idx<0?(cmd==='next'?0:ids.length-1):(idx+(cmd==='next'?1:-1)+ids.length)%ids.length)];
@@ -324,18 +326,21 @@ function next(){
 }
 player.onended=next;
 player.onplaying=()=>{broken=0};
-// Файл не открылся: берём следующий. Если не открылся ни один, радио молчит.
+// Файл не открылся: берём следующий. Если не открылся ни один, радио молчит, пока его не включат заново. Настройку игрока не трогаем.
 player.onerror=()=>{
  if(song===premium){
   available=false;queue=[];buildList();lastDisplay='';
   problem='Запись недоступна на этом компьютере'
  }
- if(++broken<playlist().length)next();else{problem='Не удалось воспроизвести радио';gameMenu.radio=false;song=''}
+ if(++broken<playlist().length)next()
 };
 function radio(on,dt){
+ if(on&&!wanted)broken=0;
+ wanted=on;
  if(on){
-  quiet=0;if(!song)next();
-  if(player.paused&&broken<playlist().length)player.play().catch(()=>{})
+  quiet=0;if(broken>=playlist().length)return;
+  if(!song||player.error)next();
+  if(player.paused)player.play().catch(()=>{})
  }else if(!player.paused&&(quiet+=dt)>.6)player.pause()
 }
 
@@ -463,5 +468,5 @@ function start(){
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
 document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
 addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05);player.pause()});
-return{start,frame,deckKey,get panelOpen(){return !tuner.hidden}}
+return{start,frame,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();
