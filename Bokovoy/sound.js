@@ -315,8 +315,10 @@ function frame(dt,now){
 
  // Радио
  const play=gameMenu.radio&&!still&&project&&!truckMode&&(!walking||motor);
- // За рулём музыка слышна с любой камеры, в салоне громче. Пешком из машины доносится только бас.
- to(g.radio.gain,play?placeV*(cabin?.45:walking?.4/(1+(away/2.5)**2)*(shopIn?0:1):.36):0,.12);to(g.speaker.frequency,walking?420:cabin?14000:9000,.12);
+ // В салоне музыка звучит целиком. Снаружи она тише и глуше, и чем дальше от машины, тем сильнее: с внешней камеры ещё слышна мелодия, пешком только бас.
+ const off=walking?away:Math.hypot(ear.x-s.x,ear.y,ear.z-s.z);
+ to(g.radio.gain,play?placeV*(cabin?.45:walking?.3/(1+(off/2.5)**2)*(shopIn?0:1):.3/(1+(off/14)**2)):0,.12);
+ to(g.speaker.frequency,cabin?14000:walking?420/(1+off/12):8000/(1+off),.12);
  radio(play,dt);
 
  // Чужие машины: слышны две ближайшие.
