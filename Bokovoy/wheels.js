@@ -104,25 +104,25 @@ function away({auto,e,n}){
 // Одно облако на все машины с тем же материалом, что у снега из-под колёс: новых шейдеров оно не требует.
 const N=110,puffs=Array.from({length:N},()=>({t:0}));let cloud=null,next=0,due=0,dig=0;
 function mist(){
- if(cloud)return cloud;const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*3),3));g.setAttribute('life',new T.BufferAttribute(new Float32Array(N),1));
+ if(cloud)return cloud;const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*3),3));for(const k of ['life','wide'])g.setAttribute(k,new T.BufferAttribute(new Float32Array(N),1));
  cloud=new T.Points(g,plume.material);cloud.name='steam';cloud.frustumCulled=false;cloud.renderOrder=6;scene.add(cloud);return cloud
 }
-// fade — сколько живёт, с; k — густота; drop — падает, как снег, или всплывает, как пар.
-function puff(p,v,k,fade,drop){Object.assign(puffs[next++%N],{t:1,x:p.x,y:p.y,z:p.z,vx:v.x,vy:v.y,vz:v.z,k,fade,drop});mist()}
+// fade — сколько живёт, с; k — густота; wide — размер; drop — падает, как снег, или всплывает, как пар.
+function puff(p,v,k,fade,wide,drop){Object.assign(puffs[next++%N],{t:1,x:p.x,y:p.y,z:p.z,vx:v.x,vy:v.y,vz:v.z,k,fade,drop});const a=mist().geometry.attributes.wide;a.array[(next-1)%N]=wide;a.needsUpdate=true}
 const spot=V(),fly=V(),R=()=>Math.random()-.5;
 function work(auto,s,c,{motor,v,side,yaw,dt}){
  if(!(dt>0))return;const e=carCrash.limp(c),S=Math.sin(yaw),C=Math.cos(yaw),vx=C*side-S*v,vz=-C*v-S*side,V1=Math.hypot(v,side);
  // Пар идёт из щелей капота, пока работает мотор. На ходу его сносит назад.
  if(e.steam&&motor){
   const [,y,z]=carCrash.motorOf(c.i);due+=dt*24;
-  while(due>1){due--;spot.set(R()*.8,y+.24+R()*.08,z+R()*.5).applyMatrix4(auto.body.matrixWorld);fly.set(vx*.35+R()*.35+.2,.8+Math.random()*.6,vz*.35+R()*.35);puff(spot,fly,.55+Math.random()*.3,1.7,0)}
+  while(due>1){due--;spot.set(R()*.8,y+.24+R()*.08,z+R()*.5).applyMatrix4(auto.body.matrixWorld);fly.set(vx*.35+R()*.35+.2,.8+Math.random()*.6,vz*.35+R()*.35);puff(spot,fly,.55+Math.random()*.3,1.7,.65+Math.random()*.4,false)}
  }
  // Ступица пашет снег: комья летят назад и в стороны.
  const bare=s.list.filter(q=>q.kind==='hub'&&!q.t.air);
  if(bare.length&&V1>.6){
   dig+=dt*Math.min(70,14+V1*5);
   while(dig>1){dig--;const q=bare[next%bare.length],out=Math.sign(q.t.mount.position.x);spot.set(R()*.2,-.13,R()*.2).applyMatrix4(q.t.mount.matrixWorld);
-   const k=out*(.4+Math.random()*1.1),b=Math.min(3,V1*.3);fly.set(C*k+vx*.25-vx/V1*b*Math.random()*.5,.8+Math.random()*Math.min(3.2,.6+V1*.25),-S*k+vz*.25-vz/V1*b*Math.random()*.5);puff(spot,fly,Math.min(1,.35+V1*.05),.8,1)}
+   const k=out*(.4+Math.random()*1.1),b=Math.min(3,V1*.3);fly.set(C*k+vx*.25-vx/V1*b*Math.random()*.5,.8+Math.random()*Math.min(3.2,.6+V1*.25),-S*k+vz*.25-vz/V1*b*Math.random()*.5);puff(spot,fly,Math.min(1,.45+V1*.06),.8,.35+Math.random()*.35,true)}
  }
 }
 let warm=false;

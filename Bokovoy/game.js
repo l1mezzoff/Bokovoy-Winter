@@ -783,7 +783,7 @@ function thaw13(time){
   if(d.next===Infinity)snowTiles.delete(id)
  }
 }
-let last=null,stampTime=-1,snowFresh=0,snowRoll=0,snowPitch=0,snowH=0;
+let last=null,stampTime=-1,snowFresh=0,snowRoll=0,snowPitch=0,snowH=0,hillRoll=0,hillPitch=0; // hill — часть наклона от большой кучи
 function tileAt(x,z,make){
  const id=(x>>6)*65536+(z>>6);
  let d=snowTiles.get(id);
@@ -860,7 +860,7 @@ function pressSnow(time){
 // Снег под колёсами: возвращает сцепление и сопротивление каждой оси для carPhysics.step и качает кузов на колее.
 function snowForces(a,dt,street){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),dir=a.v<0?-1:1,shop=isShopPoint(a.x,a.z),wet=street&&!shop;
- let loose=0,powder=0,packed=0,lr=0,fb=0,h=0,asym=0;const axles=[[0,0,0],[0,0,0]];
+ let loose=0,powder=0,packed=0,lr=0,fb=0,h=0,asym=0,hr=0,hf=0;const axles=[[0,0,0],[0,0,0]];
  for(let wheel of truckMode?tires10:auto.wheels){
   const p=wheel.mount.position,x=a.x+p.x*c+p.z*s,z=a.z+p.z*c-p.x*s;
   const lead=.22*dir,track=snowSample(x-s*lead,z-c*lead),pack=wet?track:0;
@@ -870,16 +870,20 @@ function snowForces(a,dt,street){
   const sink=clamp((layer-.105)/.111,0,1);
   // На валу и в сугробе колесо стоит на его склоне и продавливает его. По готовой колее снега под колесом меньше.
   // Колею ищем впереди колеса: под ним самим снег уже примят этой же машиной.
-  const ground=terrain46(x,z),ridge=Math.max(0,ground),oldTrack=clamp(track,0,1),fresh=ridge*(1-oldTrack);
+  const ground=ground46(x,z),ridge=Math.max(0,ground),oldTrack=clamp(track,0,1),fresh=ridge*(1-oldTrack);
   powder+=fresh;packed+=oldTrack;
-  const height=ground-ridge*(.28+.18*oldTrack)+(wet?.012+.011*layer/.22-.012*sink:.012);
+  let height=ground-ridge*(.28+.18*oldTrack)+(wet?.012+.011*layer/.22-.012*sink:.012);
+  // В большой куче колесо стоит на её плотном слое. Держит машину там не этот снег, а расчёт из crash.js.
+  const pile=heaps22.firm(x,z)+.014;if(pile>.014&&pile>height){hr+=Math.sign(p.x)*(pile-height);hf+=wheel.a*(pile-height);height=pile}
   loose+=layer+fresh*.4;lr+=Math.sign(p.x)*height;fb+=wheel.a*height;h+=height;asym+=Math.sign(p.x)*layer;
   const axle=axles[wheel.a<0?0:1];axle[0]++;axle[1]+=clamp((layer-.02)/.2,0,1);axle[2]+=wet?shineSample(x-s*lead,z-c*lead):0
  }
- if(truckMode){loose*=2/3;h*=2/3;lr*=2/3}
+ if(truckMode){loose*=2/3;h*=2/3;lr*=2/3;hr*=2/3}
  const blend=1-Math.exp(-dt*12);
  snowFresh=mix(snowFresh,clamp(loose/.40,0,1.35),blend);
  snowH=mix(snowH,h*.25,blend);snowRoll=mix(snowRoll,lr*.31,blend);snowPitch=mix(snowPitch,-fb*.2,blend);
+ // У грузовика база вдвое длиннее. Съехали с кучи — наклона от неё не остаётся.
+ const flat=v=>Math.abs(v)<1e-5?0:v;hillRoll=flat(mix(hillRoll,hr*.31,blend));hillPitch=flat(mix(hillPitch,-hf*(truckMode?.1:.2),blend));
  const [f0,r0]=axles.map(x=>x[0]);
  // Сугроб держит машину, но у нулевой скорости отпускает: иначе с места не выехать.
  const heap=clamp(powder/(f0+r0)/.3,0,1)*Math.min(1,Math.abs(a.v)*.7)*(.65+.032*Math.abs(a.v));
@@ -891,7 +895,7 @@ function snowForces(a,dt,street){
 }
 
 // Сразу поставить машину на снег там, где она стоит.
-function settle46(){snowRoll=snowPitch=snowH=0;if(!isShopPoint(state.x,state.z))snowForces(state,9,projectRoad(state.x,state.z).dist<5.64)}
+function settle46(){snowRoll=snowPitch=snowH=hillRoll=hillPitch=0;if(!isShopPoint(state.x,state.z))snowForces(state,9,projectRoad(state.x,state.z).dist<5.64)}
 
 // Split the ribbon into small replaceable chunks. Only close triangles are subdivided.
 // Частая сетка держит следы и мелкие бугры у машины, средняя — сами бугры до 64 м, где они сходят на нет.
@@ -1153,7 +1157,9 @@ function shoulder46(x,z,t){
  const height=.295+.033*Math.sin(x*.49+z*.31)+.021*Math.cos(z*.91-x*.38);
  return u*u*(3-2*u)*height-.106*clamp((t-12)/3,0,1)
 }
-function terrain46(x,z){
+// Верх снега: всё, на чём стоят ноги и что видно. ground46 — он же без больших куч из heaps.js.
+const heaps22=snowHeaps.world(),terrain46=(x,z)=>Math.max(ground46(x,z),heaps22.top(x,z)||-1);
+function ground46(x,z){
  const edge=Math.max(Math.abs(x),Math.abs(z));
  if(edge<168)return townHeight46(x,z);
  const d=projectRoad(x,z).dist;return village.lower(x,z,d,shoulder46(x,z,d)*clamp((edge-168)/10,0,1))
@@ -2053,18 +2059,27 @@ particles.setAttribute('position',new T.BufferAttribute(flakeArray,3));
 const snowTime={airG:{value:air.G},flake:air.flake,day:day12,tm:{value:0},screenH:{value:768}};
 const snowfall=new T.Points(particles,weather.flakes(snowTime));
 snowfall.frustumCulled=false;snowfall.renderOrder=8;scene.add(snowfall);
-const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),dust=Array.from({length:dustN},()=>({ttl:0}));
-cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));
+const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),puff22=new Float32Array(dustN).fill(1),dust=Array.from({length:dustN},()=>({ttl:0}));
+cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));cloudG.setAttribute('wide',new T.BufferAttribute(puff22,1));
 const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:air.glsl+`
- attribute float life;varying float a;varying vec3 tint;uniform float screenH;uniform vec3 flake;
+ attribute float life,wide;varying float a;varying vec3 tint;uniform float screenH;uniform vec3 flake;
  void main(){
  vec4 v=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;
- gl_PointSize=clamp(screenH*(1.54-life)/max(.4,-v.z),1.,195.);
- a=life*.36*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
+ gl_PointSize=clamp(screenH*(1.54-life)*wide/max(.4,-v.z),1.,195.*wide);
+ a=life*.36*min(wide,1.7)*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
  }`,fragmentShader:air.glsl+air.out+`varying float a;varying vec3 tint;void main(){float v=length(gl_PointCoord-.5);
  gl_FragColor=vec4(airOut(tint),a*(1.-smoothstep(.0,.5,v)));}`}));
 plume.frustumCulled=false;plume.renderOrder=6;scene.add(plume);
-let dustCursor=0,sprayClock=0;
+let dustCursor=0,sprayClock=0,cloud22=0;
+// Снег из большой кучи: облако там, где его вытеснила машина. d — {v,x,y,z}: сколько, м³, и откуда. vx, vz — скорость машины.
+function burst22(d,vx,vz){
+ const V=Math.hypot(vx,vz);cloud22=Math.min(12,cloud22+d.v*(6+1.7*Math.min(V,25))*(economy?.5:1));
+ for(;cloud22>1;cloud22--){
+  const i=dustCursor++%dustN,f=dust[i],q=Math.random()*6.28,r=Math.random()*.9,out=.4+Math.random()*(.7+V*.13);
+  dustPos[i*3]=d.x+Math.cos(q)*r;dustPos[i*3+1]=d.y+Math.random()*(.3+Math.min(V,25)*.05);dustPos[i*3+2]=d.z+Math.sin(q)*r;
+  f.ttl=1;f.fade=.4+Math.random()*.35;f.k=Math.min(1,.3+V*.06);f.x=vx*.1+Math.cos(q)*out;f.z=vz*.1+Math.sin(q)*out;f.y=1+Math.min(V,25)*(.08+Math.random()*.2);puff22[i]=1+(.3+Math.random())*Math.min(1.5,V*.12)
+ }
+}
 function winterFX(t,dt){
  let a=state,c=Math.cos(a.yaw),s=Math.sin(a.yaw);
  snowTime.tm.value=t;snowTime.screenH.value=ren.domElement.height;
@@ -2077,15 +2092,15 @@ function winterFX(t,dt){
  for(let r of [-1,1]){
  let i=dustCursor++%dustN,f=dust[i],w=rand()*.45+.59;
  dustPos[i*3]=a.x+s*1.71+c*r*w;dustPos[i*3+1]=.093+Math.max(0,snowH);dustPos[i*3+2]=a.z+c*1.71-s*r*w;
- f.ttl=1;f.k=Math.min(1,.18+Math.abs(a.side)*.115+Math.abs(a.v)*.007);
+ f.ttl=puff22[i]=1;f.fade=1.23;f.k=Math.min(1,.18+Math.abs(a.side)*.115+Math.abs(a.v)*.007);
  const eject=Math.sign(a.v)*(1.65+rand()*2.5),lateral=r*rand()*2.9+a.side*.31;f.x=s*eject+c*lateral;f.z=c*eject-s*lateral;f.y=(rand()*1.7+.51)*(.5+snowFresh*.61)
  }}}
  for(let i=0;i<dustN;i++){
  let f=dust[i];if(f.ttl<=0)continue;
- f.ttl=Math.max(0,f.ttl-dt*1.23);f.y-=dt*4.4;dustF[i]=f.ttl*f.k;
+ f.ttl=Math.max(0,f.ttl-dt*f.fade);f.y-=dt*4.4;dustF[i]=f.ttl*f.k;
  dustPos[i*3]+=f.x*dt;dustPos[i*3+2]+=f.z*dt;dustPos[i*3+1]=Math.max(.07,dustPos[i*3+1]+dt*f.y*f.k);
  }
- cloudG.attributes.life.needsUpdate=cloudG.attributes.position.needsUpdate=true;
+ cloudG.attributes.wide.needsUpdate=cloudG.attributes.life.needsUpdate=cloudG.attributes.position.needsUpdate=true;
 }
 // Blender-packed meshes. Coordinates in metres, +X right, -Z forward.
 const [irisMats,irisRows,encodedIris]=irisPack;
@@ -2683,7 +2698,7 @@ function illuminate(o){
 }
 let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},view=0,walking=false,active=false,held={},msgTime=0,chain=0,grace=0,bank=0,job=1;
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
-const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;calm03();document.exitPointerLock?.()};
+const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=hillRoll=hillPitch=0;calm03();document.exitPointerLock?.()};
 function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
 function disposeCar(obj){dents.release(obj);carWheels.release(obj);obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
@@ -2985,7 +3000,8 @@ function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>col
 // Свободно ли место под машину: ни стен, ни деревьев, ни машин друзей. Препятствия те же, что видит удар.
 function free03(x,z,yaw){
  if(isShopPoint(x,z)||bump(x,z,yaw))return false;
- const b=carImpact.bodies[truckMode?carImpact.TRUCK:save.index],A={...b,x,z,yaw,hw:b.hw+.1,hl:b.hl+.1};
+ const b=carImpact.bodies[truckMode?carImpact.TRUCK:save.index],A={...b,x,z,yaw,hw:b.hw+.1,hl:b.hl+.1},s=Math.sin(yaw),c=Math.cos(yaw);
+ for(let i=-1;i<=1;i+=.5)for(let j=-1;j<=1;j+=.2){const X=i*A.hw,Z=b.off+j*A.hl;if(heaps22.top(x+X*c+Z*s,z+Z*c-X*s)>.1)return false}
  return !solidsNear(x,z,b.hl+1).some(o=>o.r?carImpact.boxRound(A,o):carImpact.boxBox(A,o))&&![...guests.values()].some(g=>carImpact.boxBox(A,g.ride))
 }
 // Возврат по R: ближайшее свободное место на улице посёлка или на лесной дороге. Занято — ищет дальше вдоль дороги.
@@ -3009,7 +3025,7 @@ function nearest(){
  }
  // Повреждения остаются. На месте оторванных колёс — докатки: столько их и вернёт функция.
  const spares=truckMode?0:carCrash.fitSpares(carDamage()).length;
-last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0;return spares}
+last=null;snowH=snowRoll=snowPitch=hillRoll=hillPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0;return spares}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
  if(n<0&&state.v>1||n>0&&state.v<-1)return notice('Сначала остановись');
@@ -5055,7 +5071,8 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
+ const was=moves.stage,run=moves.run,{hard,snow,lost,hits,dug}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
+ if(dug){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
  for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
@@ -5105,7 +5122,7 @@ function seen20(x,z,top=0){
 }
 // Мир, каким его видит расчёт аварии.
 const world03=carCrash.world({
- height:(x,z)=>isShopPoint(x,z)?0:terrain46(x,z),solids:solidsNear,rivals:rivals43,edge:edge43,
+ height:(x,z)=>isShopPoint(x,z)?0:ground46(x,z),piles:heaps22,solids:solidsNear,rivals:rivals43,edge:edge43,
  // Как машина стоит на снегу. done — удар кончился: снег под ней уже другой.
  rest(a,done){if(done)settle46();return{y:snowH,pitch:snowPitch,roll:snowRoll}},
  // Бугры наката под колесом: свежий снег мягче, колея глаже.
@@ -5142,8 +5159,9 @@ function pose03(tilt){
  root.rotation.x=root.rotation.z=0;
  // Вне гаража машина остаётся на снегу и на стоянке, и в меню. Наклон считается вокруг её собственных осей.
  const out=active&&!walking||!isShopPoint(state.x,state.z),stand=(project||truckMode)&&out;
- if(stand){root.position.y=snowH;root.rotation.x=snowPitch}
- body.rotation.set(s.p*tilt+(low?low.pitch:0),0,s.r*tilt+(stand?snowRoll:0)+(low?low.roll:0));body.position.y=sit.body+s.y*tilt+(low?low.y:0);
+ // На куче кренится вся машина с колёсами, на мелких буграх — только кузов.
+ if(stand){root.position.y=snowH;root.rotation.x=snowPitch;root.rotation.z=hillRoll}
+ body.rotation.set(s.p*tilt+(low?low.pitch:0),0,s.r*tilt+(stand?snowRoll-hillRoll:0)+(low?low.roll:0));body.position.y=sit.body+s.y*tilt+(low?low.y:0);
  wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0)-(low?low.off[corner(w)]:0);w.air=false});
  if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}
 }
@@ -5175,9 +5193,10 @@ function ailing10(){
  if(bent&&!was.bent)out.push((out.length?'п':'П')+'огнута подвеска'+(Math.abs(side)>.004?' · Тянет '+(side>0?'влево':'вправо'):''));
  if(out.length)notice(out.join(', '))
 }
-// Камера в салоне закреплена в машине и в ударе наклоняется вместе с ней.
-function hold03(){
- turn03.copy(auto.root.quaternion).multiply(level03.setFromAxisAngle(UP03,-state.yaw));
+// Камера в салоне закреплена в машине и в ударе и на куче наклоняется вместе с ней.
+const hill22=new T.Quaternion(),lean22=new T.Euler();
+function hold03(q=auto.root.quaternion){
+ turn03.copy(q).multiply(level03.setFromAxisAngle(UP03,-state.yaw));
  cam.position.x-=state.x;cam.position.z-=state.z;cam.position.applyQuaternion(turn03).add(auto.root.position);cam.quaternion.premultiply(turn03)
 }
 // Чужие машины, о которые сейчас можно удариться. В гараже и у тех, от кого давно нет пакетов, кузова нет.
@@ -5256,6 +5275,14 @@ const o=p.ride;o.frame(now,dt);
  if(Math.hypot(dx,dz)<Math.max(4,dt*100))roll33(p.auto,-dx*Math.sin(h)-dz*Math.cos(h),dx*Math.cos(h)-dz*Math.sin(h),dy,ang,false);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
  display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt);p.auto.root.position.y=terrain46(p.x,p.z)}}
+// Друзья у больших куч: машина стоит на снегу колёсами, наклоняется и мнёт его. Вмятину каждый компьютер считает сам.
+function friends22(dt){
+ for(const p of guests.values()){
+  const {x,z,auto:{root}}=p,was=p.was22||p,h=carCrash.trail(p.i,p,world03,was);p.was22={x,z};
+  root.position.y=ground46(x,z)+(h?h.y:0);root.rotation.set(h?h.pitch:0,p.yaw,h?h.roll:0,'YXZ');
+  if(h?.dug&&dt)burst22(h.dug,(x-was.x)/dt,(z-was.z)/dt)
+ }
+}
 const engineEnd=()=>save.index===flatSix||save.index===mcID?-1:1;
 // Выйти из машины: встать у водительской двери или с любой свободной стороны.
 function outside(){let {x,z,yaw}=state,exitSign=cfg().right?-1:1;walk.set(x-exitSign*1.8*Math.cos(yaw),1.63,z+exitSign*1.8*Math.sin(yaw));heading=yaw-exitSign*pi/2;pitch=-.24;walking=true;
@@ -5388,6 +5415,8 @@ function turn40(){
 function foot(dt){
 let f=(held.KeyW||0)-(held.KeyS||0),s=(held.KeyD||0)-(held.KeyA||0),k=dt*(held.ShiftLeft?7:4);
 let x=walk.x+k*(s*Math.cos(heading)-f*Math.sin(heading)),z=walk.z-k*(s*Math.sin(heading)+f*Math.cos(heading)),q=state.yaw;
+// На большую кучу лезут медленно и спускаются осторожно.
+const climb=k?(heaps22.top(x,z)-heaps22.top(walk.x,walk.z))/k:0;if(climb){const q=1/(1+(climb>0?1.6*climb:-climb));x=walk.x+(x-walk.x)*q;z=walk.z+(z-walk.z)*q}
 let dx=x-state.x,dz=z-state.z;
 // Кто уже оказался внутри препятствия, может из него выйти.
 const shut=(x,z)=>{if(dispatchers63.some(p=>Math.abs(p.z-z)<.49&&Math.hypot(p.x-x,p.z-z)<.49))return true;const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};
@@ -5399,6 +5428,14 @@ $('hint').textContent=near?'H  •  Регулировка':Math.hypot(dx,dz)<3.
 // Камера за машиной не заходит внутрь домов: ищем ближайшую стену по пути и встаём перед ней.
 let reach04=99;
 function room04(x,z,q,D,y,dt){let t=1.5;while(t<D&&!buildings08.some(b=>b.h+.5>y&&Math.abs(x+Math.sin(q)*t-b.x)<b.w/2+.35&&Math.abs(z+Math.cos(q)*t-b.z)<b.d/2+.35))t+=.2;return reach04=Math.min(D,t,reach04+dt*9)}
+// Между камерой и машиной большая куча: камера поднимается над ней и смотрит туда же.
+let raise22=0;
+function lift22(dt){
+ const a=state,p=cam.position,dx=p.x-a.x,dz=p.z-a.z,D=Math.hypot(dx,dz),low=.9;let need=0;
+ if(heaps22.near(a.x,a.z,D+1))for(let t=2.6;t<D+1;t+=.35){const h=heaps22.top(a.x+dx*t/D,a.z+dz*t/D)+.35-snowH;if(h>low)need=Math.max(need,low+(h-low)*D/Math.min(t,D)-p.y)}
+ raise22=mix(raise22,need,1-Math.exp(-dt*(need>raise22?9:2.5)));if(raise22<.002&&!need){raise22=0;return}
+ const aim=p.y+Math.tan(cam.rotation.x)*D;p.y+=raise22;cam.rotation.x=Math.atan((aim-p.y)/D)
+}
 function camera(dt,t){
 let a=state,r=a.yaw;cam.rotation.order='YXZ';
 if(!active){
@@ -5422,7 +5459,7 @@ else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view==
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
 if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
-cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
+if(active&&!walking&&view!==1)lift22(dt);cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
 }
 let route=$('map').getContext('2d'),forestMap=new Path2D();
 for(let pts of [loop,access]){
@@ -5435,7 +5472,7 @@ function minimap(){
  g.scale(sc,sc);g.translate(-pos.x,-pos.z);
  g.strokeStyle='#e7f2faad';g.lineWidth=12;g.lineJoin='round';g.stroke(forestMap);
  g.fillStyle='#e1ecf5ac';for(let r of roads)g.fillRect(r.x-r.w,r.z-r.d,r.w*2,r.d*2);
- g.fillStyle='#c1ccd634';for(let b of obstacles)g.fillRect(b.x-b.w,b.z-b.d,b.w*2,b.d*2);
+ g.fillStyle='#c1ccd634';for(let l of [obstacles,village.hills])for(let b of l)g.fillRect(b.x-b.w,b.z-b.d,b.w*2,b.d*2);
  function dot(x,z,c,r){
  let d=Math.max(1,sc*Math.hypot(x-pos.x,z-pos.z)/74);
  g.fillStyle=c;g.beginPath();g.arc(pos.x+(x-pos.x)/d,pos.z+(z-pos.z)/d,r,0,2*pi);g.fill()}
@@ -5946,7 +5983,7 @@ function followCam13(dt){
  let room=0;
  for(let t=.18;t<3.36;t+=.14){
   let x=walk.x+t*s,z=walk.z+t*c;
-  if(collision(x,z,.17)||Math.hypot(x-state.x,z-state.z)<1.32)break;
+  if(collision(x,z,.17)||Math.hypot(x-state.x,z-state.z)<1.32||heaps22.top(x,z)>Math.max(0,terrain46(walk.x,walk.z)+top-t*v/k-.25))break;
   room=t
  }
  // У края стеллажа место за спиной то есть, то нет. Возвращаемся за спину, только когда там свободно почти полсекунды.
@@ -6052,7 +6089,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -6069,7 +6106,7 @@ chasePanel.hidden=!saltRun?.active||!active||!jobs10.hidden;
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;
 if(truckMode){
- snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;freight10.position.set(a.x,snowH,a.z);freight10.rotation.set(a.ride.pitch,a.yaw,a.ride.roll,'YXZ');
+ snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;freight10.position.set(a.x,snowH,a.z);freight10.rotation.set(a.ride.pitch+hillPitch,a.yaw,a.ride.roll+hillRoll,'YXZ');
  for(let h of lamps10)h.visible=auto.lift>.5;
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
