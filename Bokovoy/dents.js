@@ -534,10 +534,13 @@ class Look{
  }
  // Собирает копию машины из мятых сеток. Обычные части пока видны, копия ждёт первого удара.
  *dress(M){
-  const {auto,metal,kit}=this,{body}=auto,root=this.root=new T.Group(),hood=this.hood=new T.Group(),skip=new Set(),ms={},extra=[],inv=new T.Matrix4(),at=new T.Matrix4(),v=new T.Vector3();
+  const {auto,metal,kit}=this,{body}=auto,root=this.root=new T.Group(),hood=this.hood=new T.Group(),skip=new Set(),ms={},extra=[],at=new T.Matrix4(),v=new T.Vector3();
+  // Место детали считается от кузова, а не через мир: там последние знаки зависят от того, где стоит машина, а от них — какое ребро
+  // делить первым. Так сетка всегда одна и та же.
+  const within=(m,top)=>{at.identity();for(let o=m;o!==top;o=o.parent)at.premultiply(o.matrix)};
   root.visible=hood.visible=false;hood.position.copy(auto.hood.position).negate();
   for(const o of [auto.driver,auto.bay])o?.traverse(m=>skip.add(m));
-  body.updateWorldMatrix(true,true);inv.copy(body.matrixWorld).invert();
+  body.updateWorldMatrix(true,true);
   body.traverse(m=>{if(!m.isMesh||skip.has(m))return;this.old.push(m);const part=partOf(m,body);if(part)extra.push([m,part]);else ms[m.name]??=m.material});
   const own=m=>{this.own.push(m);return m},{paint}=this,{K}=metal;
   for(const [q,p] of M.parts.entries()){
@@ -554,16 +557,16 @@ class Look{
   const points=(m,M4)=>{const a=m.geometry.attributes.position,P=[];for(let q=0;q<a.count;q++){v.fromBufferAttribute(a,q).applyMatrix4(M4);P.push(v.x,v.y,v.z)}return P},order=(m,P)=>m.geometry.index?Array.from(m.geometry.index.array):[...Array(P.length/3).keys()];
   function* bondOf(key,make){let b=M.bonds.get(key);if(!b)M.bonds.set(key,b=yield* bond(M,make()));return b}
   for(const [m,part] of extra){
-   const o=PARTS[part];if(!o)continue;at.multiplyMatrices(inv,m.matrixWorld);
+   const o=PARTS[part];if(!o)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
    const P=points(m,at),flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
    tail(keyOf(part+m.name,P),b,part==='cabin'&&!m.material.transparent?own(behind(m.material,.04)):m.material,o.panel,part);yield
   }
   // Мотор, радиатор и балки. То, что ближе к краям, гнётся по общей форме, середина стоит на месте.
   if(kit){
-   const soft=new Map(),low=auto.sit?.body??body.position.y,kits=[];kit.updateWorldMatrix(true,true);inv.copy(auto.root.matrixWorld).invert();kit.traverse(m=>{if(m.isMesh)kits.push(m)});
+   const soft=new Map(),low=auto.sit?.body??body.position.y,kits=[];kit.updateWorldMatrix(true,true);kit.traverse(m=>{if(m.isMesh)kits.push(m)});
    for(const m of kits){
-    at.multiplyMatrices(inv,m.matrixWorld);at.elements[13]-=low;const P=points(m,at),ix=order(m,P),sets=[[],[],[]];yield;
+    within(m,auto.root);at.elements[13]-=low;const P=points(m,at),ix=order(m,P),sets=[[],[],[]];yield;
     for(let q=0;q<ix.length;q+=3){const a=P[ix[q]*3+2],b=P[ix[q+1]*3+2],c=P[ix[q+2]*3+2];sets[Math.min(a,b,c)<-1?0:Math.max(a,b,c)>1.8?1:2].push(ix[q],ix[q+1],ix[q+2])}
     if(!sets[0].length&&!sets[1].length)continue;this.old.push(m);if(!soft.has(m.material))soft.set(m.material,m.material.transparent?m.material:own(behind(m.material,.045,true)));
     for(const [j,F] of sets.entries()){if(!F.length)continue;const q=compact(P,F),key=keyOf('inner'+j,q.P);yield;tail(key,yield* bondOf(key,()=>({...q,mode:j>1?'still':'field',cut:.15})),soft.get(m.material),-1,'inner');yield}
