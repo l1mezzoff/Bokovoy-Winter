@@ -91,6 +91,13 @@ await withGame({w:960,h:540},async game=>{
   if(a[1])ok('карта теней перерисована из-за сбитого, а просто так — нет',a[0]===b[0]&&b[0]!==c[0]);else ok('сейчас теней на снегу нет, проверить нечего',true)
  }
 
+ {
+  // Дерево рисуется своим кодом, кусков в сетках у него нет, но тень от него тоже должна смениться.
+  const map=()=>game.run(()=>[far.U.farShade.value?.uuid,far.U.farSpot.value.w]),a=await map();
+  await game.run(()=>{const o=[...fragile20.items.values()].find(o=>o.kind==='marker'&&!fragile20.down.has(o.solid.id));window.kept=[o,o.pieces];o.pieces=[];fragile20.put({id:o.solid.id,at:performance.now(),dir:0,way:4,v:9,bend:0})});
+  await game.wait(3);const b=await map();await game.run(()=>{kept[0].pieces=kept[1]});ok('и из-за предмета, который рисует свой код',!a[1]||a[0]!==b[0])
+ }
+
  console.log('\nПерезапуск');
  await game.reload();ok('всё снова целое',await game.run(()=>fragile20.down.size===0&&[...fragile20.items.values()].every(o=>solidsNear(o.x,o.z).includes(o.solid))));
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))

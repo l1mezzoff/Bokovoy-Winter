@@ -682,7 +682,7 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,'post',o.top),stand:hard46,take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.map(q=>q.mesh.geometry))
+ number:o=>firm(o,'post',o.top),stand:hard46,take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
 });
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
