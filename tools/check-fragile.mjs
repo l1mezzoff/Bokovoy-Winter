@@ -15,7 +15,7 @@ function town(more=[]){
  const w=F.world({
   number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
-  park:o=>list.push(o),near,height:()=>w.snow||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
+  park:o=>list.push(o),near,height:(x,z)=>w.hill?.(x,z)??(w.snow||0),seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  return Object.assign(w,{list,near})
 }
@@ -281,6 +281,15 @@ for(const kind of ['fence','board','bench','logs','snowman']){
  ok(name+': части не висят и не под снегом',n>60&&under>-.02&&air<.03,parts+' частей, '+f(under*100)+' и '+f(air*100)+' см');
  ok(name+': части не летят сквозь машину',inside<steps*.004,'внутри кузова '+f(inside/steps*100,2)+' % времени');
  ok(name+': ложатся за секунды, без рывков, недалеко',late<4&&jump<1.6&&far<45,f(late)+' с, до '+f(far)+' м')
+}
+{
+ // За забором большая куча с крутым боком, по длине всей дороги. Доски летят к ней.
+ const hill=(x,z)=>Math.min(2.2,Math.max(0,1.5*(-9-z+.25*Math.sin(x*1.7))));let deep=0,high=0,n=0;
+ for(const [kind,o] of [['bench',YARD.bench[1]],['board',YARD.board[1]]])for(const kmh of [50,70,100])for(const off of [-.8,0,.7])for(const yaw of [0,.5]){
+  const w=town();w.hill=hill;drawn(w,[[kind,{x:0,z:-6,yaw,...o}]]);ride(w,0,{kmh,off,sec:1});const rec=[...w.down.values()][0];if(!rec||rec.turn!==undefined)continue;for(let t=0;t<8;t+=.05)w.frame(rec.at+t*1000);
+  BOXES[kind].forEach((b,k)=>{let low=1e9;for(let v=k*24;v<k*24+24;v+=3)low=Math.min(low,w.V.array[v+1]-hill(w.V.array[v],w.V.array[v+2]));deep=Math.min(deep,low);if(w.V.array[k*24+1]>.5)high++;n++})
+ }
+ ok('у большой кучи длинные доски не ложатся концом вглубь неё',n>80&&deep>-.3,n+' частей, на куче '+high+', глубже всего '+f(-deep*100)+' см')
 }
 {
  // Тот же удар у друга, возврат, работа видеокарты.
