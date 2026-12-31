@@ -21,7 +21,7 @@ function sign(){
   turn('dir',Math.round(Math.atan2(dx*Math.cos(q)-dz*Math.sin(q),-dx*Math.sin(q)-dz*Math.cos(q))*36/pi)*5);
   put('dist',Math.round(Math.hypot(dx,dz))+' м');
   if(night44)return [name,night44.stage===2?'Передай машину · 25 000 ₽':night44.stage===1?'Открой замок отмычкой':'Подойди к машине'];
-  return [name,truckMode?!last?'Метка '+(stage10+1)+' из '+stops10.length:wait10>0?'Стой на месте · '+Math.floor(wait10*50)+'%':'Остановись на 2 секунды':stage10?'Передай посылку у кассы':'Забери посылку у кассы']
+  return [name,truckMode?!last&&!spots[5][3]?'Метка '+(stage10+1)+' из '+stops10.length:wait10>0?'Стой на месте · '+Math.floor(wait10*50)+'%':'Остановись на 2 секунды':stage10?'Передай посылку у кассы':'Забери посылку у кассы']
  }
  if(walking&&inBay()){
   if(inHand05)return [label05(inHand05.key,inHand05.val),'Заказ для '+car];
