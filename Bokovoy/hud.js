@@ -33,7 +33,7 @@ function sign(){
 function hints(){
  if(!jobs10.hidden)return [];
  if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['A D','Отмычка'],['E','Фиксация'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
- if(truckMode)return [['R','На дорогу'],['C','Камера'],['J','Заказ']];
+ if(truckMode)return [saltRun?.active?['X','Назад']:['R','На дорогу'],['C','Камера'],['J','Заказ']];
  if(walking&&inBay()){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
   if(carry>=0)return [['E','Поставить'],['Q','Вернуть'],['T',guided061()?'Без подсказок':'Подсказки']];

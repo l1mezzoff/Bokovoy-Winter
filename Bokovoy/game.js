@@ -2633,6 +2633,85 @@ const work10=[
 ];
 let secure50=false;
 work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
+// Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
+const saltPay=750000;
+work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Соль без накладной. Два патруля на кольце. Уходи от погони — 4 секунды рядом с ДПС, и заказ сорван.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
+const saltBadge=group(freight10);
+sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',0,2.48,3.966,2,.56,'#103e60','#ffffff');
+for(const s of [-1,1])sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',s*1.29,2.05,1.21,3.36,.88,'#103e60','#ffffff',s*pi/2);
+saltBadge.visible=false;
+const chasePanel=document.createElement('aside');
+chasePanel.id='saltChase';chasePanel.hidden=true;
+chasePanel.innerHTML='<b>ДПС</b><span></span><i></i>';
+document.body.appendChild(chasePanel);
+let saltRun=null,patrol=null;
+function patrolCar(){
+ const o=car(3,{color:0xf2f5fc,lower:0,rim:0,wing:0,kit:false,right:false,headColor:0xe9f7ff});
+ o.headlights=true;
+ const rack=group(o.root,0,1.485,0);
+ box(rack,0x151f2c,0,0,0,1.19,.06,.24);
+ o.flash=[];
+ for(const s of [-1,1]){
+  const color=s<0?0x126bff:0xff1523;
+  box(rack,color,s*.31,.078,0,.55,.105,.2);
+  const lamp=group(rack,s*.31,.08,0);
+  box(lamp,lit(color),0,0,0,.56,.11,.21);
+  glow(lamp,0,.075,0,2.7,color);o.flash.push(lamp);
+  sign(o.root,'ПОЛИЦИЯ',s*.845,.79,0,1.77,.25,'#124793','#ffffff',s*pi/2)
+ }
+ sign(o.root,'ДПС',0,.64,-1.89,.63,.18,'#124793','#ffffff',pi);
+ o.root.visible=false;return o
+}
+function resetSalt(){
+ saltRun=null;saltBadge.visible=false;chasePanel.hidden=true;
+ if(patrol)patrol.root.visible=false
+}
+function startSalt(){
+ if(!patrol)patrol=patrolCar();
+ saltBadge.visible=true;
+ saltRun={next:2,active:false,time:0,hold:0,trail:[{x:state.x,z:state.z,d:0}],pos:0,speed:0};
+ for(let i=2;i<stops10.length-3;i++)stops10[i][2]='Соль • Лесное кольцо';
+ stops10.at(-1)[2]='Сдать соль • 2 секунды';
+ notice('Соль на борту  ·  X смотреть назад  ·  Отрыв 100 м')
+}
+function tickSalt(dt){
+ const q=saltRun, trail=q.trail, last=trail.at(-1),ds=Math.hypot(state.x-last.x,state.z-last.z);
+ if(ds>Math.max(5,dt*Math.hypot(state.v,state.side)+2)){
+  // После возврата на дорогу не прокладываем путь через лес.
+  if(q.active){end10(false);notice('Возврат во время погони · Заказ сорван');return true}
+  trail.splice(0,trail.length,{x:state.x,z:state.z,d:0});return false
+ }
+ if(ds>=.5)trail.push({x:state.x,z:state.z,d:last.d+ds});
+ const head=trail.at(-1).d;
+ if(!q.active){
+  while(trail.length>2&&trail[1].d<head-60)trail.shift();
+  if(stage10<q.next||head<42||stage10===stops10.length-1)return false;
+  q.next=q.next===2?Math.floor(stops10.length*.56):Infinity;
+  q.active=true;q.pos=head-40;q.speed=11;q.time=q.hold=0;
+  patrol.root.visible=true;notice('ДПС на хвосте!  ·  Оторвись на 100 м  ·  X назад')
+ }
+ q.time+=dt;
+ q.speed=Math.min(16,q.speed+dt*2);
+ const prev=q.pos;
+ q.pos=Math.max(prev,Math.min(head-7,prev+dt*q.speed));
+ while(trail.length>2&&trail[1].d<=q.pos)trail.shift();
+ const [a,b]=trail,t=clamp((q.pos-a.d)/(b.d-a.d),0,1);
+ const x=mix(a.x,b.x,t),z=mix(a.z,b.z,t),yaw=Math.atan2(a.x-b.x,a.z-b.z);
+ const gap=Math.hypot(x-state.x,z-state.z);
+ roll33(patrol,q.pos-prev,0,0,0,false);
+ display(patrol,x,z,yaw,0,0,false,dt);patrol.root.position.y=terrain46(x,z);
+ patrol.flash.forEach((lamp,i)=>lamp.visible=(Math.floor(q.time*6)%2===i));
+ if(gap>=100){
+  q.active=false;patrol.root.visible=false;chasePanel.hidden=true;
+  notice('Погоня окончена · Вези соль на склад');return false
+ }
+ q.hold=gap<=13?q.hold+dt:0;
+ if(q.hold>=4){end10(false);notice('ДПС задержала грузовик · Соль изъята, выплаты нет');return true}
+ chasePanel.hidden=false;
+ chasePanel.querySelector('span').textContent=q.hold?'Задержание через '+(4-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
+ chasePanel.style.setProperty('--caught',q.hold/4);
+ return false
+}
 function board10(show,tone=show?'open':'back'){
  held={};drag=false;if(show===jobs10.hidden)gameMenu.sound(tone);
  jobs10.classList.remove('renovate');jobs10.hidden=!show;if(!show)return;
@@ -2641,7 +2720,7 @@ function board10(show,tone=show?'open':'back'){
  let html;
  if(jobActive){
   const [from,to]=parcel10,last=stage10===stops10.length-1;
-  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[secure50?2:truckMode?0:1])+'<p>'
+  html='<header><h2>Заказ в работе</h2></header><div class="now">'+name(work10[saltRun?3:secure50?2:truckMode?0:1])+'<p>'
    +(truckMode?last?'Осталось разгрузиться у гаража.':'Едешь к метке '+(stage10+1)+' из '+stops10.length+'.':stage10?'Посылка у тебя. Отнеси её в магазин «'+to.name+'».':'Забери посылку в магазине «'+from.name+'» и отнеси в магазин «'+to.name+'».')
    +'</p></div><div class="acts"><button class="btn hot" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Продолжить заказ</button><button class="btn" data-n="0"><kbd>0</kbd>Отказаться</button></div><small>Если откажешься, оплаты не будет'+(truckMode?' и ты вернёшься в гараж':'')+'.</small>'
  }else html='<header><h2>Выбери работу</h2><button class="btn" data-n="J"><kbd>J</kbd><kbd>Esc</kbd>Закрыть</button></header><div class="offers">'
@@ -2651,14 +2730,14 @@ function board10(show,tone=show?'open':'back'){
 jobs10.onclick=e=>{
  const n=e.target.closest('[data-n]')?.dataset.n;if(!n)return;
  board10(false,n>0?'open':'back');
- if(n==='0')end10(false);else if(n>0)start10(n!=='2',n==='3')
+ if(n==='0')end10(false);else if(n>0)start10(n!=='2',n==='3',n==='4')
 };
 function aim10(){
  const b=parcel10[stage10];
  spots[5]=truckMode?stops10[stage10]:[b.x,b.front-b.side*5.7,b.name];
  job=5;lastUI=0
 }
-function start10(truck,secure=false){
+function start10(truck,secure=false,salt=false){
  if(jobActive||Math.hypot(state.v,state.side)>1||carry>=0||inHand05||liveTurn)return notice('Остановись, освободи руки и закончи установку');
  if(truck&&!(inBay()||Math.hypot((walking?walk:state).x,(walking?walk:state).z)<18))return notice('Грузовик у гаража  ·  H вернуться');
  secure50=truck&&secure;jobActive=true;truckMode=truck;stage10=wait10=0;
@@ -2676,7 +2755,7 @@ function start10(truck,secure=false){
     stops10[n][2]=title;stops10[n][3]=true
    }
   }
-  notice('Грузовик заведён  ·  W газ   S тормоз   C камера')
+  if(salt)startSalt();else notice('Грузовик заведён  ·  W газ   S тормоз   C камера')
  }else{
   let i=[1,4,0,7,3,5,6,2][(save.jobs||0)%8];parcel10=[stores10[i],stores10[i^4]];
   notice('Курьер  ·  E открыть дверь и забрать у кассы')
@@ -2685,7 +2764,7 @@ function start10(truck,secure=false){
 }
 function end10(paid){
  if(!jobActive)return;
- const reward=secure50?250000:truckMode?5000:1500,t=truckMode;secure50=false;
+ const reward=saltRun?saltPay:secure50?250000:truckMode?5000:1500,t=truckMode;secure50=false;resetSalt();
  truckMode=jobActive=false;job=1;freight10.visible=false;
  if(t){motor=false;enterGarage()}
  if(paid){save.cash+=reward;save.jobs=(save.jobs||0)+1;persist()}
@@ -2694,6 +2773,7 @@ function end10(paid){
 function step10(dt){
  if(night44)return tick44(dt);
  if(!truckMode)return;
+ if(saltRun&&tickSalt(dt))return;
  let [x,z]=spots[5],dist=Math.hypot(state.x-x,state.z-z);
  if(stage10<stops10.length-1&&!spots[5][3]){if(dist<17){stage10++;aim10()}return}
  wait10=dist<9&&Math.hypot(state.v,state.side)<.55?wait10+dt:0;
@@ -4870,7 +4950,7 @@ onkeydown=e=>{
  if(editing13){if(e.code==='Escape'){e.preventDefault();close13(false)}else if(e.code==='KeyO'&&!e.repeat)close13(true);return}
  if(active&&!shop&&!notebook){
   if(key44(e)){e.preventDefault();return}
-  if(!jobs10.hidden){e.preventDefault();if(!e.repeat){if(e.code==='Escape'||e.code==='KeyJ')board10(false);else if(/^Digit[0123]$/.test(e.code))jobs10.querySelector('[data-n="'+e.code.slice(-1)+'"]')?.click()}return}
+  if(!jobs10.hidden){e.preventDefault();if(!e.repeat){if(e.code==='Escape'||e.code==='KeyJ')board10(false);else if(/^Digit[01234]$/.test(e.code))jobs10.querySelector('[data-n="'+e.code.slice(-1)+'"]')?.click()}return}
   if(e.code==='KeyO'&&!truckMode){if(!e.repeat)open13();return}
   if(walking&&e.code==='KeyC'){if(!e.repeat){third13=!third13;save.third13=third13;persist();notice(third13?'Вид от третьего лица':'Вид от первого лица')}return}
   if(e.code==='KeyJ'||truckMode&&e.code==='Escape'){e.preventDefault();if(!e.repeat)board10(true);return}
@@ -4897,7 +4977,7 @@ if(e.code==='Escape'&&active){pause();return}
 if(!active){gameMenu.key(e);return}gameSound.start();e.preventDefault();held[e.code]=1;if(e.repeat)return;control(e.code);
 if(e.code==='KeyT'&&walking&&inBay()){toggle061();return}
 if(e.code==='Tab'&&walking&&inBay()){if(other05()===null)notice('Бокс 02 свободен   ·   N → Авто');else changeBay05(other05());return}
- if(!project&&!truckMode&&['KeyB','KeyR','KeyF','KeyJ','KeyV'].includes(e.code)){needBuild05();return}
+ if(!project&&!truckMode&&['KeyB','KeyR','KeyF','KeyV'].includes(e.code)){needBuild05();return}
  if(e.code==='KeyN'){
   if(inBay())openPC05();else notice('Ноутбук в гараже  ·  H вернуться');
   return
@@ -4918,7 +4998,7 @@ if(walking&&inBay()){
  if(e.code==='KeyF'&&project&&Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;motor=false;manual=true;chosen=0;carPhysics.reset(state);document.exitPointerLock?.();notice('I — ключ  ·  1 — первая  ·  C — салон'+(auto.iris?'  ·  Z — педали S13':''));return}
 }
 if(carry!==-1&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code)){carry=-1;refreshBay()}
-if(e.code==='KeyR'){nearest();notice('Возврат на дорогу')}
+if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');nearest();notice('Возврат на дорогу')}
 if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Лесное кольцо  ·  Справа торговец 720S  ·  F выйти':'Берёзовка • Гаражи')}
 if(e.code==='KeyH'){if(inBay())pause('tune');else enterGarage()}
 if(e.code==='KeyC')view=(view+1)%4;
@@ -5654,6 +5734,7 @@ if(!shopInside&&mcBooth?.visible){
 snowfall.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
 mcFrame();hint44();
+chasePanel.hidden=!saltRun?.active||!active||!jobs10.hidden;
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode;
 if(truckMode){
