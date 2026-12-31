@@ -460,13 +460,26 @@ function frame(dt,now){
 }
 // Вызывается только из действий игрока: без них браузер не даёт включить звук.
 function start(){
- if(audio){if(audio.state==='suspended')audio.resume();return}
- audio=new AudioContext();build();
+ if(audio){wakeSound();return}
+ audio=new AudioContext();build();wakeSound();
  // Остальные заготовки делаются по одной между кадрами.
  const later=['snow','floor','thud','crash','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
 }
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
-document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
+function wakeSound(){
+ if(!audio||document.hidden)return;
+ if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
+ if(G.out.gain.aim===0)to(G.out.gain,1,.05)
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){wakeSound();return}
+ if(audio)to(G.out.gain,0,.05);
+ player.pause()
+});
+addEventListener('focus',wakeSound);
+addEventListener('pageshow',wakeSound);
+addEventListener('pointerdown',wakeSound,true);
+addEventListener('keydown',wakeSound,true);
 addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05);player.pause()});
 return{start,frame,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();

@@ -82,7 +82,8 @@ let ac=null;
 function sound(kind){
  if(!own.ui)return;
  try{
-  ac??=new AudioContext();if(ac.state==='suspended')ac.resume();
+  if(!ac||ac.state==='closed')ac=new AudioContext();
+  if(ac.state==='suspended'||ac.state==='interrupted')ac.resume().catch(()=>{});
   const t=ac.currentTime,tone=(type,f0,f1,at,len,vol)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t+at);o.frequency.exponentialRampToValueAtTime(f1,t+at+len);g.gain.setValueAtTime(vol*own.ui/70,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+at+len);o.connect(g).connect(ac.destination);o.start(t+at);o.stop(t+at+len)};
   if(kind==='move')tone('square',1500,900,0,.035,.03);
   if(kind==='open'){tone('sawtooth',140,420,0,.13,.05);tone('square',1900,1300,.02,.04,.03)}
