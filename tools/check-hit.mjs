@@ -13,8 +13,9 @@ const lonely=()=>{
   if(free)return{x:t.x,z:t.z,r:t.r,id:t.id}
  }
 };
-// Едет sec секунд и на каждом кадре записывает, что видно на экране и что решил расчёт.
-const record=sec=>new Promise(done=>{
+// Едет sec секунд и на каждом кадре записывает, что видно на экране и что решил расчёт. speed — тронуться вместе с записью.
+const record=(sec,speed)=>new Promise(done=>{
+ if(speed)state.v=speed;
  const log=[],from=performance.now(),front=V(),rear=V();window.told??=[];told.length=0;
  const look=()=>{
   auto.root.updateMatrixWorld();front.set(0,.1,-2).applyMatrix4(auto.root.matrixWorld);rear.set(0,.1,2).applyMatrix4(auto.root.matrixWorld);
@@ -80,8 +81,9 @@ await withGame({w:960,h:540},async game=>{
  }
  {
   const seen=[];for(const i of [0,2]){
-   await game.seat(i,{x:tree.x,z:tree.z+9,yaw:0,speed:25});await game.run(()=>{view=1});
-   const {log}=await game.run(record,2,{limit:30}),tilt=log.map(q=>2*Math.asin(Math.min(1,Math.abs(q.cam[0]))));seen.push((Math.max(...tilt)-tilt[0])*57.3);
+   await game.seat(i,{x:tree.x,z:tree.z+9,yaw:0,speed:0});await game.run(()=>{view=1});await game.wait(.2);
+   // Едет с начала записи: иначе на занятом компьютере удар кончается раньше первого кадра.
+   const {log}=await game.run(record,2,25,{limit:30}),tilt=log.map(q=>2*Math.asin(Math.min(1,Math.abs(q.cam[0]))));seen.push((Math.max(...tilt)-tilt[0])*57.3);
    await game.run(()=>{view=0})
   }
   ok('в салоне камера клюёт вместе с машиной',seen.every(a=>Math.abs(a)>5),seen.map(a=>a.toFixed(0)+'°').join(', '))
