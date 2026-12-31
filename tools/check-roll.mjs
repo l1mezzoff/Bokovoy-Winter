@@ -62,7 +62,9 @@ await withGame({w:960,h:540},async game=>{
   const wall=await game.run(()=>{for(const b of buildings08)if(!b.store&&b.w>14)for(const s of [1,-1]){const z=b.z+s*(b.d/2+2.9);if(!solidsNear(b.x,z,2.2).some(o=>o.x!==b.x||o.z!==b.z)&&Math.abs(terrain46(b.x,z))<.3)return{x:b.x,z,yaw:s>0?0:Math.PI}}});
   await game.seat(0,{...wall,speed:0});await game.hold('KeyW');await game.wait(1.5);const early=await game.run(tip);await game.wait(2.6);const late=await game.run(tip);
   ok('газ держат, а машина стоит — подсказка',!early&&/застряла/i.test(late)&&/R/.test(late),late);
-  await game.drive('KeyS',2.5);ok('отъехала сама — подсказки нет',!await game.run(tip))
+  await game.drive('KeyS',2.5);ok('отъехала сама — подсказки нет',!await game.run(tip));
+  // С механикой S — это тормоз, а не задний ход: стоять на нём можно сколько угодно.
+  await game.seat(0,{x:0,z:60,yaw:0,speed:0});await game.run(()=>{manual=true;chosen=1});await game.hold('KeyS');await game.wait(3.2);ok('стоит на тормозе с механикой — подсказки нет',!await game.run(tip));await game.hold('');await game.run(()=>{manual=false;chosen=0})
  }
 
  console.log('\nR ставит на свободное место');
@@ -86,6 +88,21 @@ await withGame({w:960,h:540},async game=>{
    ok('друг стоит '+name+': машина рядом с ним, а не в нём',good(p)&&far>1.8&&far<25,far.toFixed(1)+' м от друга');
    await game.run(()=>drop('друг'))
   }
+ }
+ {
+  // Машина лежит у дороги, друг въезжает в неё на 45 км/ч с той стороны, где за ней нет дерева: прижатую к стволу он не сдвинет.
+  // Его пакеты идут, как по сети, двадцать раз в секунду.
+  await game.seat(0,{...at,speed:0});await game.run(slide,at,115,40,80,9,{limit:30});const was=await game.run(()=>({x:state.x,z:state.z,stage:moves.stage}));
+  const r=await game.run(()=>new Promise(done=>{
+   const v=12.5,X=state.x,Z=state.z,to=q=>[-Math.sin(q),-Math.cos(q)],wood=q=>solidsNear(X,Z,4).filter(o=>(o.x-X)*to(q)[0]+(o.z-Z)*to(q)[1]>.2).length;
+   const yaw=[1,-1,0,2].map(k=>state.yaw+k*Math.PI/2).reduce((a,b)=>wood(b)<wood(a)?b:a),f=to(yaw),from=performance.now();let sent=-1,shift=0,inside=0;
+   const go=now=>{
+    const t=Math.min((now-from)/1000,.95),d=-13+v*t,live=t<.95;if(now-sent>50){sent=now;receive('друг',(window.packet=(window.packet||0)+1),0,[X+f[0]*d,Z+f[1]*d,yaw,0,1,0xffffff,0,0,0,0,0,0,-1,0xffffff,-1,0,live?v:0,0,0,1,0])}
+    shift=Math.hypot(state.x-X,state.z-Z);if(now-from<2600)requestAnimationFrame(go);else done({shift,stage:moves.stage,run:!!moves.run,ok:Number.isFinite(state.x+state.z+moves.pose.y)})
+   };requestAnimationFrame(go)
+  }));
+  ok('друг въехал в лежащую: она сдвинулась, а не осталась стоять насквозь',was.stage==='lying'&&r.ok&&r.shift>.4,'на '+r.shift.toFixed(1)+' м, теперь «'+(r.stage||'едет сама')+'»');
+  await game.press('KeyR');await game.wait(.1);ok('и после этого R ставит на свободное место',good(await game.run(parked)));await game.run(()=>drop('друг'))
  }
 
  console.log('\nR на работе');

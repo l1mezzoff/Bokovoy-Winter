@@ -2765,6 +2765,7 @@ function nearest(){
   if(free03(q.x,q.z,yaw)){best=d;p={x:q.x,z:q.z,yaw};break}
   q=projectRoad(q.x-Math.sin(q.yaw)*way,q.z-Math.cos(q.yaw)*way,true)
  }
+ // Повреждения остаются. Что меняется в машине при возврате (докатка) — в конец этой функции: машина уже на дороге.
 last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
@@ -4779,7 +4780,9 @@ function drive(dt){
  // Пока машину ведёт удар, шины и мотор её не толкают.
  if(moves.run){moveCar(dt,a,0);coast(dt,a)}
  else{const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);scoreDrift(dt,a,speed,street,hit)}
- stuck03=carCrash.stuck(moves,a,dt,motor&&!held.Space&&!(manual&&(chosen===0||held.ShiftLeft))&&!!(held.KeyW||held.ArrowUp)!==!!(held.KeyS||held.ArrowDown))&&!isShopPoint(a.x,a.z);
+ // Тянет ли мотор: на автомате S — задний ход, с механикой — тормоз.
+ const go=!!(held.KeyW||held.ArrowUp),back=!!(held.KeyS||held.ArrowDown),pull=manual?go&&!back&&chosen!==0&&!held.ShiftLeft:go!==back;
+ stuck03=carCrash.stuck(moves,a,dt,motor&&!held.Space&&pull)&&!isShopPoint(a.x,a.z);
  if(!truckMode)roll33(auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
 }
 // Газ держат, а машина стоит: гаснет, когда она сдвинется.
