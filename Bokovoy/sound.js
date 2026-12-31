@@ -209,7 +209,7 @@ function build(){
 const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','phonk-execution','aggressive','badly','drift-rush','drift-phonk','phonk-night'];
 const player=new Audio();player.preload='auto';
 let queue=[],song='',broken=0,quiet=0;
-// Магнитола. Файл с компьютера живёт в текущем сеансе WebView.
+// Магнитола со встроенным плейлистом.
 const titles=['Phonk Time','Re Adjustment','Brazilian Phonk','Montagem','Phonk Execution','Aggressive','Badly','Drift Rush','Drift Phonk','Phonk Night'];
 const deck=document.createElement('section');
 deck.id='deck58';deck.hidden=true;
@@ -219,19 +219,17 @@ deck.innerHTML=`
   <header><b>БОКОВОЙ &nbsp; / &nbsp; FM</b><button data-act="panel" aria-label="Закрыть">×</button></header>
   <div class="bar58"><button data-act="power"></button><button data-act="prev" aria-label="Предыдущий трек">◀</button><button data-act="next" aria-label="Следующий трек">▶</button></div>
   <div class="list58"></div>
-  <button data-act="local">＋ Свой трек с компьютера</button>
-  <input hidden type="file" accept="audio/*,.ogg,.mp3,.wav,.m4a,.flac">
   <small role="status"></small>
  </div>`;
 document.body.appendChild(deck);
-const el=s=>deck.querySelector(s),tuner=el('.tuner58'),files=el('input'),listing=el('.list58');
-let localURL='',localName='',picking=false,problem='',lastDisplay='';
-function trackName(id){return id==='local'?localName:titles[SONGS.indexOf(id)]}
+const el=s=>deck.querySelector(s),tuner=el('.tuner58'),listing=el('.list58');
+let problem='',lastDisplay='';
+function trackName(id){return titles[SONGS.indexOf(id)]}
 function buildList(){
  listing.replaceChildren();
- for(const [i,id] of (localURL?[...SONGS,'local']:SONGS).entries()){
+ for(const [i,id] of SONGS.entries()){
   const b=document.createElement('button');b.dataset.track=id;
-  b.textContent=(id==='local'?'USB':String(i+1).padStart(2,'0'))+'    '+trackName(id);
+  b.textContent=String(i+1).padStart(2,'0')+'    '+trackName(id);
   listing.appendChild(b)
  }
 }
@@ -241,7 +239,7 @@ function refreshDeck(){
  if(!show){if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
  if(deck.hidden)deck.hidden=false;
  const on=gameMenu.radio,msg=problem||(gameMenu.placeVolume===0?'Прибавь «Звук улицы» в настройках':'[ и ] переключают треки');
- const tag=[on,song,localName,tuner.hidden,msg].join('|');
+ const tag=[on,song,tuner.hidden,msg].join('|');
  if(lastDisplay===tag)return;
  lastDisplay=tag;
  el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
@@ -253,7 +251,7 @@ function refreshDeck(){
 }
 function tune(id){
  song=id;queue=queue.filter(x=>x!==id);
- player.src=id==='local'?localURL:'radio-'+id+'.ogg';
+ player.src='radio-'+id+'.ogg';
  lastDisplay=''
 }
 function deckKey(cmd){
@@ -261,16 +259,13 @@ function deckKey(cmd){
  if(cmd==='panel'){
   tuner.hidden=!tuner.hidden;drag=false;document.exitPointerLock?.();
   el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
- }else if(cmd==='local'){
-  if(Math.hypot(state.v,state.side)>.5){problem='Остановись, чтобы выбрать файл';refreshDeck();return}
-  held={};drag=false;picking=true;files.click();return
  }else{
   start();broken=0;problem='';
   if(cmd==='power'){
    gameMenu.radio=!gameMenu.radio;
    if(!gameMenu.radio)player.pause();else if(!song)next()
   }else{
-   const ids=localURL?[...SONGS,'local']:SONGS,idx=ids.indexOf(song);
+   const ids=SONGS,idx=ids.indexOf(song);
    if(cmd==='prev'||cmd==='next')cmd=ids[(idx<0?(cmd==='next'?0:ids.length-1):(idx+(cmd==='next'?1:-1)+ids.length)%ids.length)];
    if(!ids.includes(cmd))return;
    gameMenu.radio=true;tune(cmd)
@@ -280,15 +275,6 @@ function deckKey(cmd){
  refreshDeck()
 }
 deck.onclick=e=>{const b=e.target.closest('button');if(b){b.blur();deckKey(b.dataset.track||b.dataset.act)}};
-files.oncancel=()=>{picking=false};
-files.onchange=()=>{
- picking=false;
- const f=files.files[0];if(!f)return;
- files.value='';
- if(localURL)URL.revokeObjectURL(localURL);
- localURL=URL.createObjectURL(f);localName=f.name.replace(/\.[^.]+$/,'')||f.name;
- buildList();deckKey('local');listing.scrollTop=listing.scrollHeight
-};
 function next(){
  if(!queue.length){
   queue=SONGS.map(name=>[Math.random(),name]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
@@ -300,10 +286,6 @@ player.onended=next;
 player.onplaying=()=>{broken=0};
 // Файл не открылся: берём следующий. Если не открылся ни один, радио молчит.
 player.onerror=()=>{
- if(song==='local'){
-  problem='Не удалось открыть файл. Выбери другой трек.';
-  gameMenu.radio=false;song='';URL.revokeObjectURL(localURL);localURL='';localName='';buildList();return
- }
  if(++broken<SONGS.length)next();else{problem='Не удалось воспроизвести радио';gameMenu.radio=false;song=''}
 };
 function radio(on,dt){
@@ -437,5 +419,5 @@ function start(){
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
 document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
 addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others])to(b.gain,0,.05);player.pause()});
-return{start,frame,deckKey,get picking(){return picking},get panelOpen(){return !tuner.hidden}}
+return{start,frame,deckKey,get panelOpen(){return !tuner.hidden}}
 })();

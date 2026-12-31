@@ -64,7 +64,7 @@
  & strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
  & kbd{border:1px solid #ffffff50;border-radius:4px;padding:3px 6px}
  &.on58 span,& b{color:#ffb564}
- & .tuner58:not([hidden]){position:absolute;bottom:calc(100% + 7px);width:100%;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(50px,1fr) auto auto;gap:9px;max-height:calc(83vh - 60px);overflow:auto;background:#0c1624f7;border:1px solid #526277;border-radius:12px;box-shadow:0 12px 40px #0006}
+ & .tuner58:not([hidden]){position:absolute;bottom:calc(100% + 7px);width:100%;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(50px,1fr) auto;gap:9px;max-height:calc(83vh - 60px);overflow:auto;background:#0c1624f7;border:1px solid #526277;border-radius:12px;box-shadow:0 12px 40px #0006}
  & header,& .bar58{display:flex;align-items:center;justify-content:space-between;gap:6px}
  & header button{font-size:22px;line-height:1;padding:3px 9px}
  & .bar58 button:first-child{flex:1;color:#101827;font-weight:700;background:#ffb564}
