@@ -207,6 +207,11 @@ function build(){
 
 // ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
 const SONGS=['phonk-time','re-adjustment','brazilian-phonk','montagem','phonk-execution','aggressive','badly','drift-rush','drift-phonk','phonk-night'];
+// Yasuha — Flyday Chinatown (1981). Все права на запись принадлежат правообладателям.
+const premium='flyday-chinatown',price=50000;
+let available=false;
+const unlocked=()=>available&&save.flydayOwned===true;
+const playlist=()=>unlocked()?[...SONGS,premium]:SONGS;
 const player=new Audio();player.preload='auto';
 let queue=[],song='',broken=0,quiet=0;
 // Магнитола со встроенным плейлистом.
@@ -224,9 +229,13 @@ deck.innerHTML=`
 document.body.appendChild(deck);
 const el=s=>deck.querySelector(s),tuner=el('.tuner58'),listing=el('.list58');
 let problem='',lastDisplay='';
-function trackName(id){return titles[SONGS.indexOf(id)]}
+function trackName(id){return id===premium?'Flyday Chinatown':titles[SONGS.indexOf(id)]}
 function buildList(){
  listing.replaceChildren();
+ const special=document.createElement('button');
+ special.dataset.track=premium;special.title='Yasuha — Flyday Chinatown';
+ special.style.cssText='color:#ffb564;white-space:normal;text-align:left;border-bottom:1px solid #49515c';
+ if(available)listing.appendChild(special);
  for(const [i,id] of SONGS.entries()){
   const b=document.createElement('button');b.dataset.track=id;
   b.textContent=String(i+1).padStart(2,'0')+'    '+trackName(id);
@@ -234,14 +243,42 @@ function buildList(){
  }
 }
 buildList();
+// Предложение появляется только после успешной проверки файла в этой установке.
+const probe=new Audio();
+probe.preload='auto';
+probe.oncanplay=()=>{
+ if(!Number.isFinite(probe.duration)||probe.duration<=0)return;
+ probe.oncanplay=null;available=true;lastDisplay='';buildList();
+ probe.removeAttribute('src');probe.load()
+};
+probe.src='radio-'+premium+'.ogg';
+let confirmUntil=0;
+function buySong(){
+ const say=msg=>{problem=msg;refreshDeck()};
+ if(night44)return say('Сначала заверши Тихий рейс');
+ if(!Number.isFinite(save.cash)||save.cash<price)return say('Для покупки нужно 50 000 ₽');
+ if(performance.now()>=confirmUntil){
+  confirmUntil=performance.now()+6000;
+  return say('Нажми ещё раз для покупки за 50 000 ₽')
+ }
+ confirmUntil=0;
+ save.cash-=price;save.flydayOwned=true;
+ if(!persist()){
+  save.cash+=price;delete save.flydayOwned;
+  return say('Ошибка сохранения. Деньги не списаны')
+ }
+ queue=[];lastUI=0;return true
+}
 function refreshDeck(){
  const show=active&&project&&!walking&&!truckMode&&!shop&&!notebook&&!editing13&&jobs10.hidden&&lighting.hidden&&!clean&&!held.KeyX&&(view===1||!tuner.hidden);
- if(!show){if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
+ if(!show){confirmUntil=0;if(!deck.hidden){deck.hidden=true;tuner.hidden=true;lastDisplay=''}return}
  if(deck.hidden)deck.hidden=false;
+ if(confirmUntil&&performance.now()>=confirmUntil){confirmUntil=0;problem=''}
  const on=gameMenu.radio,msg=problem||(gameMenu.placeVolume===0?'Прибавь «Звук улицы» в настройках':'[ и ] переключают треки');
- const tag=[on,song,tuner.hidden,msg].join('|');
+ const tag=[on,song,tuner.hidden,msg,unlocked(),confirmUntil].join('|');
  if(lastDisplay===tag)return;
  lastDisplay=tag;
+ if(available)listing.children[0].textContent=unlocked()?'★   Flyday Chinatown':confirmUntil?'Купить за 50 000 ₽?':'Flyday Chinatown · 50 000 ₽';
  el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
  el('strong').textContent=on?(trackName(song)||'Выбери трек'):'Выкл.';
  el('[data-act=power]').textContent=on?'Выключить':'Включить';
@@ -256,6 +293,9 @@ function tune(id){
 }
 function deckKey(cmd){
  if(!active||!project||walking||truckMode||editing13||shop||notebook||!jobs10.hidden)return;
+ if(cmd===premium&&!available)return;
+ if(cmd!==premium){confirmUntil=0;problem=''}
+ if(cmd===premium&&!unlocked()&&!buySong())return;
  if(cmd==='panel'){
   tuner.hidden=!tuner.hidden;drag=false;document.exitPointerLock?.();
   el('.fm58').setAttribute('aria-expanded',String(!tuner.hidden));
@@ -265,7 +305,7 @@ function deckKey(cmd){
    gameMenu.radio=!gameMenu.radio;
    if(!gameMenu.radio)player.pause();else if(!song)next()
   }else{
-   const ids=SONGS,idx=ids.indexOf(song);
+   const ids=playlist(),idx=ids.indexOf(song);
    if(cmd==='prev'||cmd==='next')cmd=ids[(idx<0?(cmd==='next'?0:ids.length-1):(idx+(cmd==='next'?1:-1)+ids.length)%ids.length)];
    if(!ids.includes(cmd))return;
    gameMenu.radio=true;tune(cmd)
@@ -277,7 +317,7 @@ function deckKey(cmd){
 deck.onclick=e=>{const b=e.target.closest('button');if(b){b.blur();deckKey(b.dataset.track||b.dataset.act)}};
 function next(){
  if(!queue.length){
-  queue=SONGS.map(name=>[Math.random(),name]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
+  queue=playlist().map(name=>[Math.random(),name]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   if(queue.at(-1)===song)queue.unshift(queue.pop())
  }
  tune(queue.pop())
@@ -286,12 +326,16 @@ player.onended=next;
 player.onplaying=()=>{broken=0};
 // Файл не открылся: берём следующий. Если не открылся ни один, радио молчит.
 player.onerror=()=>{
- if(++broken<SONGS.length)next();else{problem='Не удалось воспроизвести радио';gameMenu.radio=false;song=''}
+ if(song===premium){
+  available=false;queue=[];buildList();lastDisplay='';
+  problem='Запись недоступна на этом компьютере'
+ }
+ if(++broken<playlist().length)next();else{problem='Не удалось воспроизвести радио';gameMenu.radio=false;song=''}
 };
 function radio(on,dt){
  if(on){
   quiet=0;if(!song)next();
-  if(player.paused&&broken<SONGS.length)player.play().catch(()=>{})
+  if(player.paused&&broken<playlist().length)player.play().catch(()=>{})
  }else if(!player.paused&&(quiet+=dt)>.6)player.pause()
 }
 
