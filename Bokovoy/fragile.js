@@ -292,11 +292,16 @@ function scatter(o,r,near,ground){
   const flat=ey<=1.2*Math.min(ex,ez),q={x,z,kind:o.kind,solid:o.solid,yaw:yaw+(ez<=ex?0:Math.PI/2),lie:flat?0:Math.PI/2},R={id:r.id+i*7.31,at:r.at,dir:Math.atan2(dz*u+nz*out,dx*u+nx*out),way:way*v/u,v,bend:0};
   R.way=path(q,R,()=>list);
   // Частей много, а высота снега стоит дорого: берём её в начале и в конце пути. Длинная доска лежит на бугре концами.
-  const X=x+Math.cos(R.dir)*R.way,Z=z+Math.sin(R.dir)*R.way,a=ground(x,z);let c=ground(X,Z);
-  if(Math.max(ex,ez,ey)>.8){
-   const g=grid(pose(q,R,1e9,S,()=>0).q);let far=0,u=0,w=0;
-   for(const p of S.pts){const U=g[0]*p[0]+g[1]*p[1]+g[2]*p[2],W=g[6]*p[0]+g[7]*p[1]+g[8]*p[2],l=hyp(U,W);if(l>far){far=l;u=U;w=W}}
-   c=Math.max(c,(ground(X+u*.8,Z+w*.8)+ground(X-u*.8,Z-w*.8))/2)
+  // Лечь поперёк крутого бока большой кучи она не может: останавливается раньше.
+  const a=ground(x,z),long=Math.max(ex,ez,ey)>.8,full=R.way;let c,best=1e9;
+  for(let k=0;k<8&&best>.3;k++){
+   const way=R.way;R.way=full*(1-k/8);const X=x+Math.cos(R.dir)*R.way,Z=z+Math.sin(R.dir)*R.way;let h=ground(X,Z),tilt=0;
+   if(long){
+    const g=grid(pose(q,R,1e9,S,()=>0).q),P=S.pts.map(p=>[g[0]*p[0]+g[1]*p[1]+g[2]*p[2],g[6]*p[0]+g[7]*p[1]+g[8]*p[2]]);let far=0,u=0,w=0,s=0;
+    for(const [U,W] of P){const l=hyp(U,W);if(l>far){far=l;u=U;w=W}}for(const [U,W] of P)s=Math.max(s,Math.abs(U*w-W*u)/far/far);
+    const A=ground(X+u*.8,Z+w*.8),B=ground(X-u*.8,Z-w*.8);h=Math.max(h,(A+B)/2);tilt=Math.abs(A-B);if(s>.3)tilt=Math.max(tilt,Math.abs(ground(X-w*s,Z+u*s)-ground(X+w*s,Z-u*s)))
+   }
+   if(tilt<best){best=tilt;c=h}else R.way=way
   }
   b.fly={o:q,r:R,shape:S,turn:base?.q,ground:(X,Z)=>a+(c-a)*(R.way?Math.min(1,hyp(X-x,Z-z)/R.way):1)}
  })
