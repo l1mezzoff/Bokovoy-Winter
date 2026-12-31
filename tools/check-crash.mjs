@@ -379,6 +379,17 @@ console.log('\nМашина друга въезжает в ту, которую 
  const press=push=>{const c=C.car(2),m=C.motion(),b=friend({x:-7,z:-1.5,yaw:-Math.PI/2,vx:14}),w=C.world({solids:()=>[TREE()],rivals:()=>push?[b]:[]}),a={x:0,z:0,yaw:0,v:22,side:0,spin:0},way=[];for(let k=0;k<70;k++){C.move(c,m,a,DT,w);const h=c.hits.find(h=>h.kind==='tree');if(h)way.push(C.pressed(m,h)??1)}return{c,way}};
  const one=press(false),two=press(true);ok('толчок друга не трогает вмятину от дерева, а добавляет свою',two.c.hits.some(h=>h.kind==='car'&&h.depth)&&same(one.c.hits[0],two.c.hits[0])&&one.way.every((v,k)=>Math.abs(v-two.way[k])<.02),two.c.hits.map(h=>h.kind+' '+Math.round(h.depth*100)).join(', ')+' см')
 }
+{
+ // Машина на боку въехала крышей в ствол, и он прошёл в салон. Потом её толкают от ствола: держать её он не должен.
+ const left=[];
+ for(const i of [0,3,6])for(let k=0;k<13;k++){
+  const o={...TREE(4,0),r:.18},r=C.begin(i,C.motion(),{x:0,z:-.9+k*.15,yaw:0,v:0,side:0,spin:0},C.world({solids:()=>[o]})),s=r.s;
+  // Крыша смотрит на ствол: ось «вверх» машины легла вдоль x.
+  Object.assign(s,{q:[0,0,-Math.SQRT1_2,Math.SQRT1_2],p:[0,.95,s.p[2]],v:[22,0,0],w:[0,0,0]});C.extend(r,240);
+  const x=s.p[0],z=s.p[2];Object.assign(s,{v:[-5,0,0],w:[0,0,0],sleep:false,calm:0,t:0});Object.assign(r,{n:0,tau:0,done:false});C.extend(r,100);left.push(Math.hypot(s.p[0]-x,s.p[2]-z))
+ }
+ ok('ствол в салоне не держит лежащую машину, когда её толкают прочь',Math.min(...left)>1,'отъехала на '+Math.min(...left).toFixed(1)+'–'+Math.max(...left).toFixed(1)+' м, '+left.length+' мест')
+}
 console.log('\nСколько стоит кувырок');
 {
  // Кадр — два шага по 1/120 с. Считается всё от первой пробы до остановки, вместе с просмотром вперёд.

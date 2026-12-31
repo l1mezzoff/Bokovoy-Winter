@@ -394,7 +394,7 @@ function contacts(s,B,W,M,out){
   if(py<4&&!p.wall){const f=p.w>=0?W.wheelH:W.bodyH,h=f(x,z),k=p.w<0?s.sink[id]||0:0;if(y-h<near||k&&y-h<.5){const n=slope(f,x,z);out.push(spot(r,n,(y-h)*n[1]+k,p.mu+k*K.ms,id,null,p.w,k))}}
   for(const o of s.near){
    if(o.r||y>o.top+.12)continue;
-   const dx=x-o.x,dz=z-o.z,lx=dx*o.c-dz*o.s,lz=dx*o.s+dz*o.c,ax=Math.abs(lx)-o.hw,az=Math.abs(lz)-o.hl,d=dentOf(s,o,p.r,true)||behind(s,o,p.r);
+   const dx=x-o.x,dz=z-o.z,lx=dx*o.c-dz*o.s,lz=dx*o.s+dz*o.c,ax=Math.abs(lx)-o.hw,az=Math.abs(lz)-o.hl,d=dentOf(s,o,p.r,M,true)||behind(s,o,p.r);
    if(d){ // смятое место давит на ту же грань, с которой начало, даже если тонкая стена уже пройдена
     const n=d.face,side=Math.abs(n[0]*o.c-n[2]*o.s)>.7,g=n[0]*dx+n[2]*dz-(side?o.hw:o.hl);
     if(g>-1.6&&g<.4&&(side?az:ax)<.05)out.push(spot(r,n,g,.4,1e3+id,o,p.w,0,undefined,undefined,bent?dot(bent,n):0));continue
@@ -418,7 +418,7 @@ function contacts(s,B,W,M,out){
   }
  }
  // Смятый металл уже пропустил препятствие внутрь на свою глубину. Прежняя вмятина в gap уже учтена.
- for(const c of out)if(c.o){const d=dentOf(s,c.o,tmul(M,c.r));if(d){c.raw=c.gap;c.gap+=Math.max(0,(d.from+(d.done?d.a:d.back?d.x:0))*Math.max(0,dot(tmul(M,c.n),d.n))-Math.max(0,c.sag));c.dent=d}}
+ for(const c of out)if(c.o){const d=dentOf(s,c.o,tmul(M,c.r),M);if(d){c.raw=c.gap;c.gap+=Math.max(0,(d.from+(d.done?d.a:d.back?d.x:0))*Math.max(0,dot(tmul(M,c.n),d.n))-Math.max(0,c.sag));c.dent=d}}
  return out
 }
 // Сколько метров от кузова до ствола, который стоит в стороне (x,z) от центра масс: не меньше этого. Дальние не проверяются подробно.
@@ -428,10 +428,16 @@ function clear(B,M,x,z){
  return l-far
 }
 function slope(f,x,z){const e=.2,a=(f(x-e,z)-f(x+e,z))/(2*e),b=(f(x,z-e)-f(x,z+e))/(2*e),l=1/Math.sqrt(1+a*a+b*b);return[a*l,l,b*l]}
-// Смятое место у точки l (оси кузова) от препятствия o. face — только то, что начато с грани коробки.
-function dentOf(s,o,l,face){
+// Далеко ли точка l (оси кузова) от смятого места d. Ствол стоит прямо и у лежащей на боку машины идёт вдоль всего кузова:
+// это одно место, поэтому до ствола меряем поперёк него. M — поворот кузова.
+function away(d,l,M){
+ const x=l[0]-d.here[0],y=l[1]-d.here[1],z=l[2]-d.here[2],e=hyp(x,z);if(!d.pin)return e;
+ const a=x*M[3]+y*M[4]+z*M[5];return Math.min(e,Math.sqrt(Math.max(0,x*x+y*y+z*z-a*a)))
+}
+// Смятое место у точки l от препятствия o. face — только то, что начато с грани коробки.
+function dentOf(s,o,l,M,face){
  let best=null,low=1e9;
- for(const d of s.dent)if(!d.gone&&(!face||d.face)){const e=hyp(l[0]-d.here[0],l[2]-d.here[2]);if(e<low&&e<(d.face?1.2:.95)+d.half&&d.os.some(b=>same(b,o))){low=e;best=d}}
+ for(const d of s.dent)if(!d.gone&&(!face||d.face)){const e=away(d,l,M);if(e<low&&e<(d.face?1.2:.95)+d.half&&d.os.some(b=>same(b,o))){low=e;best=d}}
  return best
 }
 // Тонкую стенку смятая машина проходит насквозь и достаёт до того, что стоит за ней. Это та же вмятина, и давит она в ту же сторону.
@@ -460,10 +466,13 @@ function ball(s,M,B,x,y,z,r,out,id,o){
    if(D-r<bg){const at=q.map((v,k)=>v+b.c[k]),e=sag(b,at,k);if(D-r+e<bg){bg=D-r+e;bs=e;bn=n;ba=at}}
   }else{
    // Препятствие внутри кузова. Высокий ствол выходит только вбок, через ближайшую грань. Смятое место помнит, откуда он вошёл.
-   const d=dentOf(s,o,l),dn=d&&mul(M,d.n);let low=9,best=null;
+   const d=dentOf(s,o,l,M),dn=d&&mul(M,d.n);let low=9,best=null;
+   // Между салоном и низом кузова грани нет: у машины на боку ствол выходит из салона только через крышу, а из-под него — наверх
+   // сквозь салон. Иначе одна коробка толкает машину от ствола, другая на него, и она повисает, как на крючке.
+   const lid=B.boxes[1],cabin=b===lid,under=!cabin&&Math.abs(l[0]-lid.c[0])<lid.e[0]&&Math.abs(l[2]-lid.c[2])<lid.e[2];
    for(let k=0;k<3;k++){
-    const S=g[k]<0?1:-1,N=[M[k]*S,M[k+3]*S,M[k+6]*S],H=tall?hyp(N[0],N[2]):1;if(H<.7)continue;
-    const n=tall?[N[0]/H,0,N[2]/H]:N,e1=k===1?0:sag(b,l,k?[0,0,S]:[S,0,0]),pen=(e[k]-Math.abs(g[k]))/H-e1,cost=pen*(pen>0&&dn&&dot(n,dn)>.7?.15:1);
+    const S=k===1&&tall&&cabin?-1:g[k]<0?1:-1,N=[M[k]*S,M[k+3]*S,M[k+6]*S],H=tall?hyp(N[0],N[2]):1;if(H<.7)continue;
+    const n=tall?[N[0]/H,0,N[2]/H]:N,e1=k===1?0:sag(b,l,k?[0,0,S]:[S,0,0]),pen=(e[k]+S*g[k]+(k===1&&S<0&&tall&&under?lid.e[1]*2:0))/H-e1,cost=pen*(pen>0&&dn&&dot(n,dn)>.7?.15:1);
     if(cost<low){low=cost;best=[-pen-r,n,e1]}
    }
    if(best&&best[0]<bg){bg=best[0];bn=best[1];bs=best[2];ba=[...l]}
@@ -578,11 +587,11 @@ function step(s,B,W){
   c.q=line(c,n);c.q1=line(c,t);c.q2=line(c,cross(n,t));c.N=c.F1=c.F2=0;c.max=1e9;c.V=-along(c.q,v,w);
   // Рядом с готовой вмятиной металл уже смят, а дальше метра от неё бьётся целое место.
   const d=c.dent,l=d&&d.back&&c.V>4&&tmul(M,c.r);
-  if(c.o&&(d?l&&hyp(l[0]-d.here[0],l[2]-d.here[2])>1&&c.raw<c.V*dt+.005:c.V>2&&c.gap<c.V*dt+.005))fresh.push(c)
+  if(c.o&&(d?l&&away(d,l,M)>1&&c.raw<c.V*dt+.005:c.V>2&&c.gap<c.V*dt+.005))fresh.push(c)
  }
  // Новые касания твёрдого, начиная с самого близкого. Пока стена мнёт одно место, до другого она должна ещё достать.
  for(const c of fresh.sort((a,b)=>a.gap-b.gap)){
-  const old=c.dent;c.dent=dentOf(s,c.o,tmul(M,c.r));if(c.dent&&c.dent!==old)continue;
+  const old=c.dent;c.dent=dentOf(s,c.o,tmul(M,c.r),M);if(c.dent&&c.dent!==old)continue;
   if(c.gap>.02&&s.dent.some(d=>!d.done&&!d.back&&d.os.some(o=>same(o,c.o))&&dot(d.N,c.n)>.9))c.wait=true;else c.dent=dent(s,B,M,c)
  }
  for(const c of cs){
