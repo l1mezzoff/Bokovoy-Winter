@@ -36,7 +36,7 @@
 // row — имя ряда (пролёты одного забора, покрышки одной кучи): за один удар он отнимает скорость один раз.
 // vx, vz — твёрдое сейчас едет: оно не стена, машина только толкает его, и важна скорость относительно него.
 // Большая куча снега не твёрдое, а рельеф с вязким снегом, см. heaps.js. Кузов вязнет в ней плавно, колёса стоят на плотном
-// слое, вмятина остаётся. Удар о кучу — kind snow без id, один на въезд. dug — сколько снега вытеснено за этот шаг, м³, и
+// слое, вмятина остаётся. Удар о кучу — kind snow, pile: true и без id, один на въезд. dug — сколько снега вытеснено за этот шаг, м³, и
 // откуда: {v,x,y,z} или null. Это для облака.
 // c.zones — ступени, которые накопились в десяти зонах: шесть частей кузова и четыре колеса.
 //
@@ -646,7 +646,7 @@ function step(s,B,W){
   const q=wade(B,s.heap,M,s.p,v,w,dt,(r,n)=>1/(im+dot(cross(spinBy(M,B,cross(r,n)),r),n)),(r,j)=>{const a=spinBy(M,B,cross(r,j));for(let e=0;e<3;e++){v[e]+=j[e]*im;w[e]+=a[e]}});bog=q.sum*im/dt;
   // Влетела в снег: бамперу достаётся, но куда меньше, чем от стены. Одна куча — один удар.
   if(bog>30&&q.V>4){
-   if(s.t-s.bogged>.5){const l=tmul(M,q.r.map(e=>e/q.sum)),h={t:s.t,kind:'snow',p:[l[0],clamp(l[1]+B.h,.1,1.45),l[2]],dir:tmul(M,unit(q.n.map(e=>-e))),r:.8,panel:-1,speed:q.V*.35,real:q.V*.7,time:dt};h.from=gone(s.own,h);h.depth=probe(B.i,h,h.from).depth;s.hits.push(h);hit(s.own,h);s.skin=outline(s.own)}
+   if(s.t-s.bogged>.5){const l=tmul(M,q.r.map(e=>e/q.sum)),h={t:s.t,kind:'snow',p:[l[0],clamp(l[1]+B.h,.1,1.45),l[2]],dir:tmul(M,unit(q.n.map(e=>-e))),r:.8,panel:-1,speed:q.V*.35,real:q.V*.7,pile:true,time:dt};h.from=gone(s.own,h);h.depth=probe(B.i,h,h.from).depth;s.hits.push(h);hit(s.own,h);s.skin=outline(s.own)}
    s.bogged=s.t
   }
  }
@@ -986,7 +986,7 @@ function play(c,m,a,dt,W){
  r.tau=Math.min(r.tau,r.n*DT);
  while(r.said<r.hits.length&&r.hits[r.said].t<=r.tau+1e-6){
   const h=r.hits[r.said++],solid=h.id!==undefined||h.kind!=='snow'&&h.kind!=='ground',q=hit(c,h);h.mark=q.mark;out.hits.push({...h,...q});
-  if(h.broke)out.lost=Math.max(out.lost,h.speed);else if(solid)out.lost=Math.max(out.lost,out.hard=Math.max(out.hard,h.speed));else out.snow=Math.max(out.snow,h.real*1.6);
+  if(h.broke)out.lost=Math.max(out.lost,h.speed);else if(solid)out.lost=Math.max(out.lost,out.hard=Math.max(out.hard,h.speed));else{out.snow=Math.max(out.snow,h.real*1.6);if(h.pile)out.lost=Math.max(out.lost,h.real)}
   if(solid&&!h.broke&&m.stage==='loose'&&h.speed*3.6>=STEPS[3])m.stage='crash'
  }
  if(m.stage==='loose'&&r.flip>=0)m.stage='crash';

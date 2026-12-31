@@ -19,15 +19,15 @@ const PILES={двор:[4.4,1.9,1.7],перекрёсток:[4.6,2.9,2.1],пло�
 // pedal(t,a) — что делает игрок, когда руль у него: вернёт толчок вперёд, м/с².
 function plow(i,o){
  const H=S.world(),pile=H.add(dome(0,0,...PILES[o.pile||'перекрёсток'])),c=C.car(i),m=C.motion(),w=C.world({piles:H}),V=o.kmh/3.6,b=(o.slip||0)*R,yaw=-(o.path||0)*R;
- const a={x:(o.x||0)-Math.sin(-yaw)*(o.from||9),z:Math.cos(yaw)*(o.from||9),yaw:yaw+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:0},row=[],hits=[];let dug=0;
+ const a={x:(o.x||0)-Math.sin(-yaw)*(o.from||9),z:Math.cos(yaw)*(o.from||9),yaw:yaw+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:0},row=[],hits=[];let dug=0,lost=0;
  for(let t=0;t<(o.sec||5);t+=DT){
-  const r=C.move(c,m,a,DT,w);hits.push(...r.hits);if(r.dug)dug+=r.dug.v;const p=m.run&&m.pose;
+  const r=C.move(c,m,a,DT,w);hits.push(...r.hits);if(r.dug)dug+=r.dug.v;lost=Math.max(lost,r.lost);const p=m.run&&m.pose;
   row.push({t,run:!!m.run,stage:m.stage,x:a.x,z:a.z,yaw:a.yaw,V:Math.hypot(a.v,a.side),v:a.v,up:p?p.up:1,y:p?p.y:0,e:p?C.energy(i,p):null});
   if(!m.run){const k=Math.exp(-DT*.35);a.v*=k;a.side*=k;a.spin*=k;const f=o.pedal?.(t,a)||0;a.v+=f*DT;
    // Как в drive.js: без газа стоящая машина стоит.
    if(!f&&Math.hypot(a.v,a.side)<.12)a.v=a.side=a.spin=0}
  }
- return{H,pile,c,m,a,w,row,hits,dug,lean:Math.acos(Math.min(1,...row.map(q=>q.up)))/R}
+ return{H,pile,c,m,a,w,row,hits,dug,lost,lean:Math.acos(Math.min(1,...row.map(q=>q.up)))/R}
 }
 // Насколько перёд зашёл за край кучи: край — первое место на пути, где снег выше бампера.
 const nose=(i,q)=>{const b=I.bodies[i];return[q.x-Math.sin(q.yaw)*(b.hl-b.off),q.z-Math.cos(q.yaw)*(b.hl-b.off)]};
@@ -46,6 +46,8 @@ console.log('Прямо в кучу');
  ok('остаётся на колёсах, ложиться некуда',[30,60,90].every(kmh=>all[kmh].every(r=>r.lean<20&&!r.m.stage)),'наклон до '+Math.round(Math.max(...all[90].map(r=>r.lean)))+'°');
  ok('шагом: руль всё время у игрока, машина не бьётся',all[15].every(r=>r.row.every(q=>!q.run)&&!r.hits.length&&still(r)));
  const zones=kmh=>all[kmh].map(r=>r.c.zones.front);ok('на 90 км/ч бампер мнётся, на 30 — нет, аварии нет',zones(90).every(s=>s>0&&s<3)&&zones(30).every(s=>!s)&&all[90].every(r=>r.row.every(q=>q.stage!=='crash')),'ступени '+zones(90).join(' '));
+ // lost больше 3,5 м/с сжигает занос, см. moveCar() в game.js.
+ ok('быстрый въезд сжигает занос, как и раньше, когда куча была стеной, шаг — нет',[60,90].every(kmh=>all[kmh].every(r=>r.lost>3.5))&&all[15].every(r=>r.lost<.6),'потеря на 60 км/ч '+span(all[60].map(r=>r.lost))+' м/с');
  const yard=cars7.map(i=>plow(i,{kmh:80,pile:'двор'}));ok('узкую кучу во дворе на 80 км/ч насквозь не пробить',yard.every(r=>still(r)&&r.a.z>-1),span(yard.map((r,i)=>depth(i,r)))+' м');
 }
 console.log('\nОдной стороной на кучу');
