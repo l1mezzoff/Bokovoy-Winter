@@ -229,7 +229,7 @@ function contacts(s,B,W,M,out){
   }
  }
  for(const o of s.near){
-  if((o.x-px)**2+(o.z-pz)**2>(B.reach+.6+(o.r||hyp(o.hw,o.hl)))**2)continue;
+  if((o.x-px)**2+(o.z-pz)**2>(B.reach+.6+(o.r||hyp(o.hw,o.hl)))**2||o.r&&clear(B,M,o.x-px,o.z-pz)>o.r+.4)continue;
   const up=(x,z,r,y,id)=>{for(;y<=Math.min(o.top,py+1.7);y+=.3,id++)if(y>py-1.7)ball(s,M,B,x,y,z,r,out,id,o)};
   if(o.r)up(o.x,o.z,o.r,.2+Math.max(0,W.wheelH(o.x,o.z)),2e3);
   else{
@@ -241,6 +241,12 @@ function contacts(s,B,W,M,out){
  // Смятый металл уже пропустил препятствие внутрь на свою глубину.
  for(const c of out)if(c.o){const d=dentOf(s,c.o,tmul(M,c.r));if(d){c.raw=c.gap;c.gap+=(d.done?d.a:d.back?d.x:0)*Math.max(0,dot(tmul(M,c.n),d.n));c.dent=d}}
  return out
+}
+// Сколько метров от кузова до ствола, который стоит в стороне (x,z) от центра масс: не меньше этого. Дальние не проверяются подробно.
+function clear(B,M,x,z){
+ const l=hyp(x,z)||1,a=(x*M[0]+z*M[6])/l,b=(x*M[1]+z*M[7])/l,c=(x*M[2]+z*M[8])/l;let far=-9;
+ for(const {c:o,e} of B.boxes)far=Math.max(far,a*o[0]+b*o[1]+c*o[2]+Math.abs(a)*e[0]+Math.abs(b)*e[1]+Math.abs(c)*e[2]);
+ return l-far
 }
 function slope(f,x,z){const e=.2,a=(f(x-e,z)-f(x+e,z))/(2*e),b=(f(x,z-e)-f(x,z+e))/(2*e),l=1/Math.sqrt(1+a*a+b*b);return[a*l,l,b*l]}
 // Смятое место у точки l (оси кузова) от препятствия o. face — только то, что начато с грани коробки.
@@ -262,7 +268,9 @@ function behind(s,o,l){
 function ball(s,M,B,x,y,z,r,out,id,o){
  const l=tmul(M,[x-s.p[0],y-s.p[1],z-s.p[2]]),tall=o.top>2.2;let bn=null,bg=.4,ba;
  for(const b of B.boxes){
-  const e=b.e,g=[l[0]-b.c[0],l[1]-b.c[1],l[2]-b.c[2]],q=g.map((v,k)=>clamp(v,-e[k],e[k])),D=hyp(q[0]-g[0],q[1]-g[1],q[2]-g[2]);
+  // Почти все стволы вокруг далеко: на них хватает расстояния.
+  const e=b.e,X=l[0]-b.c[0],Y=l[1]-b.c[1],Z=l[2]-b.c[2],far=hyp(X-clamp(X,-e[0],e[0]),Y-clamp(Y,-e[1],e[1]),Z-clamp(Z,-e[2],e[2]));if(far>1e-6&&!(far-r<bg))continue;
+  const g=[X,Y,Z],q=g.map((v,k)=>clamp(v,-e[k],e[k])),D=hyp(q[0]-g[0],q[1]-g[1],q[2]-g[2]);
   if(D>1e-6){
    const n=mul(M,[(q[0]-g[0])/D,(q[1]-g[1])/D,(q[2]-g[2])/D]);if(tall&&Math.abs(n[1])>.5)continue;
    if(D-r<bg){bg=D-r;bn=n;ba=q.map((v,k)=>v+b.c[k])}
@@ -334,6 +342,10 @@ function step(s,B,W){
  const vel=c=>{const r=c.r;return[v[0]+w[1]*r[2]-w[2]*r[1],v[1]+w[2]*r[0]-w[0]*r[2],v[2]+w[0]*r[1]-w[1]*r[0]]};
  const push=(c,d,j)=>{v[0]+=d[0]*j*im;v[1]+=d[1]*j*im;v[2]+=d[2]*j*im;const a=spinBy(M,B,cross(c.r,[d[0]*j,d[1]*j,d[2]*j]));w[0]+=a[0];w[1]+=a[1];w[2]+=a[2]};
  const inv=(c,d)=>1/(im+dot(cross(spinBy(M,B,cross(c.r,d)),c.r),d));
+ // Одно направление касания для решателя: x — плечо, a — как от толчка меняется вращение, k — толчок на 1 м/с.
+ const line=(c,d)=>{const x=cross(c.r,d),a=spinBy(M,B,x);return{d,x,a,k:1/(im+dot(a,x))}};
+ const along=({d,x})=>v[0]*d[0]+v[1]*d[1]+v[2]*d[2]+w[0]*x[0]+w[1]*x[1]+w[2]*x[2];
+ const kick=({d,a},j)=>{const q=j*im;v[0]+=d[0]*q;v[1]+=d[1]*q;v[2]+=d[2]*q;w[0]+=a[0]*j;w[1]+=a[1]*j;w[2]+=a[2]*j};
  // Ломкое отлетает: машине достаётся толчок, дальше предмета для неё нет.
  const weak=s.broke.size;
  for(const c of cs){
@@ -356,15 +368,15 @@ function step(s,B,W){
   if(u<-DROOP){s.comp[i]=Math.max(-DROOP,s.comp[i]-dt*1.6);continue}
   down++;const X=s.comp[i]=Math.min(u,BUMP),c={r,n,spring:true},deep=clamp(snow/.2,0,1);
   c.N=dt*clamp(B.k*(X+B.pre)*(X>BUMP*.6?1+3*(X/BUMP-.6):1)+B.bar*(X-s.comp[i^1])-B.damp*dot(vel(c),n),0,B.m*G*3);push(c,n,c.N);
-  c.t1=unit([fwd[0]-n[0]*dot(fwd,n),fwd[1]-n[1]*dot(fwd,n),fwd[2]-n[2]*dot(fwd,n)]);c.t2=cross(n,c.t1);
+  const t=unit([fwd[0]-n[0]*dot(fwd,n),fwd[1]-n[1]*dot(fwd,n),fwd[2]-n[2]*dot(fwd,n)]);c.q1=line(c,t);c.q2=line(c,cross(n,t));
   // Снег держит слабее асфальта. После сильного удара в лоб передние колёса зажаты смятым железом.
-  c.l1=.05+.12*deep+.25*late+(i<2?s.jam*.3:0);c.l2=K.mu+K.md*deep+.2*late;c.m1=inv(c,c.t1);c.m2=inv(c,c.t2);c.F1=c.F2=0;cs.push(c)
+  c.l1=.05+.12*deep+.25*late+(i<2?s.jam*.3:0);c.l2=K.mu+K.md*deep+.2*late;c.F1=c.F2=0;cs.push(c)
  }
  let land=null;const fresh=[];
  for(const c of cs){
   if(c.spring)continue;
-  const n=c.n;c.t1=unit(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0]));c.t2=cross(n,c.t1);
-  c.mn=inv(c,n);c.m1=inv(c,c.t1);c.m2=inv(c,c.t2);c.N=c.F1=c.F2=0;c.max=1e9;c.V=-dot(vel(c),n);
+  const n=c.n,t=unit(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0]));
+  c.q=line(c,n);c.q1=line(c,t);c.q2=line(c,cross(n,t));c.N=c.F1=c.F2=0;c.max=1e9;c.V=-along(c.q);
   // Рядом с готовой вмятиной металл уже смят, а дальше метра от неё бьётся целое место.
   const d=c.dent,l=d&&d.back&&c.V>4&&tmul(M,c.r);
   if(c.o&&(d?l&&hyp(l[0]-d.here[0],l[2]-d.here[2])>1&&c.raw<c.V*dt+.005:c.V>2&&c.gap<c.V*dt+.005))fresh.push(c)
@@ -415,17 +427,17 @@ function step(s,B,W){
    j=d.U*(d.x-d.end)/(d.X-d.end)*dt
   }
   const a=Math.abs(n[1])<.9?[0,1,0]:[1,0,0];
-  c.N=j;c.t1=unit(cross(n,a));c.t2=cross(n,c.t1);c.l1=d.os[0].r?1.1:.45;c.l2=.08;c.m1=inv(c,c.t1);c.m2=inv(c,c.t2);c.F1=c.F2=0;push(c,n,j);cs.push(c)
+  const t=unit(cross(n,a));c.N=j;c.q1=line(c,t);c.q2=line(c,cross(n,t));c.l1=d.os[0].r?1.1:.45;c.l2=.08;c.F1=c.F2=0;push(c,n,j);cs.push(c)
  }
  for(let i=0;i<10;i++)for(const c of cs){
   if(c.spring){
-   let l=c.l1*c.N,f=clamp(c.F1-c.m1*dot(vel(c),c.t1),-l,l);push(c,c.t1,f-c.F1);c.F1=f;
-   l=c.l2*c.N;f=clamp(c.F2-c.m2*dot(vel(c),c.t2),-l,l);push(c,c.t2,f-c.F2);c.F2=f;continue
+   let l=c.l1*c.N,f=clamp(c.F1-c.q1.k*along(c.q1),-l,l);kick(c.q1,f-c.F1);c.F1=f;
+   l=c.l2*c.N;f=clamp(c.F2-c.q2.k*along(c.q2),-l,l);kick(c.q2,f-c.F2);c.F2=f;continue
   }
-  const N=clamp(c.N-c.mn*(dot(vel(c),c.n)-c.goal),0,c.max),j=N-c.N;c.N=N;if(j)push(c,c.n,j);
+  const N=clamp(c.N-c.q.k*(along(c.q)-c.goal),0,c.max),j=N-c.N;c.N=N;if(j)kick(c.q,j);
   if(!N&&!c.F1&&!c.F2)continue;
-  const V=vel(c);let f1=c.F1-c.m1*dot(V,c.t1),f2=c.F2-c.m2*dot(V,c.t2);const f=hyp(f1,f2),lim=(c.mu+(c.o?0:.25*late))*N;if(f>lim){f1*=lim/f;f2*=lim/f}
-  push(c,c.t1,f1-c.F1);push(c,c.t2,f2-c.F2);c.F1=f1;c.F2=f2
+  let f1=c.F1-c.q1.k*along(c.q1),f2=c.F2-c.q2.k*along(c.q2);const f=hyp(f1,f2),lim=(c.mu+(c.o?0:.25*late))*N;if(f>lim){f1*=lim/f;f2*=lim/f}
+  kick(c.q1,f1-c.F1);kick(c.q2,f2-c.F2);c.F1=f1;c.F2=f2
  }
  // Кузов едет по препятствию или по насту: вращение гаснет быстрее.
  let touching=down>0,scrape=0;
