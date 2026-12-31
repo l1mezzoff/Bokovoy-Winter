@@ -417,7 +417,7 @@ function blocks(x,z,r){
  return false
 }
 // Гирлянда по ёлке спиралью
-function dressTree(x,z,h,turns=5,n=46){go(x,z);for(let i=0;i<n;i++){const u=i/n,a=u*turns*PI2,r=(1-u)*h*.2+.15;light(Math.sin(a)*r,1.1+u*(h-1.6),Math.cos(a)*r,.4,bulbs[i%5],1,i*.61)}light(0,h-.1,0,1.1,'#ffd27a',1,0)}
+function dressTree(x,z,h,turns=5,n=46){for(const t of trees)if(Math.hypot(t.x-x,t.z-z)<1)t.dressed=true;go(x,z);for(let i=0;i<n;i++){const u=i/n,a=u*turns*PI2,r=(1-u)*h*.2+.15;light(Math.sin(a)*r,1.1+u*(h-1.6),Math.cos(a)*r,.4,bulbs[i%5],1,i*.61)}light(0,h-.1,0,1.1,'#ffd27a',1,0)}
 
 // ── Посёлок
 const isCabin=b=>!b.store&&b.n<3&&b.w<23;

@@ -491,7 +491,7 @@ function world({number,stand,take,near,height,seen,moved,park}){
     // Снег под лежащим примяли колёсами или он виден теперь вблизи, где его высота точнее.
     if(o.still&&(o.spot||!KINDS[o.kind].bits)){const P=o.spot?stood(o,o.spot,height):pose(o,r,1e9,o.shape,height);if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}}
     if(now-r.at<LIFE||seen(o.x,o.z,o.solid.top)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
-    if(o.track){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
+    if(o.track||KINDS[o.kind].limp){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
     if(o.spot){if(seen(o.spot.x,o.spot.z))continue;take(o.spot);o.spot=null;o.jam=false}
     show(o,null);down.delete(id);o.back();moved(o)
    }

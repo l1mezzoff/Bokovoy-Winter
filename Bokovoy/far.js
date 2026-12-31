@@ -94,17 +94,17 @@ function start(leaves){
   still.push({m,ball:ball.clone().applyMatrix4(o.matrixWorld),cost:o.geometry.index?o.geometry.index.count/3*(o.count||1):500})};
  world.traverse(seen);for(const s of village.sites)if(s.mesh?.parent===scene)seen(s.mesh)
 }
-const place=new T.Matrix4(),size=new T.Vector3();
+const place=new T.Matrix4();
 // Что рисовать для места next: деревья по видам и предметы, чья тень достаёт до карты.
 function plan(){
  const {x,z}=next,l=next.lean,near=(X,Z,h,r)=>{const a=X-x,b=Z-z,c=a-l.x*h,d=b-l.y*h;return Math.min(a,c)<HALF+r&&Math.max(a,c)>-HALF-r&&Math.min(b,d)<HALF+r&&Math.max(b,d)>-HALF-r};
  jobs=[];
  for(const s of still)if(near(s.ball.center.x,s.ball.center.z,s.ball.center.y+s.ball.radius,s.ball.radius))jobs.push({cost:s.cost,list:()=>[s.m]});
  crowd.forEach((parts,type)=>{
-  const list=trees.filter(t=>t.type===type&&near(t.x,t.z,t.height,5)),weight=parts.reduce((n,m)=>n+(m?m.geometry.index.count/3:0),0),n=Math.max(1,Math.floor(PART/weight));
+  const list=trees.filter(t=>t.type===type&&near(t.x,t.z,t.height,t.lay?30:5)),weight=parts.reduce((n,m)=>n+(m?m.geometry.index.count/3:0),0),n=Math.max(1,Math.floor(PART/weight));
   for(let i=0;i<list.length;i+=n)jobs.push({cost:PART/2,list(){
    const some=list.slice(i,i+n);
-   some.forEach((t,k)=>{const s=t.size*t.height/15;place.makeRotationY(t.turn).scale(size.set(s,t.height/15,s)).setPosition(t.x,-.14,t.z);for(const m of parts)if(m)m.setMatrixAt(k,place)});
+   some.forEach((t,k)=>{placeTree(t,place);for(const m of parts)if(m)m.setMatrixAt(k,place)});
    return parts.filter(m=>m&&(m.count=some.length,m.instanceMatrix.needsUpdate=true))}})
  });
  next.fresh=true
