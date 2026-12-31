@@ -136,6 +136,19 @@ const two=withGame({w:640,h:360,life:420},async game=>{
   await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});const f=await game.run(async()=>{await nap(1.6);return ram(70,1.2)});ok('в обычной езде удара и скрежета не слышно',!f.heard.length,layers(f.heard).join(' '))
  }
 
+ say('\nКуча снега');
+ {
+  // Подъезд к большой куче: ровный снег и ничего твёрдого. Машина встаёт в 5 метрах от края.
+  const w=await game.run(()=>{
+   for(const p of heaps22.list){const X=p.x0+p.nx*.1,Z=p.z0+p.nz*.1;for(let k=0;k<32;k++){const yaw=k*Math.PI/16,s=Math.sin(yaw),c=Math.cos(yaw);let edge=0;for(let t=12;t>0&&!edge;t-=.1)if(heaps22.top(X+s*t,Z+c*t)>.3)edge=t;
+    let free=edge>0;for(let t=edge-2;t<edge+9&&free;t+=.8){const x=X+s*t,z=Z+c*t;if(solidsNear(x,z,1.5).some(o=>o.id)||isShopPoint(x,z)||t>edge+1&&Math.abs(ground46(x,z))>.1)free=false}
+    if(free)return{x:X+s*(edge+5),z:Z+c*(edge+5),yaw}}}
+  });
+  const go=async kmh=>{await game.seat(0,{...w,speed:0});return game.run(kmh=>ram(kmh,1.8),kmh)},a=await go(25),b=await go(60);
+  ok('слышно, как машина вошла и роет снег',[a,b].every(l=>has(l.heard,'snow','loop-snow')),layers(a.heard).join(' ')+' | '+layers(b.heard).join(' '));
+  ok('мягко: ни щелчка, ни звона, быстрее — громче',[a,b].every(l=>!layers(l.blow).some(n=>/^(click|hard|bang|stone|wood|crack|smash|roof)$/.test(n)))&&top(b.blow)>top(a.blow)+4,top(a.blow).toFixed(0)+' и '+top(b.blow).toFixed(0)+' дБ')
+ }
+
  say('\nЛомкое');
  {
   const r=await game.run(async()=>{

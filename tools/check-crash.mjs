@@ -427,6 +427,13 @@ console.log('\nДля звука: скрежет и колёса о землю')
  const jump=go({x:0,z:0,yaw:0,v:25,side:0},{height:(x,z)=>z<-10&&z>-14?(-10-z)*.3:0}),high=Math.max(...jump.map(q=>q.y)),slam=Math.max(...jump.map(q=>q.slam||0)),fall=Math.sqrt(2*9.81*high);
  ok('после прыжка колёса шлёпаются со скоростью падения',high>.5&&slam>.6*fall&&slam<1.6*fall,'с '+high.toFixed(1)+' м — '+slam.toFixed(1)+' м/с')
 }
+console.log('\nГрузовик');
+{
+ // Объёмного расчёта у него нет, помятой формы тоже. После первого сильного удара он бьётся дальше, как целый.
+ const c=C.car(I.TRUCK),m=C.motion(),W=C.world({solids:()=>[{id:1,kind:'house',x:0,z:-14,hw:9,hl:1,top:6}]}),a={x:0,z:0,yaw:0,v:0,side:0,spin:0},speeds=[];let error='';
+ try{for(let n=0;n<4;n++){Object.assign(a,{z:0,v:60/3.6,side:0,spin:0});for(let k=0;k<240;k++)C.move(c,m,a,1/120,W);speeds.push(Math.abs(a.v))}}catch(e){error=e.message}
+ ok('бьётся о стену снова и снова',!error&&speeds.length===4&&speeds.every(v=>v<3)&&c.hits.some(h=>h.depth)&&a.z>-14,error||'ударов '+c.hits.length+', до стены '+(a.z+13).toFixed(1)+' м')
+}
 console.log('\nНа ровной дороге');
 {
  let run=0,lean=0,n=0;

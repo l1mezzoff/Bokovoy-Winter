@@ -95,7 +95,7 @@ const THINGS={
 const VOICE={bumper:'bumper',sill:'bumper',hood:'hood',lid:'hood',wing:'wing',door:'door',screen:'shield',lamp:'lamp',tail:'lamp',glass:'glass',wheel:'wheel',plate:'plate',mirror:'mirror'};
 const voiceOf=name=>VOICE[name.replace(/(F|R)?[LRFB]$/,'')]||'small';
 // Скрежет: сколько каждой из четырёх петель и где срез, Гц. На дороге снег накатан, в стороне глубокий, в куче металла не слышно.
-const RUB={snow:[1,0,.16,.2,2600],ground:[.55,0,.75,.45,5200],wall:[0,.95,.5,.5,9500],heap:[1,0,0,.08,1900]};
+const RUB={snow:[1,0,.16,.2,2600],ground:[.55,0,.75,.45,5200],wall:[0,.95,.5,.5,9500],heap:[1,0,0,0,1900]};
 
 // ---------- Сборка. ctx бывает и живой, и для замеров без звука ----------
 function rig(ctx,out){
