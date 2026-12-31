@@ -69,20 +69,23 @@ function sheet(nu,nv,fn,c,{wrap=false,from=null}={}){
 
 // ── Снег на предметах
 // Шапка: пухлая, со свесом и неровным краем. base(x,z) — высота того, на чём она лежит.
-function cap(w,d,h,y=0,{base=()=>y,hang=.14,sag=.1,x=0,z=0,step=2.3}={}){
+// cut — части ломкого предмета вдоль длинной стороны: снег режется по ним и падает вместе с ними.
+function cap(w,d,h,y=0,{base=()=>y,hang=.14,sag=.1,x=0,z=0,step=2.3,cut=null}={}){
  const W=w/2+hang,D=d/2+hang,R=Math.min(.46,W,D);
  const line=H=>{
   const a=[0,.1*R,.42*R,R],n=Math.max(H-R<.05?0:2,Math.round((H-R)*2/step)),out=a.map(t=>t-H);
   for(let i=1;i<n;i++)out.push(-H+R+(2*H-2*R)*i/n);
   for(const t of a.reverse())if(H-t>out[out.length-1]+.001)out.push(H-t);return out
  };
- const X=line(W),Z=line(D);
- sheet(X.length-1,Z.length-1,(i,j)=>{
+ const X=line(W),Z=line(D),spot=(i,j)=>{
   const a=X[i],b=Z[j],r=Math.min(W-Math.abs(a),D-Math.abs(b))/R,n=wave((a+ox+x)*.9,(b+oz+z)*.9),roll=Math.sqrt(Math.max(0,Math.min(1,r*(2-r)))),wob=r<.5?n*.45*hang:0;
   const px=a+Math.sign(a)*wob*(Math.abs(a)>W-R?1:0),pz=b+Math.sign(b)*wob*(Math.abs(b)>D-R?1:0);
   const crown=1-Math.exp(-r*R/1.7);
   return [x+px,base(px,pz)+h*(.72+.42*crown+(.12+.2*crown)*n)*roll-(r<=.001?sag*(1+.8*n):0),z+pz,.84+.16*roll]
- },WHITE)
+ };
+ if(!cut)return sheet(X.length-1,Z.length-1,spot,WHITE);
+ const long=w>d?X:Z,H=long.at(-1),end=k=>{let i=0;long.forEach((t,j)=>{if(Math.abs(t+H-2*H*k/cut.length)<Math.abs(long[i]+H-2*H*k/cut.length))i=j});return i};
+ cut.forEach((b,k)=>{const a=end(k),n=end(k+1)-a;if(n)fragile20.more(b,()=>w>d?sheet(n,Z.length-1,(i,j)=>spot(a+i,j),WHITE):sheet(X.length-1,n,(i,j)=>spot(i,a+j),WHITE))})
 }
 // Сугроб или куча. flat делает верх плоским и бока крутыми.
 function heap(x,z,w,d,h,{c=WHITE,flat=2,y=-.03,rough=.2,n=15,m=5,dirt=0}={}){
@@ -319,44 +322,65 @@ function fence(pts,c,h=1.02){
  for(let k=0;k<pts.length-1;k++){
   const [a,b]=[pts[k],pts[k+1]],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(l/.27),ry=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);
   go((a[0]+b[0])/2,(a[1]+b[1])/2,ry);
-  for(const y of [.36,.8])block(c,0,y,-.05,l,.07,.04,0,0,0,.8);
-  for(let i=0;i<n;i++){const t=-l/2+(i+.5)*l/n,H=h*(.95+.1*rnd());if(rnd()<.035)continue;block(c,t,H/2,0,.125,H,.028,0,0,(rnd()-.5)*.05,.88+.2*rnd())}
-  for(let i=0,m=Math.max(1,Math.round(l/3.2));i<=m;i++){const t=-l/2+i*l/m;block(0x5d5348,t,.6,-.09,.11,1.24,.11);put(knob,WHITE,t,1.25,-.08,.12,.1,.12)}
-  // снег по верху досок, местами осыпался
-  for(let t=-l/2;t<l/2-.6;){const w=range(.7,2.2),W=Math.min(w,l/2-t);if(rnd()<.72){const y=h*.98,m=Math.max(2,Math.round(W/.45));sheet(m,2,(i,j)=>[t+W*i/m,y+(j===1?.11*Math.min(1,Math.min(i,m-i)+.3)*(1+.4*wave(t+i,3)):-.03),(j-1)*.075],WHITE)}t+=w}
-  const flat=Math.abs(Math.cos(ry))>.5;solid(ox,oz,flat?l:.2,flat?.2:l,h+.08)
+  const flat=Math.abs(Math.cos(ry))>.5;solid(ox,oz,flat?l:.2,flat?.2:l,h+.08);
+  // Каждый пролёт от столба до столба падает отдельно и разлетается на доски: то по одной, то по две-три вместе.
+  const m=Math.max(1,Math.round(l/3.2)),S=l/m,bits=[],span=spans(m,S,flat?S/2:.1,flat?.1:S/2,h+.08),of=t=>Math.max(0,Math.min(m-1,Math.floor((t+l/2)/S)));
+  for(const y of [.36,.8])for(let i=0;i<m*2;i++)fragile20.more(span[i>>1],()=>fragile20.piece(()=>block(c,-l/2+(i+.5)*S/2,y,-.05,S/2,.07,.04,0,0,0,.8)));
+  for(let i=0;i<n;i++){const t=-l/2+(i+.5)*l/n,H=h*(.95+.1*rnd());if(rnd()<.035)continue;const s=of(t),k=s+':'+'aaabccdeeefg'[i%12]+Math.floor(i/12);fragile20.more(span[s],()=>bits[k]??=fragile20.bit());fragile20.more(bits[k],()=>block(c,t,H/2,0,.125,H,.028,0,0,(rnd()-.5)*.05,.88+.2*rnd()))}
+  for(let i=0;i<=m;i++){const t=-l/2+i*S;fragile20.more(span[Math.min(i,m-1)],()=>fragile20.piece(()=>{block(0x5d5348,t,.6,-.09,.11,1.24,.11);put(knob,WHITE,t,1.25,-.08,.12,.1,.12)}))}
+  // снег по верху досок, местами осыпался; лежащий на двух пролётах режется по столбу
+  for(let t=-l/2;t<l/2-.6;){const w=range(.7,2.2),W=Math.min(w,l/2-t);if(rnd()<.72){
+   const y=h*.98,m=Math.max(2,Math.round(W/.45)),a=of(t),b=of(t+W-.01);
+   for(let s=a;s<=b;s++){
+    const u=s===a?0:(s*S-l/2-t)/W*m,v=s===b?m:((s+1)*S-l/2-t)/W*m,at=[u];for(let i=Math.floor(u)+1;i<v-.01;i++)if(i>u+.01)at.push(i);at.push(v);
+    fragile20.more(span[s],()=>fragile20.piece(()=>sheet(at.length-1,2,(k,j)=>{const i=at[k];return [t+W*i/m,y+(j===1?.11*Math.min(1,Math.min(i,m-i)+.3)*(1+.4*wave(t+i,3)):-.03),(j-1)*.075]},WHITE)))
+   }}t+=w}
  }
 }
-function woodpile(x,z,ry,w=2.4,h=1.15){
- go(x,z,ry);const n=Math.floor(w/.155),m=Math.floor(h/.14);
+// Пролёты вместо последнего твёрдого, прямо поставленного solid() или под углом — wall(): n штук длиной S вдоль x текущего кадра.
+// Прежнее твёрдое служит, пока мир строится, — по нему прокладывают валы и дорожки, — и снимается, когда мир готов.
+function spans(n,S,hw,hl,top,whole=obstacles.at(-1)){
+ return Array.from({length:n},(_,i)=>{const p=world3((i+.5-n/2)*S,0,0);return fragile20.add('fence',{x:p.x,z:p.z,yaw:whole.yaw||0,hw,hl,top,kind:'wall',whole,row:'забор '+whole.id})})
+}
+// o — её твёрдое. Поленья рассыпаются по одному.
+function woodpile(o,x,z,ry,w=2.4,h=1.15){fragile20.add('logs',o,()=>logs(x,z,ry,w,h))}
+function logs(x,z,ry,w,h){
+ const bit=fragile20.piece;go(x,z,ry);const n=Math.floor(w/.155),m=Math.floor(h/.14);
  for(let j=0;j<m;j++)for(let i=0;i<n-(j%2);i++){
   const X=-w/2+.08+(i+(j%2)*.5)*.155,r=.066+rnd()*.012,c=pick([0x7a5a3f,0x8b6a4a,0xa8a092,0x6b4c36]);
-  const out=.265+rnd()*.05;put(log,c,X,.12+j*.135,out-.27,r,.54,r,Math.PI/2);put(disc,0xd6ab72,X,.12+j*.135,out-.004,r,r,1)
+  const out=.265+rnd()*.05;bit(()=>{put(log,c,X,.12+j*.135,out-.27,r,.54,r,Math.PI/2);put(disc,0xd6ab72,X,.12+j*.135,out-.004,r,r,1)})
  }
- block(0x5d4a38,0,h/2+.06,-.2,w,h,.05);for(const s of [-1,1])block(0x5d4a38,s*(w/2+.06),.72,0,.09,1.44,.4);
- block(0x596069,0,h+.16,0,w+.5,.04,.86,.08);cap(w+.5,.86,.26,h+.17,{hang:.05,sag:.05})
+ for(const s of [-1,1]){bit(()=>block(0x5d4a38,s*w/4,h/2+.06,-.2,w/2,h,.05));bit(()=>block(0x5d4a38,s*(w/2+.06),.72,0,.09,1.44,.4))}
+ bit(()=>{block(0x596069,0,h+.16,0,w+.5,.04,.86,.08);cap(w+.5,.86,.26,h+.17,{hang:.05,sag:.05})})
 }
-function laundry(x,z,ry){
+function laundry(x,z,ry){fragile20.add('rack',{x,z,yaw:ry,hw:3.45,hl:.1,top:2.1},()=>washing(x,z,ry))}
+function washing(x,z,ry){
  go(x,z,ry);
- for(const s of [-1,1]){pole(0x4f7078,s*3.4,1.1,0,.045,2.2,6);block(0x4f7078,s*3.4,2.1,0,.06,.06,1.5);heap(s*3.4,0,.5,.45,.2)}
+ for(const s of [-1,1]){pole(0x4f7078,s*3.4,1.1,0,.045,2.2,6);block(0x4f7078,s*3.4,2.1,0,.06,.06,1.5);fragile20.more(null,()=>heap(s*3.4,0,.5,.45,.2))}
  for(const k of [-.62,0,.62])for(let i=0;i<8;i++){const y=t=>2.1-.2*(1-(t/4-1)**2);bar(0x2a2d33,[-3.4+i*.85,y(i),k],[-3.4+(i+1)*.85,y(i+1),k],.012)}
  // бельё на морозе стоит колом
  for(const [X,k,w,h,c] of [[-2.2,0,1.5,1.35,0xe9eef2],[-.55,0,1.35,1.3,0xbfd3e6],[1.05,0,.62,.95,0xc65a4c],[2.1,0,.95,1.05,0xe7dfc8],[-1.5,.62,.5,.8,0x4d6a8e],[-.7,.62,.5,.78,0x4d6a8e],[1.4,.62,1.6,1.2,0xe4d3dc]])
   for(const f of [1,-1])sheet(5,3,(i,j)=>[X+w*(i/5-.5),1.93-h*j/3,k+f*.007+.05*Math.sin(i*1.7+X)*(j/3)+.05*j/3,.98-.05*(i%2)],c,{from:[X,1.4,k-f*9]})
 }
-function carpetRack(x,z,ry){
+function carpetRack(x,z,ry){fragile20.add('rack',{x,z,yaw:ry,hw:1.3,hl:.08,top:1.9},()=>carpets(x,z,ry))}
+function carpets(x,z,ry){
  go(x,z,ry);
  for(const s of [-1,1])pole(0x4f7078,s*1.25,.95,0,.05,1.9,6);pole(0x4f7078,0,1.88,0,.045,2.6,6,1,0,0,Math.PI/2);
  plate('carpet',.1,1.22,.07,1.5,1.4);plate('carpet',.1,1.4,-.07,1.5,1.05,Math.PI);block(0x7b1f26,.1,1.93,0,1.5,.03,.13);
- heap(0,.2,1.7,.8,.13)
+ fragile20.more(null,()=>heap(0,.2,1.7,.8,.13))
 }
+// От удара большие шары пропадают, а спрятанные в них комья разлетаются.
 function snowman(x,z,ry){
  go(x,z,ry);heap(0,0,1.2,1.1,.22);
- put(ballGeo,WHITE,0,.48,0,.52,.48,.52);put(ballGeo,WHITE,0,1.12,0,.37,.35,.37);put(ballGeo,WHITE,0,1.6,0,.25,.24,.25);
- put(spike,0xe0762c,0,1.6,.36,.035,.3,.035,Math.PI/2);
- for(const s of [-1,1]){put(ballGeo,0x15171c,s*.09,1.68,.215,.028,.028,.028);bar(0x4a382a,[s*.3,1.2,0],[s*.85,1.55,.1],.03)}
- for(const y of [1.02,1.2])put(ballGeo,0x15171c,0,y,.36,.03,.03,.03);
- pole(0x4c6f9a,.02,1.88,-.02,.23,.28,12,.8,.12)
+ fragile20.add('snowman',{x,z,r:.5,top:1.8,kind:'snow'},()=>{
+  const bit=fragile20.piece;
+  bit(()=>{put(ballGeo,WHITE,0,.48,0,.52,.48,.52);put(ballGeo,WHITE,0,1.12,0,.37,.35,.37);for(const y of [1.02,1.2])put(ballGeo,0x15171c,0,y,.36,.03,.03,.03)},true);
+  for(let k=0;k<20;k++){const low=k<13,a=k*2.4,r=(low?.15:.11)+k%3*.025,d=low?.22:.14,y=low?.3+k%4*.12:1+k%3*.11;bit(()=>put(knob,WHITE,Math.sin(a)*d,y,Math.cos(a)*d,r,r*.85,r*.95,a,a*2))}
+  bit(()=>{put(ballGeo,WHITE,0,1.6,0,.25,.24,.25);for(const s of [-1,1])put(ballGeo,0x15171c,s*.09,1.68,.215,.028,.028,.028)});
+  bit(()=>put(spike,0xe0762c,0,1.6,.36,.035,.3,.035,Math.PI/2));
+  for(const s of [-1,1])bit(()=>bar(0x4a382a,[s*.3,1.2,0],[s*.85,1.55,.1],.03));
+  bit(()=>pole(0x4c6f9a,.02,1.88,-.02,.23,.28,12,.8,.12))
+ })
 }
 // Колёсный трактор с отвалом. Перед смотрит на −z.
 function tractor(x,z,ry,paint){
@@ -427,7 +451,7 @@ function roofs(){
  for(const x of [-14,10]){go(x,28);cap(6,9.3,.32,4.36,{hang:.08,sag:.1})}
  for(const b of bulbs12){go(b.position.x,b.position.z);fragile20.more(b.userData.lamp,()=>cap(.74,.74,.2,7.67,{hang:.03,sag:.03,step:1}));heap(0,0,.75,.7,.3)}
  // борта катков
- for(const [x,z] of [[-60,-60],[60,-60]])for(const s of [-1,1]){go(x,z);cap(19.1,.17,.14,1.16,{z:s*5.5,hang:.03,sag:.03});for(const k of [-1,1])cap(.18,4.23,.13,1.15,{x:s*9.5,z:k*3.4,hang:.03,sag:.03})}
+ for(const {x,z,w,d,bits} of rinks23){go(x,z);cap(w>d?w+.1:.18,w>d?.17:d,w>d?.14:.13,w>d?1.16:1.15,{hang:.03,sag:.03,step:1.27,cut:bits})}
 }
 // Двор частного дома: калитка напротив двери, дорожка, забор. dir — с какой стороны улица.
 function garden(x,front,dir,w,depth,{c,wood=0,car=0,gate=0}={}){
@@ -439,7 +463,7 @@ function garden(x,front,dir,w,depth,{c,wood=0,car=0,gate=0}={}){
   for(const [p,s] of [[a,1],[b,-1]]){const pts=[];for(let t=1;t<depth-.5;t+=1.2)pts.push([p+s*.55,front+dir*t]);bank(pts,1.5,.5,{dirt:0})}
  }
  if(wood){
-  const X=x+wood*(w/2-1.7),Z=front+dir*2.6;woodpile(X,Z,dir>0?0:Math.PI);solid(X,Z,2.8,.8,1.4);
+  const X=x+wood*(w/2-1.7),Z=front+dir*2.6;solid(X,Z,2.8,.8,1.4);woodpile(obstacles.at(-1),X,Z,dir>0?0:Math.PI);
   // колода с топором
   go(x+wood*(w/2-3.4),front+dir*3.9);pole(0x8a6a4a,0,.2,0,.24,.4,9);bar(0x6f5236,[.02,.4,0],[.4,.78,.16],.035);block(0x8b9298,.03,.43,0,.05,.12,.2);trail([x,front+dir*2.4],[X-wood*.4,front+dir*3.7])
  }
@@ -499,7 +523,7 @@ function crossroads(){
  path([[20.2,29.7],[17.6,29.3],[15.6,26.4],[14.4,21.4]],2.2,.26);
  snowCar(-24.4,27.6,.06,0x8f3326,.75);solid(-24.4,27.6,2.1,4.6,1.5,'car');
  // Покрышка в стопке — отдельный предмет, шапка снега улетает с верхней.
- go(-18.2,25.4);const tops={};for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)tops[x]=fragile20.add('tyre',{x:ox+x,z:oz+z,r:.33,top:n*.21},()=>pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14));
+ go(-18.2,25.4);const tops={};for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)tops[x]=fragile20.add('tyre',{x:ox+x,z:oz+z,r:.33,top:n*.21,row:'покрышки'},()=>pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14));
  heap(.3,1.4,1.3,.7,.5);fragile20.more(tops[0],()=>cap(.6,.6,.16,.86,{hang:.02,sag:.02,step:.5}));fragile20.more(tops[.75],()=>cap(.6,.6,.14,.65,{x:.75,z:.1,hang:.02,sag:.02,step:.5}));
  go(-24.7,31.6);heap(0,0,1.3,1.9,.9);
  // машину у обочины откапывали и ушли греться
@@ -690,12 +714,12 @@ function forestStops(){
   block(0x7a5145,1.5,4.2,-.5,.6,1.7,.6);cap(.6,.6,.22,5.03,{x:1.5,z:-.5,hang:.04,sag:.03,step:.5});smoke(1.5,5.1,-.5,.95,14);
   plate('door',-1.5,1.25,2.36,.95,1.95);block(0x4a3a2c,-1.5,1.25,2.3,1.15,2.1,.08);plate('hut',.9,1.55,2.42,1.15,1.05);block(0xc9c2ae,.9,1.55,2.33,1.35,1.25,.1);plate('hut',2.96,1.6,.2,.95,.95,Math.PI/2);
   light(.9,1.55,2.7,2.6,'#ffb050');light(3.2,1.6,.2,2,'#ffb050');light(1.1,.16,5,4.6,'#ff9a3e',5);light(-2.3,2.1,2.75,1.3,'#ffcf7a');block(0x2a2d32,-2.3,2.1,2.5,.14,.26,.14);
-  block(0x7a6048,-1.5,.2,2.9,1.6,.22,.9);wall(0,0,W+.4,D+.5,4);wall(-6.2,2.6,3,1.1,1.5,.5);
+  block(0x7a6048,-1.5,.2,2.9,1.6,.22,.9);wall(0,0,W+.4,D+.5,4);wall(-6.2,2.6,3,1.1,1.5,.5);const stack=walls.at(-1);
   // лыжи у стены
   for(const x of [2.3,2.45])block(0xa8432f,x,1.25,2.5,.08,2,.04,-.14,0,.04);for(const x of [2.2,2.62])pole(0x5b636b,x,1.05,2.62,.015,1.6,5,1,-.16);
   heap(-3.6,.8,1.6,2.6,.8);heap(3.8,-1.4,1.7,2,.9);heap(.9,3.1,1.7,.7,.4);
   const walkway=local([-1.5,3.5],[-1.2,7],[2.2,11],[5.4,15.4],[7,19.4]);mark(walkway,1.3,1,-.07);mark(walkway,.62,0,-.06);mark(local([-1,3.6],[-3.4,5.2],[-5.6,4.6]),.62,0,-.06);
-  inside(-6.2,2.6,.5,()=>woodpile(ox,oz,Math.atan2(M.elements[8],M.elements[0]),3,1.2));
+  inside(-6.2,2.6,.5,()=>woodpile(stack,ox,oz,Math.atan2(M.elements[8],M.elements[0]),3,1.2));
   // санки с дровами
   inside(3.9,5,-.7,()=>{
    for(const s of [-1,1]){block(0x8a6a4a,s*.3,.12,0,.06,.05,1.9);bar(0x8a6a4a,[s*.3,.12,-.95],[s*.3,.42,-1.25],.05);for(const z of [-.6,.1,.8])block(0x8a6a4a,s*.3,.25,z,.05,.24,.05)}
@@ -795,7 +819,11 @@ function forestStops(){
   const ax=122,az=-352,l=Math.hypot(33.6-ax,-169-az),dx=(33.6-ax)/l,dz=(-169-az)/l;
   treeOff((x,z)=>{const t=(x-ax)*dx+(z-az)*dz,o=(x-ax)*-dz+(z-az)*dx;return t>12&&t<206&&z<-176&&o>-9-.1*t&&o<11+.13*t});
   // щиты от заносов на поляне
-  for(let k=0;k<6;k++){go(66-k*9.5,-246+k*3.2,-.33,-.1);wall(0,0,7.5,.3,1.45);for(let j=0;j<5;j++)block(0x7a6a58,0,.3+j*.27,0,7.4,.13,.05,0,0,0,.9+.1*rnd());for(const x of [-3.4,0,3.4])block(0x5d5348,x,.75,.08,.1,1.6,.1);heap(0,1.5,4.6,1.9,.8,{flat:1.6});cap(7.4,.05,.1,1.44,{hang:.03,sag:.02})}
+  for(let k=0;k<6;k++){go(66-k*9.5,-246+k*3.2,-.33,-.1);wall(0,0,7.5,.3,1.45);
+   const span=spans(2,3.75,1.875,.15,1.45,walls.at(-1)),bit=(i,draw)=>{let b;fragile20.more(span[i],()=>b=fragile20.piece(draw));return b};
+   for(let j=0;j<5;j++){const shade=.9+.1*rnd();for(let i=0;i<4;i++)bit(i>>1,()=>block(0x7a6a58,-2.775+i*1.85,.3+j*.27,0,1.85,.13,.05,0,0,0,shade))}
+   for(const x of [-3.4,0,3.4])bit(x<0?0:1,()=>block(0x5d5348,x,.75,.08,.1,1.6,.1));
+   heap(0,1.5,4.6,1.9,.8,{flat:1.6});cap(7.4,.05,.1,1.44,{hang:.03,sag:.02,step:1.85,cut:[0,0,1,1].map(i=>bit(i,()=>{}))})}
   // огни посёлка: сквозь дымку их видно раньше самих домов
   for(let k=0;k<46;k++){go(range(-105,110),pick([-143.6,-156.4,-88,-38]));light(0,range(1.4,3)+(oz>-100?range(0,10):0),0,range(.5,.9),pick(['#ffb259','#ffc67d','#ff9f45','#e8efff']),4)}
   for(const x of [-86,-56,-30,10,30,64,90]){go(x,-130);light(0,7.2,0,1.5,'#ffa552',4)}
