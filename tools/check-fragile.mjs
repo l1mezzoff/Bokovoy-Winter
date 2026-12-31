@@ -187,7 +187,7 @@ console.log('\nФонари и столбы линии');
   ok(NAME[kind]+': под снег не уходит',under>-.15,f(under*100)+' см')
  }
  {
-  const all=[52,75,110].flatMap(kmh=>[-.6,0,.4].flatMap(off=>[0,5].map(i=>{const w=tall('lamp');w.snow=.12;ride(w,i,{kmh,off});return w}))),end=all.map(w=>{const q=see(w,'lamp',END);return[q.spot([0,0,-6])[1]-.12,q.spot([0,7.6,-6])[1]-.12,Math.min(...q.pts.map(p=>p[1]))-.12]});
+  const all=[52,58,64,70,76,82,88,94,100,106,112,118,124,130].flatMap(kmh=>[-.6,0,.4].flatMap(off=>[0,3,7].map(i=>{const w=tall('lamp');w.snow=.12;ride(w,i,{kmh,off});return w}))),end=all.map(w=>{const q=see(w,'lamp',END);return[q.spot([0,0,-6])[1]-.12,q.spot([0,7.6,-6])[1]-.12,Math.min(...q.pts.map(p=>p[1]))-.12]});
   ok('фонарь лежит на снегу, а не висит',end.every(([a,b,low])=>a>0&&a<.25&&b>.2&&b<.5&&Math.abs(low)<.08),'низ '+f(Math.max(...end.map(e=>e[0]))*100)+' см, верх '+f(Math.max(...end.map(e=>e[1]))*100)+' см, самая нижняя точка '+f(Math.min(...end.map(e=>e[2]))*100)+' см');
   // Дом в 4 м за фонарём, стоит под углом.
   const house={x:0,z:-14,hw:9,hl:3.5,yaw:.3,top:5,kind:'wall',id:5};let inside=0,n=0;

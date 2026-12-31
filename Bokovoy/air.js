@@ -51,10 +51,11 @@ const toLinear=v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4;
 // 3 зарево посёлка, сила  4 цвет фонарей, есть ли они 5 рассеянный свет   6 прямой свет
 // 7 фары: место и сила    8 куда светят, полширины    9 цвет фар          10–12 то же у ближайшей чужой машины
 // 13 где посёлок: направление, внутри ли, глубина теней           14 отражения        15 ближайший фонарь вне посёлка
-const G=new Float32Array(64);G[8]=1;G[1]=.8;
+// 16 погасшие фонари посёлка: три набора по 14 бит, есть ли такие. Свет там считает сетка, поэтому погасить один можно только так.
+const G=new Float32Array(68);G[8]=1;G[1]=.8;
 for(const k of ['basic','lambert','phong','standard','physical','sprite','points','dashed','toon','matcap'])T.ShaderLib[k].uniforms.airG={value:G};
 const glsl=`
-uniform vec4 airG[16];
+uniform vec4 airG[17];
 // Снег и хвоя светятся и с обратной стороны, кузова и стены почти нет.
 #if defined(STANDARD)||defined(LAMBERT)
 #define AIR_WRAP .08
@@ -97,7 +98,9 @@ vec3 airLight(vec3 wp,vec3 n){
   float lum=0.;vec2 p=wp.xz;
   if(max(abs(p.x),abs(p.y))<165.){
    vec2 k=clamp(floor(p/30.+.5),-3.,3.),pole=clamp(floor((p-vec2(10.,-10.))/120.+.5),-1.,1.)*120.+vec2(10.,-10.);
-   lum=abs(sign(k.y))*airLamp(vec3(pole.x-p.x,7.1-wp.y,k.y*30.-p.y),n)+abs(sign(k.x))*airLamp(vec3(k.x*30.+(abs(k.x)==2.?4.:0.)-p.x,7.1-wp.y,pole.y-p.y),n);
+   vec2 on=abs(sign(k.yx));
+   if(airG[16].w>0.){vec2 row=(pole-vec2(10.,-10.))/120.+1.5;on*=1.-mod(floor(vec2(airG[16][int(row.x)],airG[16][int(row.y)])*exp2(-k.yx-vec2(3.,10.))),2.);}
+   lum=on.x*airLamp(vec3(pole.x-p.x,7.1-wp.y,k.y*30.-p.y),n)+on.y*airLamp(vec3(k.x*30.+(abs(k.x)==2.?4.:0.)-p.x,7.1-wp.y,pole.y-p.y),n);
   }
   if(airG[15].w>0.)lum+=airLamp(airG[15].xyz-wp,n);
   sum+=airG[4].rgb*lum;
@@ -175,8 +178,21 @@ void main(){
  cones.frustumCulled=false;cones.renderOrder=95;scene.add(cones)
 }
 
+// Фонарь i из bulbs12 сбит, согнулся или снова стоит: p — где теперь лампа, out — погасла.
+const dark=[0,0,0],mark=new T.Matrix4();
+function lamp(i,[px,py,pz],out){
+ if(cones){if(out)mark.makeScale(0,0,0);else mark.identity();cones.setMatrixAt(i,mark.setPosition(px,py+.15,pz));cones.instanceMatrix.needsUpdate=true}
+ const {x,z}=bulbs12[i].position;
+ for(let j=0;j<3;j++){
+  const a=j*120-110,b=j*120-130,set=n=>{const bit=2**n;dark[j]=dark[j]&~bit|(out?bit:0)},k=Math.round(x/30);
+  if(x===a&&z%30===0)set(z/30+3);
+  if(z===b&&x===k*30+(Math.abs(k)===2?4:0))set(k+10)
+ }
+ for(let j=0;j<3;j++)G[64+j]=dark[j];G[67]=dark.some(Boolean)?1:0
+}
+
 return{
-G,glsl,out,sky,ground,flake,dir,phase:w,
+lamp,G,glsl,out,sky,ground,flake,dir,phase:w,
 // Обычный Basic-материал, который должен темнеть ночью. back — насколько ярче он отвечает фарам (знаки, отражатели).
 lit(m,back=1){m.defines={...m.defines,AIR_LIT:'',AIR_BACK:back.toFixed(1)};return m},
 clock(h){hour=h},
@@ -256,7 +272,7 @@ lights(){
  for(const p of guests.values()){const q=(p.x-cam.position.x)**2+(p.z-cam.position.z)**2;if(p.auto.lift>.02&&q<d){d=q;best=p}}
  if(best&&!economy)beam(10,best.x,.66,best.z,best.yaw,2.12,.6,best.auto.lift,best.auto.effects.head);else G[43]=0;
  G[63]=0;let near=8100;
- for(const b of forest){const q=(b.position.x-cam.position.x)**2+(b.position.z-cam.position.z)**2;if(q<near){near=q;G[60]=b.position.x;G[61]=b.position.y;G[62]=b.position.z;G[63]=1}}
+ for(const b of forest){if(!b.visible)continue;const q=(b.position.x-cam.position.x)**2+(b.position.z-cam.position.z)**2;if(q<near){near=q;G[60]=b.position.x;G[61]=b.position.y;G[62]=b.position.z;G[63]=1}}
 }
 };
 })();

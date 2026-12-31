@@ -425,7 +425,7 @@ function roofs(){
  // гараж и пристройки
  go(-2,30.4);cap(18.8,14.9,.4,5.2,{hang:.1,sag:.14,step:2.6});icicles(-9,9,5.05,-7.45,30,.62);
  for(const x of [-14,10]){go(x,28);cap(6,9.3,.32,4.36,{hang:.08,sag:.1})}
- for(const b of bulbs12){go(b.position.x,b.position.z);cap(.74,.74,.2,7.67,{hang:.03,sag:.03,step:1});heap(0,0,.75,.7,.3)}
+ for(const b of bulbs12){go(b.position.x,b.position.z);fragile20.more(b.userData.lamp,()=>cap(.74,.74,.2,7.67,{hang:.03,sag:.03,step:1}));heap(0,0,.75,.7,.3)}
  // борта катков
  for(const [x,z] of [[-60,-60],[60,-60]])for(const s of [-1,1]){go(x,z);cap(19.1,.17,.14,1.16,{z:s*5.5,hang:.03,sag:.03});for(const k of [-1,1])cap(.18,4.23,.13,1.15,{x:s*9.5,z:k*3.4,hang:.03,sag:.03})}
 }
@@ -583,9 +583,9 @@ function streets(){
  // тупики улиц: сюда трактор сдвигает снег
  for(const [x,z] of [[0,133.4],[133.4,0],[-133.4,0]]){const a=x===0;go(x,z);heap(0,0,a?7.6:2.9,a?2.9:7.6,2.3,{flat:1.8,rough:.3,dirt:.09,n:24,m:7});solid(x,z,a?12.5:4,a?4:12.5,2.3,'snow');go(x+(a?5.5:-1),z+(a?-1:5.5));heap(0,0,2.6,2.6,1.3,{rough:.35,dirt:.08})}
  // провода между фонарями
- const seg=[],run=(a,b)=>{const n=8;for(let i=0;i<n;i++)for(const u of [i/n,(i+1)/n])seg.push(new G.Vector3(mix(a[0],b[0],u),7.5-4*u*(1-u)*Math.hypot(b[0]-a[0],b[1]-a[1])*.018,mix(a[1],b[1],u)))};
+ const top=([x,z])=>[bulbs12.find(b=>b.position.x===x&&b.position.z===z).userData.lamp,x,7.5,z],run=(a,b)=>spans24.push({a:top(a),b:top(b),n:8,sag:Math.hypot(b[0]-a[0],b[1]-a[1])*.018});
  for(const j of [-120,0,120])for(const d of [[-90,-60],[-60,-30],[30,60],[60,90]]){run([j+10,d[0]],[j+10,d[1]]);const f=i=>Math.abs(i)===60?i+4:i;run([f(d[0]),j-10],[f(d[1]),j-10])}
- world.add(new G.LineSegments(new G.BufferGeometry().setFromPoints(seg),cableMat));
+ hang24(world,spans24.splice(0));
  // магазины: гирлянда, тропинки, сугробы под витриной
  for(const [i,b] of stores10.entries()){
   go(b.x,b.front);const s=b.side;
@@ -922,5 +922,10 @@ function frame(dt,now){
  const h=mskHour(),late=h>12?.5*ease(h,22,24):h<5?.5+.5*ease(h,0,1.5):1-ease(h,5,7);
  lamps.value=mix(mix(.56,.1,late),.14,d)
 }
-return {build,frame,sites,walls,blocks,lower,surface}
+// Огонёк фонаря, который виден с кольца сквозь дымку.
+function lamp(x,z,out){
+ const a=lightMesh.geometry.attributes.at;
+ lights.forEach((l,i)=>{const w=out?0:l[3];if(l[4]==='#ffa552'&&Math.hypot(l[0]-x,l[2]-z)<5&&a.getW(i)!==w){a.setW(i,w);a.needsUpdate=true}})
+}
+return {build,frame,sites,walls,blocks,lower,surface,lamp}
 })();
