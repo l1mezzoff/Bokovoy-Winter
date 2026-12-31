@@ -82,7 +82,8 @@ for(const [name,early] of [['едва кузов готов',false],['кузов
   const plate=()=>{let z=9;auto.body.traverse(m=>{if(m.userData.common&&m.name==='plateF'){const a=m.geometry.attributes.position.array;for(let i=2;i<a.length;i+=3)z=Math.min(z,a[i])}});return z};const seen=()=>{let v=false;auto.body.traverse(m=>{if(m.userData.common&&m.parent.visible)v=true});return v};
   carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],speed:16,panel:-1});
   // Считаются только кадры, где копия уже на экране: до неё мир ещё подгружается сам.
-  animate=now=>{const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){if(!shown){shown=t-from;first=plate()}slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){animate=old;done({slow,shown,n,lag:Math.abs(first-plate())})}}
+  // Следующий кадр игра заказывает внутри old, поэтому после конца замера обёртку позовут ещё раз.
+  let over=false;animate=now=>{if(over)return old(now);const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){if(!shown){shown=t-from;first=plate()}slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){over=true;animate=old;done({slow,shown,n,lag:Math.abs(first-plate())})}}
  }),{limit:60});
  ok(name+': кадр не ждёт шейдеры',r.n>40&&r.slow<100,'самый долгий '+r.slow.toFixed(0)+' мс, вмятина видна через '+(r.shown/1000).toFixed(1)+' с');
  if(early)ok('опоздавшая вмятина появляется сразу целиком',r.lag<.01,'номер отстал на '+cm(r.lag)+' см')
@@ -120,8 +121,8 @@ await withGame({w:960,h:540},async game=>{
   await game.run(()=>{whole(carDamage());calm03()});await game.seat(0,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(.6);
   const r=await game.run((x,z,v)=>new Promise(done=>{
    Object.assign(state,{x,z,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[];let at=-1,n=0,was=skin(auto),first=null;const old=animate;
-   animate=now=>{const from=performance.now();old(now);const ms=performance.now()-from;log.push(ms);if(at<0&&c.hits.length){at=log.length-1;if(copy(auto))first=log.length-1}else if(at>=0&&first===null&&copy(auto))first=log.length-1;
-    if(at>=0&&++n>70){animate=old;const X=skin(auto);let top=0;for(let i=0;i<X.length;i+=3)top=Math.max(top,Math.hypot(X[i]-was[i],X[i+1]-was[i+1],X[i+2]-was[i+2]));done({slow:Math.max(...log.slice(at,at+30)),usual:[...log].sort((a,b)=>a-b)[log.length>>1],late:first-at,top,depth:c.hits[0].depth})}}
+   let over=false;animate=now=>{if(over)return old(now);const from=performance.now();old(now);const ms=performance.now()-from;log.push(ms);if(at<0&&c.hits.length){at=log.length-1;if(copy(auto))first=log.length-1}else if(at>=0&&first===null&&copy(auto))first=log.length-1;
+    if(at>=0&&++n>70){over=true;animate=old;const X=skin(auto);let top=0;for(let i=0;i<X.length;i+=3)top=Math.max(top,Math.hypot(X[i]-was[i],X[i+1]-was[i+1],X[i+2]-was[i+2]));done({slow:Math.max(...log.slice(at,at+30)),usual:[...log].sort((a,b)=>a-b)[log.length>>1],late:first-at,top,depth:c.hits[0].depth})}}
   }),tree.x+.2,tree.z+9,kmh/3.6);
   ok(kmh+' км/ч: кадр удара не дольше 50 мс',r.slow<50,r.slow.toFixed(0)+' мс, обычный '+r.usual.toFixed(0));ok(kmh+' км/ч: металл мнётся сразу и на свою глубину',r.late<=1&&r.top>r.depth*.8&&r.top<r.depth+.25,'через '+r.late+' кадр, '+cm(r.top)+' из '+cm(r.depth)+' см')
  }
