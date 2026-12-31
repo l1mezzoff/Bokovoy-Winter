@@ -809,17 +809,18 @@ function show21(P,r){
   n.normalize();const {x,y,z}=n,k=-flat,[a,b,c]=[12,13,14].map(i=>t.lay.elements[i]);
   press.set(1+k*x*x,k*x*y,k*x*z,0,k*y*x,1+k*y*y,k*y*z,0,k*z*x,k*z*y,1+k*z*z,0,0,0,0,1);t.lay.setPosition(0,0,0).premultiply(press).setPosition(a,b,c)
  }
- this.end21=r.bend?null:[...P.q]
+ this.end21=!r.bend
 }
 // Лежащие вокруг камеры: вблизи полная модель, дальше лёгкая. Зовёт drawTrees.
 function drawFallen21(x,z,close){
  for(const m of stumps21)m.count=0;
- const step=treeStep.value,y=cam.position.y,{q}=lay21;
+ const step=treeStep.value,y=cam.position.y;
  for(const o of fallen21){
   const t=o.solid,e=t.lay.elements,h=t.height,X=e[12],Z=e[14],d=(x-X)**2+(z-Z)**2;if(d>treeEnd.value.y**2)continue;
   if(o.end21&&d<1700)for(const flip of [0,1]){
-   const m=stumps21[t.type>5?1:0],r=t.r*1.06;if(m.count>=m.instanceMatrix.count)break;
-   if(flip)tempM.compose(V(X,e[13],Z),q.set(...o.end21).multiply(lay21.turn.set(1,0,0,0)),resizeScale.set(r*.97,.6,r*.97));else tempM.makeScale(r,1,r).setPosition(t.x,o.cut,t.z);
+   const m=stumps21[t.type>5?1:0],r=t.r*1.04,s=r*15/(t.size*h);if(m.count>=m.instanceMatrix.count)break;
+   // Излом повторяет ствол: он сплюснут вместе с кроной.
+   if(flip)tempM.makeRotationX(pi).scale(resizeScale.set(s,4/h,s)).premultiply(t.lay);else tempM.makeScale(r,1,r).setPosition(t.x,o.cut,t.z);
    m.setMatrixAt(m.count++,tempM)
   }
   // Ствол от корня до вершины. Дерево, в крону которого попала камера, закрыло бы весь кадр.
