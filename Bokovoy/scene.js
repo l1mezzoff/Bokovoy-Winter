@@ -22,9 +22,10 @@ const clamp=(x,a,b)=>x<a?a:x>b?b:x,smooth=(x,a,b)=>{x=clamp((x-a)/(b-a),0,1);ret
 const mat=([x,y,z,w])=>[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)];
 const mul=(M,a)=>[M[0]*a[0]+M[1]*a[1]+M[2]*a[2],M[3]*a[0]+M[4]*a[1]+M[5]*a[2],M[6]*a[0]+M[7]*a[1]+M[8]*a[2]],unit=a=>{const l=hypot(...a)||1;return a.map(x=>x/l)};
 // SLOW — во сколько раз тянется самый сильный миг; CUT — когда меняется камера, LATE — когда ждать её дальше нельзя;
+// HIT — первые секунды заняты самим ударом: мнётся металл, и сцена в них ничего не считает;
 // SKIP — раньше этого сцену не пропустить; FALL — сколько падает сбитое; BUDGET — сколько считать за кадр, мс.
 // Секунды — по часам игрока.
-const SLOW=.32,CUT=.3,LATE=.6,SKIP=1,FALL=.5,BUDGET=3;
+const SLOW=.32,HIT=.1,CUT=.3,LATE=.6,SKIP=1,FALL=.5,BUDGET=3;
 
 function make({solids,trees=()=>[],ground}){
  const s={on:false,run:null,rate:1,real:0,long:0,shot:null,flip:false,alone:true};
@@ -198,8 +199,8 @@ function make({solids,trees=()=>[],ground}){
    // Друг въехал в машину, и запись началась заново: прежний путь неверен, камера остаётся на месте и только смотрит.
    if(r.tau<last-1e-6){from=r.tau;plan=null;if(s.shot)s.shot.stay??=s.shot.eye}last=r.tau;
    // Удар мнёт металл в полную скорость, и только потом время тянется: иначе он кажется лёгким.
-   if(!slow&&s.real>.1&&r.hits.some(h=>h.id!==undefined&&!h.broke&&h.speed>15&&h.t<from+.12&&h.t>from-.1))slow=[r.tau,r.tau+.22];
-   if(!s.shot)ready();
+   if(!slow&&s.real>HIT&&r.hits.some(h=>h.id!==undefined&&!h.broke&&h.speed>15&&h.t<from+.12&&h.t>from-.1))slow=[r.tau,r.tau+.22];
+   if(!s.shot&&s.real>HIT-1e-6)ready();
    let live=0;const n=max(1,Math.ceil(dt*240)),h=dt/n;for(let k=0;k<n;k++)live+=h*rate(r.tau+live);
    // Сумма дробных шагов чуть меньше целого, а обычное время должно быть ровно обычным.
    if(abs(live-dt)<1e-9)live=dt;s.real+=dt;s.rate=dt?live/dt:1;return live

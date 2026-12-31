@@ -165,6 +165,12 @@ lag=ms;console.log(' '+name);
 }
 }
 {
+ // Кадр удара и так самый долгий: в нём мнётся металл. Поиск ракурса начинается после него.
+ let looked=0;const w=C.world({height:()=>0,solids:around(TREE)}),s=S.make({solids:(...a)=>{looked++;return around(TREE)(...a)},ground:()=>{looked++;return 0}}),c=C.car(0),m=C.motion(),a={yaw:0,side:0,spin:0,...into(90)};
+ while(m.stage!=='crash')C.move(c,m,a,DT,w);const had=m.run.n;s.begin(m.run,{eye:[0,2,8]});let first=0;while(!looked&&m.run.n===had&&first<60){s.step(1/60);first++}
+ ok('в первые кадры удара сцена ничего не считает',first>=5&&first<=8,'начала с кадра '+first)
+}
+{
  // Сколько считается выбор ракурса: не больше трёх миллисекунд за кадр, и к третьей доле секунды он готов.
  let seed=3;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,wood=[...TREE];for(let i=0,n=2;i<600&&n<160;i++){const x=(rnd()-.5)*60,z=-40+rnd()*56;if((Math.abs(x)>2||z<-9.2)&&wood.every(o=>Math.hypot(o.x-x,o.z-z)>1.9))wood.push(trunk(n++,x,z))}
  performance.now=clock;const at=[0,1,2].map(()=>judge(film(0,into(90),{solids:wood}),wood).from).sort((a,b)=>a-b)[0];ok('в густом лесу ракурс готов вовремя',at<=.62,at.toFixed(2)+' с')
