@@ -5370,8 +5370,8 @@ function turn40(){
 function foot(dt){
 let f=(held.KeyW||0)-(held.KeyS||0),s=(held.KeyD||0)-(held.KeyA||0),k=dt*(held.ShiftLeft?7:4);
 let x=walk.x+k*(s*Math.cos(heading)-f*Math.sin(heading)),z=walk.z-k*(s*Math.sin(heading)+f*Math.cos(heading)),q=state.yaw;
-// На большую кучу лезут медленно.
-const climb=k?(heaps22.top(x,z)-heaps22.top(walk.x,walk.z))/k:0;if(climb>0){const q=1/(1+1.6*climb);x=walk.x+(x-walk.x)*q;z=walk.z+(z-walk.z)*q}
+// На большую кучу лезут медленно и спускаются осторожно.
+const climb=k?(heaps22.top(x,z)-heaps22.top(walk.x,walk.z))/k:0;if(climb){const q=1/(1+(climb>0?1.6*climb:-climb));x=walk.x+(x-walk.x)*q;z=walk.z+(z-walk.z)*q}
 let dx=x-state.x,dz=z-state.z;
 // Кто уже оказался внутри препятствия, может из него выйти.
 const shut=(x,z)=>{if(dispatchers63.some(p=>Math.abs(p.z-z)<.49&&Math.hypot(p.x-x,p.z-z)<.49))return true;const dx=x-state.x,dz=z-state.z;return collision(x,z,.25)||Math.abs(dx*Math.cos(q)-dz*Math.sin(q))<=1.1&&Math.abs(dx*Math.sin(q)+dz*Math.cos(q))<=2.55};

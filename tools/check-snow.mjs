@@ -94,9 +94,74 @@ await withGame({w:960,h:540},async game=>{
   ok('к каждой можно разогнаться',rows.every(Boolean));
   ok('на 90 км/ч нос уходит в снег глубже метра, машина встаёт',rows.every(r=>r.deep>1&&r.v<.4),'глубина '+f('deep')+' м, скорость '+f('v',2));
   ok('скорость гаснет плавно, без отскока',rows.every(r=>r.jerk<1.8&&r.back<.7),'за шаг до '+(Math.max(...rows.map(r=>r.jerk))*3.6).toFixed(1)+' км/ч, назад до '+(Math.max(...rows.map(r=>r.back))*3.6).toFixed(1)+' км/ч');
-  ok('поднимается облако снега',rows.every(r=>r.cloud>=2),'новых клубов за шаг '+rows.map(r=>r.cloud).join(' '));
+  ok('поднимается облако снега',rows.every(r=>r.cloud>=2),'клубов '+rows.map(r=>r.cloud).join(' '));
   ok('остаётся вмятина, колёса стоят на видимом снегу',rows.every(r=>r.gone>.8&&r.wheels<.05),'примято '+f('gone')+' м³');
   ok('из кучи можно выехать своим ходом',rows.every(r=>r.exit),rows.map(r=>r.exit==='KeyS'?'S':r.exit==='KeyW'?'W':'R').join(' '))
  }
+ console.log('\nПереворот');
+ {
+  // Тупик улицы, разбег вдоль неё. Колёса одной стороны идут по краю кучи.
+  const r=await game.run(()=>{
+   const p=heaps22.list[4],go=(kmh,x)=>{const w={x,z:104,yaw:Math.PI,edge:0,X:x,Z:133},q=HILL.hit(w,kmh,5);HILL.fresh(p);return q},fast=[],slow=[];let lying=null;
+   for(const x of [-8.2,-7.8,-7.4,-7,-6.6,7,7.4,7.8]){slow.push(go(25,x).lean);const q=go(125,x);fast.push(q.lean);if(q.stage==='lying'&&!lying){go(125,x);lying={x:state.x,z:state.z,yaw:state.yaw};q.x=x;nearest();lying.free=free03(state.x,state.z,state.yaw)&&!moves.stage;lying.at=[state.x,state.z];HILL.fresh(p)}}
+   return{fast,slow,lying}
+  });
+  ok('одной стороной на 125 км/ч может перевернуть',r.fast.some(l=>l>75),'наклон '+r.fast.map(l=>l.toFixed(0)).join(' ')+'°');
+  ok('на 25 км/ч — нет',r.slow.every(l=>l<20),'наклон '+r.slow.map(l=>l.toFixed(0)).join(' ')+'°');
+  ok('после переворота R ставит на свободное место',!!r.lying?.free,r.lying?r.lying.at.map(v=>v.toFixed(1)).join(', '):'никто не лёг');
+ }
+ {
+  // Машина в куче, вокруг неё снег: R всё равно находит дорогу, и не на самой куче.
+  const r=await game.run(()=>heaps22.list.map(p=>{Object.assign(state,{x:p.x0+p.nx*.1,z:p.z0+p.nz*.1,yaw:.7,v:0,side:0,spin:0});calm03();settle46();nearest();return Math.max(...[-2,-1,0,1,2].map(d=>heaps22.top(state.x-Math.sin(state.yaw)*d,state.z-Math.cos(state.yaw)*d)))}));
+  ok('R с середины любой кучи ставит рядом, а не на неё',r.every(h=>h<.05))
+ }
+ console.log('\nПешеход');
+ {
+  await game.seat(0);
+  const r=await game.run(()=>{
+   const p=heaps22.list[0],cz=p.z0+p.nz*.1,cx=p.x0+p.nx*.1,out={};Object.assign(state,{x:0,z:0});walking=true;
+   const go=(x,z,h,sec)=>{walk.set(x,1.63,z);heading=h;held={KeyW:1};let top=0,time=0,step=0,low=9;for(let t=0;t<sec;t+=1/60){const y=terrain46(walk.x,walk.z),X=walk.x,Z=walk.z;foot(1/60);const d=Math.hypot(walk.x-X,walk.z-Z);if(t<time+.02)low=Math.min(low,d*60);step=Math.max(step,Math.abs(terrain46(walk.x,walk.z)-y));top=Math.max(top,terrain46(walk.x,walk.z));if(Math.hypot(walk.x-x,walk.z-z)<9)time=t}held={};return{top,time,step,low,far:Math.hypot(walk.x-x,walk.z-z)}};
+   out.over=go(cx,cz+4.5,0,12);out.flat=go(0,60,0,4);
+   // В свежей вмятине тоже не застрять.
+   heaps22.press(p,[{c:[0,0,0],e:[.9,.8,2.3]}],[1,0,0,0,1,0,0,0,1],[cx,.9,cz]);out.pit=go(cx,cz,0,12);HILL.fresh(p);walking=false;return out
+  });
+  ok('поднимается на кучу и переходит её',r.over.top>1.5&&r.over.far>8,'до '+r.over.top.toFixed(1)+' м, девять метров за '+r.over.time.toFixed(1)+' с, по ровному за '+r.flat.time.toFixed(1)+' с');
+  ok('в гору идёт медленнее, рывков нет',r.over.low<2.5&&r.flat.low>3.9&&r.over.step<.08,'от '+r.over.low.toFixed(1)+' м/с, по ровному '+r.flat.low.toFixed(1)+', за кадр вверх или вниз до '+(r.over.step*100).toFixed(0)+' см');ok('из вмятины выбирается',r.pit.far>6,r.pit.far.toFixed(1)+' м')
+ }
+ console.log('\nМашина друга');
+ {
+  const w=await game.run(()=>HILL.way(4)),r=await game.run(w=>new Promise(done=>{
+   const s=Math.sin(w.yaw),c=Math.cos(w.yaw),p=heaps22.list[4],from=performance.now();Object.assign(state,{x:w.X+s*14+c*9,z:w.Z+c*14-s*9,yaw:w.yaw,v:0,side:0,spin:0});calm03();settle46();play();held={};let n=0,sent=0,cloud=0;
+   const f=now=>{
+    // Въезжает на 12 м/с, за полметра до своей остановки тормозит, потом стоит.
+    const t=(now-from)/1000,d=Math.max(w.edge+.2,w.edge+12-12*t),v=d>w.edge+.2?12:0;
+    if(now-sent>50){sent=now;receive('друг',++n,0,[w.X+s*d,w.Z+c*d,w.yaw,0,1,0xffffff,0,0,0,0,0,0,-1,0xffffff,-1,0,v,0,0,1,0])}
+    cloud=Math.max(cloud,dust.filter(d=>d.ttl>.9).length);if(t<2.6)return requestAnimationFrame(f);
+    const g=guests.get('друг'),o=g.auto.root,q=carImpact.bodies[1],nose=[g.x-s*(q.hl-q.off-.3),g.z-c*(q.hl-q.off-.3)],k=heaps22.top(...nose),m=snowHeaps.top({...p,y:p.was[0]},...nose);
+    done({k,m,y:o.position.y,pitch:o.rotation.x,cloud,far:heaps22.top(p.x0+1.5,p.z0+p.nz*.1)===snowHeaps.top({...p,y:p.was[0]},p.x0+1.5,p.z0+p.nz*.1)})
+   };requestAnimationFrame(f)
+  }),w);
+  ok('мнёт кучу и у меня на экране, поднимает снег',r.k<r.m-.4&&r.far&&r.cloud>5,r.k.toFixed(2)+' вместо '+r.m.toFixed(2)+' м, клубов '+r.cloud);
+  ok('стоит на снегу, а не под ним',r.y>=0&&r.pitch>-.05&&r.pitch<.6,'выше дороги на '+r.y.toFixed(2)+' м, нос вверх на '+(r.pitch*57.3).toFixed(0)+'°');
+  await game.run(()=>{drop('друг');heaps22.list.forEach(HILL.fresh)})
+ }
+ console.log('\nКамера и вид');
+ {
+  const r=await game.run(()=>{
+   const out=[];
+   for(const p of heaps22.list)for(let k=0;k<8;k++)for(const v of [0,2,3]){
+    // Машина у кучи со всех сторон, в том числе задом к ней.
+    const q=k*Math.PI/4,cx=p.x0+p.nx*.1,cz=p.z0+p.nz*.1;Object.assign(state,{x:cx+Math.sin(q)*5.5,z:cz+Math.cos(q)*5.5,yaw:q,v:0,side:0,spin:0});calm03();settle46();view=v;active=true;walking=false;for(let i=0;i<90;i++)camera(1/30,1);out.push(cam.position.y+snowH-heaps22.top(cam.position.x,cam.position.z))
+   }
+   view=0;return Math.min(...out)
+  });
+  ok('камера не бывает внутри кучи',r>.25,'ближе всего '+r.toFixed(2)+' м над снегом')
+ }
+ {
+  // Через пять минут, когда рядом никого, кучу сгребают заново. Идёт последней: переводит часы вперёд.
+  const r=await game.run(()=>{const w=HILL.way(0);HILL.hit(w,60);const p=heaps22.list[0],low=()=>p.y.some((h,i)=>h<p.was[0][i]-.05),now=performance.now();village.frame(0,now);const dent=low();village.frame(0,now+3e5+99);const near=low();Object.assign(state,{x:-300,z:-400});cam.position.set(-300,3,-396);calm03();village.frame(0,now+3e5+99);return{dent,near,far:low(),drawn:!p.dirty}});
+  ok('вмятина держится пять минут и пока рядом кто-то есть',r.dent&&r.near&&!r.far&&r.drawn)
+ }
+ ok('ошибок на странице нет',!game.errors.length,game.errors.join(' | ').slice(0,300))
 });
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exitCode=bad?1:0;

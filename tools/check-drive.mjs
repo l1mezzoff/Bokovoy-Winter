@@ -33,7 +33,7 @@ function snowWorld(i,p,s,high=0){
  const z=i===TRUCK?[-2.49,1.72,2.84]:i===4?[-1.2225,1.2225]:[-1.237,1.237],x=i===TRUCK?1.066:.738;
  const wheels=z.flatMap(z=>[-1,1].map(q=>({a:z<0?-1:i===TRUCK?.5:1,mount:{position:{x:q*x,y:.33,z}}})));
  const stub={Vector2:class{constructor(x,y){this.set(x,y)}set(x,y){this.x=x;this.y=y}},DataTexture:class{}};
- return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,terrain46=()=>${high};${snowCode}
+ return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,ground46=()=>${high},heaps22={firm:()=>0};${snowCode}
  return{ground:(s,dt,road=true)=>snowForces(s,dt,road),press:pressSnow}`)(stub,D,i===TRUCK,wheels,p,s)
 }
 
