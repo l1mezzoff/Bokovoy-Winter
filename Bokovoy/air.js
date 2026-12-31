@@ -266,12 +266,14 @@ lights(){
   G[at*4+4]=-s;G[at*4+5]=-c;G[at*4+6]=half;
   G[at*4+8]=tint.r;G[at*4+9]=tint.g;G[at*4+10]=tint.b
  };
- const big=truckMode,here=big||project||!active,lift=here?auto.lift:0;
- beam(7,state.x,(big?1.19:.66)+snowH,state.z,state.yaw,big?3.75:2.12,big?.98:.6,lift,snowU.headTint.value);
- ground.tail.value=(.2*lift+.6*snowU.braking.value)*(.05+.95*red)*(here?1:0);
+ // Без одной фары свет остаётся с её стороны: пара сходится к той, что цела. Задние фонари гаснут так же.
+ const pair=(at,x,y,z,yaw,lift,tint,q)=>{const {L,R}=q||{L:1,R:1},k=L+R,one=(R-L)/(k||1)*.6;beam(at,x+Math.cos(yaw)*one,y,z-Math.sin(yaw)*one,yaw,2.12,.6-Math.abs(one),lift*k/2,tint)};
+ const big=truckMode,here=big||project||!active,lift=here?auto.lift:0,back=!big&&auto.lamps?(auto.lamps.tailL+auto.lamps.tailR)/2:1;
+ if(big)beam(7,state.x,1.19+snowH,state.z,state.yaw,3.75,.98,lift,snowU.headTint.value);else pair(7,state.x,.66+snowH,state.z,state.yaw,lift,snowU.headTint.value,auto.lamps);
+ ground.tail.value=(.2*lift+.6*snowU.braking.value)*(.05+.95*red)*(here?back:0);
  let best=null,d=1/0;
  for(const p of guests.values()){const q=(p.x-cam.position.x)**2+(p.z-cam.position.z)**2;if(p.auto.lift>.02&&q<d){d=q;best=p}}
- if(best&&!economy)beam(10,best.x,.66,best.z,best.yaw,2.12,.6,best.auto.lift,best.auto.effects.head);else G[43]=0;
+ if(best&&!economy)pair(10,best.x,.66,best.z,best.yaw,best.auto.lift,best.auto.effects.head,best.auto.lamps);else G[43]=0;
  G[63]=0;let near=8100;
  for(const b of forest){if(!b.visible)continue;const q=(b.position.x-cam.position.x)**2+(b.position.z-cam.position.z)**2;if(q<near){near=q;G[60]=b.position.x;G[61]=b.position.y;G[62]=b.position.z;G[63]=1}}
 }

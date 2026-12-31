@@ -2643,10 +2643,10 @@ function car(i,c,bare=false){
 function groundLights(parent,length,c){
  const head=new T.Color(c.headColor??0xfff1d2),neon=new T.Color(c.neon??0x25caff);
  const mat=new T.ShaderMaterial({
-  uniforms:{airG:{value:air.G},paintLight:{value:neon},headShade:{value:head},power:{value:0},beamOn:{value:0},extent:{value:length}},
+  uniforms:{airG:{value:air.G},paintLight:{value:neon},headShade:{value:head},power:{value:0},beamOn:{value:0},sides:{value:new T.Vector2(1,1)},extent:{value:length}},
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
   vertexShader:'varying vec2 p;void main(){p=vec2(position.x,-position.y-1.6);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:air.glsl+air.out+`varying vec2 p; uniform vec3 paintLight,headShade; uniform float power,beamOn,extent;
+  fragmentShader:air.glsl+air.out+`varying vec2 p; uniform vec3 paintLight,headShade; uniform float power,beamOn,extent;uniform vec2 sides;
    void main(){
     vec2 d=abs(p)-vec2(.79,extent-.18);
     float r=length(max(d,vec2(0.)));
@@ -2654,6 +2654,7 @@ function groundLights(parent,length,c){
     float f=-p.y-extent;
     float q=(abs(p.x)-.59)/(.36+max(f,0.)*.29);
     float cone=smoothstep(-.31,.1,f)*exp(-q*q)*exp(-abs(f)*.57)*(1.-smoothstep(2.4,4.,f));
+    cone*=mix(sides.x,sides.y,smoothstep(-.3-.12*max(f,0.),.3+.12*max(f,0.),p.x));
     gl_FragColor=vec4(airOut(sqrt(paintLight)*power*halo+sqrt(headShade)*beamOn*cone*.45),1.);
    }`});
  let mesh=shape(parent,new T.PlaneGeometry(5.8,10.22),mat,0,.063,-1.6,1,1,1);
@@ -2675,7 +2676,7 @@ function illuminate(o){
  e.bars.visible=e.enabled;e.strip.color.copy(e.neon).multiplyScalar(1.6);
  e.mesh.visible=e.enabled||o.lift>.02;
  e.mesh.material.uniforms.power.value=e.enabled?.95:0;
- e.mesh.material.uniforms.beamOn.value=o.lift;
+ e.mesh.material.uniforms.beamOn.value=o.lift;e.mesh.material.uniforms.sides.value.set(o.lamps?.L??1,o.lamps?.R??1);
  if(up)o.lens.color.copy(e.head).multiplyScalar(1.4);else o.lens.color.setHex(0xacb4ba);
  for(let halo of o.halos){halo.material.color.copy(e.head);halo.material.opacity=.83}
 }
@@ -2690,8 +2691,9 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  o.driver.visible=o!==auto||!walking;
  const to=o.headlights&&!(o===auto&&hoodUp())?1:0;
  o.lift=clamp(o.lift+clamp(to-o.lift,-dt*2.7,dt*2.7),0,1);
- for(let h of o.halos)h.visible=o.lift>.76;
- illuminate(o);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
+ // Разбитая фара не светит, последняя светит слабо. Первый ореол — левая фара.
+ const sides=[o.lamps?.L??1,o.lamps?.R??1];o.halos.forEach((h,i)=>h.visible=o.lift>.76&&sides[i%2]>0);
+ illuminate(o);if(o.lamps)o.halos.forEach((h,i)=>h.material.opacity*=sides[i%2]);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
 function collision(x,z,r){const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(village.blocks(x,z,r))return true;if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
 const freight10=group(scene),tires10=[],lamps10=[],coal10=0x202935;
 function truck10(){
@@ -3695,7 +3697,7 @@ function gauge911(c){
  faceTex.needsUpdate=true
 }
 function inside(ms,dt){
- cabin09();dashFrame45(dt);bonnetColor.color.copy(auto.paint.color);
+ cabin09();dashFrame45(dt);bonnetColor.color.copy(auto.paint.color);carParts.cabin(auto,carDamage());
  cockpitBonnet.rotation.x=auto.hood.rotation.x;
  cockpitBonnet.scale.z=[1,.98,.916,.872,1,.91,.94][save.index];
  // Мятый капот виден и из-за руля.
@@ -5053,12 +5055,16 @@ function moveCar(dt,a,d){
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
  for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
+ for(const h of hits)for(const e of h.events)torn07(auto,e);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
  return lost>.6
 }
+// Единое место, где деталь сорвало с крепления, она отлетела, разбилось стекло или фара. Что лежит в e — у tear() в crash.js.
+// Сюда подключаются обломки и звук. auto — чья деталь, из car().
+function torn07(auto,e){carParts.torn(auto,e)}
 // Единое место, где авария начинается и кончается, в том числе по R и в гараже. Сюда подключаются сцена, звук и камера.
 // Состояния — moves.stage: '' едет сама, 'loose' подбросило, 'crash' авария, 'lying' лежит и ждёт R. was — что было до этого.
 // run — запись аварии. run.flip — на какой секунде машина ложится на бок, −1 — не ложится. Что будет дальше, известно заранее:
@@ -5142,11 +5148,13 @@ const shaders03={
  },
  ready:m=>[...ren.properties.get(m).programs?.values()||[]].every(p=>p.isReady())
 };
+// На что падают обломки: снег у дороги рыхлый, в него они немного уходят.
+const ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z);
 // Повреждения на кузове: машина игрока и та, что стоит в гараже.
 function dents03(dt,now){
- if(!truckMode)dents.show(auto,carDamage(),moves,project&&projectKit?.parent===auto.root?projectKit:null);
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length)dents.show(stationary05,parked);
- dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03)
+ if(!truckMode){const c=carDamage(),{kit,wing}=cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null)}
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked)}
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07)
 }
 // Камера в салоне закреплена в машине и в ударе наклоняется вместе с ней.
 function hold03(){

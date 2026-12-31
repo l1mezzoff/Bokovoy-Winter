@@ -101,7 +101,7 @@ await withGame({w:960,h:540},async game=>{
   window.copy=o=>{let g=null;o.body.traverse(m=>{if(m.userData.common&&m.parent.parent===o.body)g=m.parent});return g?.visible?g:null};
   window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&m.name==='paint')out.push(...m.geometry.attributes.position.array)});return out};
   window.blow=(c,h)=>carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],panel:-1,...h});
-  window.whole=c=>{c.hits.length=0;for(const k in c.zones)c.zones[k]=0};
+  window.whole=c=>carCrash.mend(c);
  });
  await game.run('mskHour=()=>12');const tree=await game.run(lonely);
 

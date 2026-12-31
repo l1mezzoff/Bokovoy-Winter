@@ -1,0 +1,251 @@
+// Вид деталей, стёкол и фар: что болтается, чего уже нет, что под этим видно. Что именно случилось, решает расчёт:
+// carCrash.parts(c), carCrash.lamps(c) и c.lost. Здесь это только показано, поэтому тот же список ударов выглядит так же.
+//   carParts.torn(auto,e)   событие из h.events: сетка отлетевшей детали станет обломком в debris.js, стекло осыплется крошкой
+//   carParts.cabin(auto,c)  трещины лобового из салона, каждый кадр, пока смотрим из-за руля
+// Остальное зовёт dents.js: на каждую машину экрана у него своя Rig, она режет его сетки на детали и двигает их.
+'use strict';
+const carParts=(()=>{
+const T=THREE,clamp=(v,a,b)=>v<a?a:v>b?b:v,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+
+// ---------- Данные машин ----------
+// Другая машина — своя запись с тем же номером, что в carCrash.PARTS. Без записи машина только мнётся.
+// piece — какой детали принадлежит треугольник: p — номер панели из sedans-data.js, k — отделка или имя из sedanCar(),
+//   x, y, z — его место на целом кузове. Кроме имён из расчёта есть bowl и lens: чаша и линза фары, они остаются в машине.
+// hang — как висит деталь: to — куда уходит свободный край [от машины вбок, вверх, назад], turn — угол от едва сорванной до почти оторванной, рад.
+// guts — нутро под сорванными панелями: [материал, центр, размер, наклон], both — такое же справа, bar — балка бампера, z = at + bow·x².
+const CARS={0:{
+ piece(p,k,x,y,z){
+  const S=x<0?'L':'R',a=Math.abs(x);
+  if(k==='kitF')return'bumperF';if(k==='kitR'||k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate')||k.startsWith('sill'))return k;
+  switch(p){
+   case 15:return y<.585?'bumperF':k==='clear'||k==='amber'?'lamp'+S:k==='lens'?'lens'+S:a<.42&&(k==='black'||k==='chrome'||k==='silver')?'grille':k==='chrome'||k==='silver'?'bowl'+S:'';
+   case 14:return k==='lamp'?'tail'+S:y<.62&&!(k==='silver'&&y<.42)?'bumperR':'';
+   case 13:return'lid';case 16:return'hood';
+   case 1:case 2:return z<-1.735?(k==='paint'&&y<.69?'bumperF':a<.5&&z<-1.95?'grille':''):p===1?'wingL':'wingR';
+   case 5:case 6:return(z<.262?'doorF':'doorR')+(p===5?'L':'R');
+   case 9:case 10:return k==='glass'?(z<.28?'glassF':'glassR')+(p===9?'L':'R'):'';
+   case 8:return k==='glass'?'glassB':'';case 11:return'mirrorL';case 12:return'mirrorR'}
+  return''
+ },
+ hang:{
+  bumperF:{to:[0,-1,-.35],turn:[.05,.15]},bumperR:{to:[0,-1,.35],turn:[.05,.15]},hood:{to:[0,1,0],turn:[.045,.16]},lid:{to:[0,1,0],turn:[.12,.6]},
+  spoiler:{to:[0,1,.4],turn:[.06,.16]},grille:{to:[0,-.7,-1],turn:[.1,.3]},plateF:{to:[0,-1,0],turn:[.35,1.1]},plateR:{to:[0,-1,0],turn:[.35,1.1]},
+  mirror:{to:[.15,-1,0],turn:[.35,1]},sill:{to:[.3,-1,0],turn:[.035,.075]},wing:{to:[1,.1,0],turn:[.08,.26]},door:{to:[1,-.12,0],turn:[.05,.13]}},
+ guts:{
+  box:[['steel',[0,.725,-1.9],[1.1,.045,.055]],['steel',[0,.36,-1.88],[1.2,.05,.07]],['rad',[0,.55,-2.03],[.7,.42,.018]],['black',[0,.545,-1.8],[.74,.37,.05]],
+   ['steel',[0,.56,2.27],[1.36,.5,.02]],['raw',[0,.47,2.37],[1.24,.09,.045]],['black',[0,.4,1.85],[1.2,.02,.85]],['steel',[0,.62,1.52],[1.2,.5,.02]]],
+  both:[['steel',[.5,.45,-1.96],[.085,.1,.2]],['steel',[.5,.43,-1.45],[.08,.12,.95]],['steel',[.4,.55,-1.88],[.05,.36,.04]],['steel',[.575,.63,-1.38],[.018,.3,.92]],
+   ['black',[.58,.68,-1.83],[.3,.11,.08]],['steel',[.63,.755,-1.3],[.05,.03,.8],-.12],['black',[.7,.5,-1.79],[.16,.34,.02]],
+   ['steel',[.52,.44,2.3],[.08,.09,.16]],['steel',[.66,.6,1.95],[.016,.36,.66]],['black',[.6,.79,2.3],[.34,.1,.03]]],
+  bar:{y:.475,at:-2.085,bow:.16,half:.65},
+  wire:[['black',.022,[[-.3,.7,-1.82],[-.32,.78,-1.7],[-.2,.8,-1.55],[-.1,.76,-1.45]]]],
+  wires:[['black',.008,[[.46,.7,-1.86],[.52,.6,-1.95],[.6,.55,-1.93],[.66,.62,-1.86]]],['red',.0045,[[.48,.69,-1.87],[.56,.58,-1.98],[.63,.6,-1.9]]],['yellow',.0045,[[.45,.68,-1.88],[.5,.54,-1.99],[.58,.5,-1.96]]]]}
+}};
+// На каком месте удара это видно: 0 — касание, 1 — металл дошёл до конца.
+const WHEN={lamp:.12,crack:.35,glass:.4,loose:.6,lost:.97};
+
+// ---------- Материалы ----------
+// Одни на все машины, живут всегда: так их шейдеры собираются один раз.
+let stuff=null;
+function materials(){
+ if(stuff)return stuff;const std=(color,roughness,metalness,extra)=>new T.MeshStandardMaterial({color,roughness,metalness,envMap:ibl,envMapIntensity:.5,side:T.DoubleSide,...extra});
+ const fin=tex(256,256,(c,w,h)=>{c.fillStyle='#25282c';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=16){c.fillStyle='#0c0d0f';c.fillRect(0,y,w,6);c.strokeStyle='#50565c';c.lineWidth=1.4;c.beginPath();for(let x=0;x<=w;x+=4)c.lineTo(x,y+(x/4%2?7:15));c.stroke()}});fin.wrapS=fin.wrapT=T.RepeatWrapping;fin.anisotropy=4;fin.userData.keep=true;
+ const {behind}=dents.kit,guts={steel:std(0x33373c,.62,.55),raw:std(0x767c82,.5,.6),black:std(0x0b0c0e,.85,0),foam:std(0x24272b,.95,0),rad:std(0xffffff,.7,.35,{map:fin}),red:std(0x8c1f1a,.7,0),yellow:std(0xa8891c,.7,0)};
+ for(const k in guts)guts[k]=behind(guts[k],.045);
+ // bowl — чаша без стекла, dead — погасшая линза, tail — остатки красного пластика.
+ return stuff={guts,bowl:std(0x2b2e33,.5,.45),dead:std(0x1b1e21,.35,.2),tail:std(0x4a0a0e,.35,.05,{envMapIntensity:.7})}
+}
+// Паутина. at.xy — середина, z — радиус, w — белёсость. Лучи неровные, кольца из прямых отрезков.
+const WEB=`
+uniform vec4 crackAt[3];
+float kH(float n){return fract(sin(n*91.345)*47453.5453);}
+vec2 web(vec2 p,vec4 at){
+ if(at.z<=0.)return vec2(0.);vec2 d=p-at.xy;float r=length(d),th=atan(d.y,d.x)/6.28318+.5;
+ float N=17.,id=floor(th*N),f=th*N-id,seed=at.x*3.7+at.y*9.1;
+ float a0=(kH(id+seed)-.5)*.75,a1=(kH(mod(id+1.,N)+seed)-.5)*.75;f=(f-a0*.5)/(1.+.5*(a1-a0));float wob=(cN(vec3(p*9.,seed))-.5)*.35*smoothstep(.02,.4,r);f+=wob;
+ float edge=min(abs(f),abs(1.-f))*6.28318*r/N,reach=at.z*(.45+.9*kH(id*3.1+seed)),px=max(.0022,fwidth(r)*1.1);
+ float line=(1.-smoothstep(px*.27,px,edge))*step(r,reach);
+ float bend=cos((f-.5)*6.28318/N*.95),q=r*bend*(1.+.12*(kH(id+seed*2.)-.5)),ring=0.;
+ for(int i=1;i<9;i++){float R=at.z*.075*float(i)*(1.+.09*float(i))*(.8+.4*kH(float(i)*5.3+id*.7+seed));ring=max(ring,(1.-smoothstep(px*.23,px*.9,abs(q-R)))*step(kH(float(i)*2.7+id*9.1+seed),1.1-float(i)*.085));}
+ ring*=step(r,at.z*.95);
+ float haze=at.w*(exp(-r*r/(at.z*at.z*.03))+.38*exp(-r*r/(at.z*at.z*.16)))*(.55+.75*cN(vec3(p*150.,1.)));
+ float fine=step(.78,cN(vec3(p*vec2(230.),3.)))*exp(-r*r/(at.z*at.z*.05))*at.w;
+ return vec2(max(line,ring),clamp(haze+fine*.5,0.,1.));
+}
+vec2 webs(vec2 p){vec2 w=vec2(0.);for(int i=0;i<3;i++)w=max(w,web(p,crackAt[i]));return w;}
+`;
+// Плоскость лобового: x — вдоль, y — вверх по стеклу от нижнего края, метры. Место стекла берётся из данных расчёта.
+const pane=i=>{const at=carCrash.PARTS[i].screen.at,lo=at.reduce((a,b)=>b[1]<a[1]?b:a),hi=at.reduce((a,b)=>b[1]>a[1]?b:a),dy=hi[1]-lo[1];return{y:lo[1],k:Math.hypot(dy,hi[2]-lo[2])/dy,h:Math.hypot(dy,hi[2]-lo[2])}};
+const fill=(list,i,cracks)=>{const q=pane(i);list.forEach((v,n)=>{const c=cracks[n];if(c)v.set(c.p[0],(c.p[1]-q.y)*q.k,c.r,c.haze);else v.set(0,0,0,0)})};
+function screenGlass(src,i,at){
+ const m=src.clone(),q=pane(i),{GLSL}=dents.kit;m.onBeforeCompile=s=>{s.uniforms.crackAt={value:at};
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 rest;varying vec3 vRest;').replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=rest;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRest;float gC,gH;'+GLSL+WEB)
+  .replace('#include <color_fragment>',`#include <color_fragment>
+   {vec2 w=webs(vec2(vRest.x,(vRest.y-${q.y.toFixed(3)})*${q.k.toFixed(3)}));gC=w.x;gH=w.y;float t=max(gC*.85,gH*.75);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.86,.87),t);diffuseColor.a=mix(diffuseColor.a,.93,t);}`)
+  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,max(gC,gH));')};
+ m.customProgramCacheKey=()=>'parts-screen'+q.y+q.k;return m
+}
+// Та же паутина из-за руля. У водителя середина обзора чистая: за стеклом видно дорогу, а трещины остаются по краям.
+let inner=null;const innerAt=[new T.Vector4(),new T.Vector4(),new T.Vector4()];
+function inside(){
+ if(inner)return inner;const g=new T.BufferGeometry(),P=[],U=[],F=[],n=10;
+ for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){const v=j/n,u=i/n*2-1;P.push(u*(.80-.13*v),-.24+.545*v,-1.13+.47*v);U.push(u*(.76-.13*v),v);if(i<n&&j<n){const a=j*(n+1)+i;F.push(a,a+1,a+n+1,a+1,a+n+2,a+n+1)}}
+ g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setIndex(F);
+ inner=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{crackAt:{value:innerAt},eyeX:{value:.4},high:{value:.78},light:{value:1}},
+  vertexShader:'uniform float high;varying vec2 p;void main(){p=vec2(uv.x,uv.y*high);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform float eyeX,light,high;varying vec2 p;'+dents.kit.GLSL+WEB+`void main(){vec2 w=webs(p);
+   float free=smoothstep(.82,1.45,length((p-vec2(eyeX*.9,high*.5))/vec2(.40,.33)));float a=max(w.x*.7,w.y*.6)*free;if(a<.01)discard;gl_FragColor=vec4(vec3(.8,.86,.88)*light,a);}`}));
+ inner.renderOrder=9;inner.frustumCulled=false;inner.visible=false;inner.userData.cabin=true;return inner
+}
+function cabin(auto,c){
+ const list=carCrash.PARTS[c.i]?.screen?carCrash.parts(c).cracks:[];if(!list.length){if(inner)inner.visible=false;return}
+ const m=inside(),u=m.material.uniforms;if(!m.parent)interior.add(m);m.visible=true;fill(innerAt,c.i,list);u.eyeX.value=auto.driver.position.x;u.high.value=pane(c.i).h;u.light.value=.16+.84*day12.value
+}
+
+// ---------- Нутро ----------
+// Простые тёмные детали там, где под панелями пусто. Возвращает {материал: {P, F}}.
+function insides({box=[],both=[],bar,wire=[],wires=[]}){
+ const sets={},put=(k,g)=>{const o=sets[k]??={P:[],F:[]},b=o.P.length/3;for(const v of g.attributes.position.array)o.P.push(v);for(const v of g.index.array)o.F.push(v+b);g.dispose()};
+ const cube=(k,[x,y,z],[w,h,d],rx=0,ry=0)=>{const g=new T.BoxGeometry(w,h,d,Math.ceil(w/.14),h>.3?3:1,Math.ceil(d/.16));g.rotateX(rx);g.rotateY(ry);g.translate(x,y,z);put(k,g)},tube=(k,r,l,s=1)=>put(k,new T.TubeGeometry(new T.CatmullRomCurve3(l.map(p=>V(p[0]*s,p[1],p[2]))),14,r,5,false));
+ for(const q of box)cube(...q);for(const l of wire)tube(...l);
+ for(const s of [-1,1]){for(const [k,[x,y,z],...q] of both)cube(k,[x*s,y,z],...q);for(const l of wires)tube(...l,s)}
+ if(bar)for(let i=-3;i<=3;i++){const x=i*bar.half/3.5,z=bar.at+bar.bow*x*x,t=-Math.atan(2*bar.bow*x),w=bar.half/3.4;cube('raw',[x,bar.y,z],[w,.1,.045],0,t);cube('foam',[x,bar.y,z-.04],[w,.075,.04],0,t)}
+ return sets
+}
+
+// ---------- Детали одной машины ----------
+const BALL=new T.Sphere(V(0,.7,0),3.4),bufferOf=(l,n)=>new T.BufferAttribute(n>65535?Uint32Array.from(l):Uint16Array.from(l),1),quat=new T.Quaternion(),mx=new T.Matrix4(),axis=V();
+const rigs=new WeakMap();
+class Rig{
+ // L — Look из dents.js: его сетки, кузов и повреждения.
+ constructor(L){
+  Object.assign(this,{L,view:CARS[L.c.i],data:carCrash.PARTS[L.c.i],cut:new Map(),nest:{},gone:new Set(),cuts:new Map(),spare:[],todo:[],told:[],key:'',crackAt:[new T.Vector4(),new T.Vector4(),new T.Vector4()]});rigs.set(L.auto,this)
+ }
+ // Готовит всё до удара: что какой детали принадлежит, нутро, лобовое, материалы битых фар.
+ // tail — добавить в копию машины кусок с привязкой к металлу, bondOf — привязка из запаса модели.
+ *dress(M,tail,bondOf){
+  const {L,view}=this;if(!view||!this.data)return;const store=M.pieces??=new Map(),mats=materials(),own=m=>{L.own.push(m);return m};
+  this.guts=new T.Group();this.guts.visible=false;L.root.add(this.guts);const from=L.meshes.length;
+  for(const [k,o] of Object.entries(M.guts??=insides(view.guts))){tail('guts'+k,yield* bondOf('guts'+k,()=>({...o,mode:'field',cut:.12,uvOf:k==='rad'?(x,y)=>[x*5,y*5]:null})),mats.guts[k],-1,'guts');yield}
+  for(const m of L.meshes.slice(from))this.guts.add(m);
+  // Место на целом кузове: у листов оно в самой сетке, у остального — в привязке.
+  const bonds=new Map(L.tails.map(a=>[a.position,a.t.b]));
+  for(const m of L.meshes.slice(0,from)){
+   const {geometry:g,userData:u}=m,b=bonds.get(g.attributes.position),R=b?b.R:g.attributes.rest.array,ix=g.index?.array,key=u.key;let sets=store.get(key);
+   if(!sets){
+    sets=new Map();const n=ix?ix.length:R.length/3;for(let q=0;q<n;q+=3){const a=(ix?ix[q]:q)*3,b=(ix?ix[q+1]:q+1)*3,c=(ix?ix[q+2]:q+2)*3,id=view.piece(u.panel,m.name,(R[a]+R[b]+R[c])/3,(R[a+1]+R[b+1]+R[c+1])/3,(R[a+2]+R[b+2]+R[c+2])/3);let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(a/3,b/3,c/3)}
+    for(const [id,l] of sets)sets.set(id,bufferOf(l,R.length/3));store.set(key,sets)
+   }
+   u.sets=sets;u.off=new Set();u.index=g.index;for(const id of sets.keys())if(id){if(!this.cut.has(id))this.cut.set(id,[]);this.cut.get(id).push(m)}
+   if(u.panel===7&&m.name==='glass'&&this.data.screen){m.material=own(screenGlass(m.material,L.c.i,this.crackAt));g.setAttribute('rest',b.common.rest??=new T.BufferAttribute(b.R,3));u.common.push('rest')}
+   yield
+  }
+  // Гнёзда для висящих деталей: ось в креплении, внутри — оси кузова. Порядок всегда один.
+  for(const [id,o] of Object.entries(this.data.parts)){const g=new T.Group(),inner=new T.Group();g.add(inner);this.nest[id]={id,o,g,inner,home:this.cut.get(id)?.some(m=>m.userData.panel===16)?L.hood:L.root,on:false,a:0,w:0,goal:0,axis:V(0,0,1)};this.nest[id].home.add(g)}
+  this.dim=own(new T.MeshBasicMaterial({color:0xffffff}));
+  // Этих материалов на машине ещё нет, а в миг удара собирать шейдеры некогда.
+  const dot=new T.BufferGeometry();dot.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));dot.setAttribute('normal',new T.BufferAttribute(new Float32Array(9),3));
+  this.spare=[mats.bowl,mats.dead,mats.tail,this.dim].map(m=>new T.Mesh(dot,m));this.spare.push(...debris.models());if(this.data.screen)this.spare.push(inside())
+ }
+ // Один кадр до удара: всё, что появится потом, уже побывало в видеокарте.
+ warm(on){if(!this.guts)return;this.guts.visible=on||this.bare();const l=this.spare.slice(0,4);for(const m of l)if(on)this.L.root.add(m);else m.removeFromParent()}
+ // Нужно ли нутро.
+ bare(){return this.gone.size>0||Object.values(this.nest).some(n=>n.on)}
+ // Убирает треугольники деталей с сетки кузова.
+ trim(m){
+  const {sets,off,index}=m.userData,g=m.geometry;if(!off.size){g.setIndex(index);m.visible=true;return}
+  const left=[...sets].filter(([id])=>!off.has(id)).map(e=>e[1].array),n=left.reduce((a,l)=>a+l.length,0);m.visible=n>0;if(!n)return;
+  const all=new left[0].constructor(n);let at=0;for(const l of left){all.set(l,at);at+=l.length}g.setIndex(new T.BufferAttribute(all,1))
+ }
+ // Вырезает деталь из кузова и отдаёт её сетки. Точки у них общие с кузовом, поэтому деталь мнётся дальше вместе с ним.
+ take(id){
+  if(this.cuts.has(id))return this.cuts.get(id);const out=[];this.cuts.set(id,out);for(const m of this.cut.get(id)||[]){if(m.userData.off.has(id))continue;m.userData.off.add(id);this.trim(m);
+   const g=new T.BufferGeometry();for(const [k,a] of Object.entries(m.geometry.attributes))g.setAttribute(k,a);g.setIndex(m.userData.sets.get(id));g.boundingSphere=BALL;
+   const q=new T.Mesh(g,m.material);q.name=m.name;q.castShadow=m.castShadow;q.renderOrder=m.renderOrder;q.userData={panel:m.userData.panel,common:[],part:id};out.push(q)}
+  return out
+ }
+ // Деталь повисла: переезжает в своё гнездо вместе с тем, что на ней держится.
+ seat(id,home){
+  const n=this.nest[id];if(!n){for(const m of this.take(id))home.add(m);return}
+  if(!n.on){n.on=true;for(const m of this.take(id))n.inner.add(m)}
+  if(n.g.parent!==home)home.add(n.g);for(const w of n.o.with||[])if(!this.gone.has(w))this.seat(w,n.inner)
+ }
+ hang(id,{k,hold},still){
+  const n=this.nest[id],q=this.view.hang[id]||this.view.hang[id.replace(/[FR]?[LR]$/,'')]||{to:[0,-1,0],turn:[.05,.2]};if(this.gone.has(id)||!this.cut.has(id))return;
+  this.seat(id,n.g.parent);n.goal=q.turn[0]+(q.turn[1]-q.turn[0])*k;n.swing=true;
+  const c=n.o.at.reduce((a,p)=>a.map((v,e)=>v+p[e]/n.o.at.length),[0,0,0]),side=Math.sign(c[0])||0;
+  // Свободный край уходит в сторону to: ось поперёк него.
+  axis.set(c[0]-hold[0],c[1]-hold[1],c[2]-hold[2]);n.axis.copy(axis.cross(V((Math.abs(c[0])>.2?side:0)*q.to[0],q.to[1],q.to[2]))).normalize();n.hold=hold;
+  if(still){n.a=n.goal;n.w=0}this.pin(n)
+ }
+ // Гнездо стоит в креплении, а оно уехало вместе с металлом.
+ pin(n){const p=n.hold?carCrash.dented({i:this.L.c.i,hits:this.L.metal.done},n.hold):[0,0,0];n.g.position.set(...p);n.inner.position.set(-p[0],-p[1],-p[2]);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
+ // Детали больше нет. told — событие расчёта: по нему сетка улетает обломком. Без него деталь потеряна давно.
+ drop(id,told){
+  if(this.gone.has(id))return;const n=this.nest[id],all=[id,...(n?.o.with||[]).filter(w=>!this.gone.has(w)&&!this.data.glass[w])],body=this.L.auto.body,out=[];
+  // Стекло снятой двери держалось в ней.
+  for(const w of n?.o.with||[])if(this.data.glass[w])this.smash(w,null);
+  for(const w of all)for(const m of this.take(w)){if(m.parent)m.updateWorldMatrix(true,false);out.push([m,m.parent?m.matrixWorld.clone():null])}
+  for(const w of all){this.gone.add(w);const q=this.nest[w];if(q){q.on=q.swing=false;q.hold=null}}
+  if(told&&out.length){body.updateWorldMatrix(true,false);debris.add({part:id,m:n?.o.m||1,event:told,body:body.matrixWorld,meshes:out.map(([m,M])=>({geometry:m.geometry,material:m.material,name:m.name,castShadow:m.castShadow,renderOrder:m.renderOrder,matrix:M||body.matrixWorld}))})}
+  for(const w of all)this.free(w)
+ }
+ // Вырезанные сетки больше не нужны. Общие точки остаются кузову.
+ free(id){for(const m of this.cuts.get(id)||[]){m.removeFromParent();const g=m.geometry;g.index=null;for(const k in g.attributes)g.deleteAttribute(k);g.dispose()}this.cuts.set(id,[])}
+ // Стекло высыпалось, фара разбилась.
+ smash(id,told){
+  if(this.gone.has(id))return;this.gone.add(id);const front=/^lamp/.test(id),S=id.slice(-1),{bowl,tail}=materials(),body=this.L.auto.body;
+  if(told){body.updateWorldMatrix(true,false);debris.shatter(front?'clear':id[0]==='g'?'glass':'red',told,body.matrixWorld)}
+  if(/^tail/.test(id)){for(const m of this.take(id)){this.L.root.add(m);m.material=tail;
+   // Часть пластика выпала: какая — зависит только от места.
+   const at=m.geometry.attributes.position,ix=m.geometry.index.array,P=this.L.tails.find(a=>a.position===at).t.b.R,left=[];
+   for(let q=0;q<ix.length;q+=3){const a=ix[q]*3;if(carCrash.noise(P[a]*11,P[a+1]*11,P[a+2]*11,5)>-.02)left.push(ix[q],ix[q+1],ix[q+2])}m.geometry.setIndex(bufferOf(left,P.length/3))}return}
+  this.take(id);this.free(id);if(front)for(const m of this.take('bowl'+S)){this.L.root.add(m);m.material=bowl}
+ }
+ // Линзы разбитых фар: погасла или ещё тлеет.
+ lens({L:l,R:r}){for(const [S,k] of [['L',l],['R',r]])if(k!==1)for(const m of this.take('lens'+S)){if(!m.parent)this.L.root.add(m);m.material=k>0?this.dim:materials().dead}}
+ // Чего не хватает на экране против списка расчёта.
+ plan(){
+  const {c}=this.L,now=carCrash.parts(c),lamps=carCrash.lamps(c),out=[],lost=new Set(c.lost);for(const id of c.lost)for(const w of this.data.parts[id]?.with||[])lost.add(w);
+  const add=(at,run)=>out.push({at,run}),told=(id,what)=>this.told.find(e=>e.part===id&&e.what===what);
+  if([...lost].some(id=>/^lamp/.test(id)))add(WHEN.lamp,()=>this.lens(lamps));
+  for(const id of lost){if(this.gone.has(id))continue;if(this.data.glass[id])add(id[0]==='g'?WHEN.glass:WHEN.lamp,()=>this.smash(id,told(id,'broken')));else if(this.data.parts[id])add(WHEN.lost,()=>this.drop(id,told(id,'lost')))}
+  add(WHEN.crack,()=>fill(this.crackAt,c.i,now.cracks));
+  // Порядок как в данных: тогда и копия после перекраски собирается так же.
+  for(const id of Object.keys(this.data.parts))if(now.loose[id])add(WHEN.loose,()=>this.hang(id,now.loose[id],this.still));
+  this.todo=out.sort((a,b)=>a.at-b.at);this.age=0;for(const n of Object.values(this.nest))if(n.on)this.pin(n)
+ }
+ // k — насколько металл дошёл до новой формы, quiet — показать всё сразу и без обломков.
+ step(dt,k,quiet){
+  if(!this.guts)return;const {c}=this.L,key=c.hits.length+'|'+c.lost.length+'|'+(c.hits.at(-1)?.seed??0);if(key!==this.key){this.key=key;if(quiet)this.told=[];this.plan()}
+  if(this.todo.length){
+   this.still=quiet;this.age+=dt;const from=performance.now();while(this.todo.length&&(quiet||k>=this.todo[0].at||this.age>.3)){this.todo.shift().run();if(!quiet&&performance.now()-from>2)break}
+   this.guts.visible=this.bare();if(!this.todo.length)this.told=[]
+   // Мотор у машины без проекта — в отсеке, который игра показывает только под открытым капотом.
+   if(this.gone.has('hood')&&!this.L.kit&&this.L.auto.bay)this.L.auto.bay.visible=true
+  }
+  this.dim.color.copy(this.L.auto.lens.color).multiplyScalar(.45);
+  // Висящее качается: на ходу его треплет ветром и кочками, на месте оно успокаивается.
+  const v=Math.min(30,Math.hypot(state.v,state.side))*(this.L.auto===auto?1:0);
+  for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h*2/2;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
+ }
+ // Капот для сцены салона: висит так же, как на кузове; без капота видно нутро. holder — группа с осью в петлях.
+ cabin(group){
+  const gone=this.gone.has('hood'),n=this.nest.hood,{L}=this,key=gone?'без капота'+this.gone.has('wingL')+this.gone.has('wingR'):'капот';group.quaternion.copy(n?.on?n.g.quaternion:quat.identity());
+  if(group.userData.key===key)return;group.userData.key=key;for(const q of [...group.children])q.removeFromParent();
+  for(const m of L.meshes)if(gone?m.visible&&(m.userData.panel===-1||m.userData.panel===1||m.userData.panel===2):m.userData.panel===16){const q=new T.Mesh(m.geometry,m.material);q.frustumCulled=false;q.position.copy(L.hood.position);group.add(q)}
+ }
+ // Машину отремонтировали: всё на месте.
+ reset(){
+  if(!this.guts)return;const {L}=this;for(const id of this.cuts.keys())this.free(id);this.cuts.clear();
+  for(const m of L.meshes)if(m.userData.off?.size){m.userData.off.clear();this.trim(m)}
+  for(const n of Object.values(this.nest)){n.on=n.swing=false;n.hold=null;n.a=n.w=0;n.g.quaternion.identity();if(n.g.parent!==n.home)n.home.add(n.g)}
+  this.gone.clear();this.todo=[];this.told=[];this.key='';this.guts.visible=false;for(const v of this.crackAt)v.set(0,0,0,0);if(this.L.auto.bay)this.L.auto.bay.visible=false
+ }
+ release(){this.reset();for(const m of this.spare)if(m!==inner&&!debris.models().includes(m))m.removeFromParent();rigs.delete(this.L.auto)}
+}
+// Детали успеют показать себя, только если копия машины уже на экране.
+function torn(auto,e){const r=rigs.get(auto);if(r?.guts)r.told.push(e)}
+return{Rig,torn,cabin}
+})();

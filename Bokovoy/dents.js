@@ -519,18 +519,21 @@ function* drill({metal:{M,tails}}){
 let DOT=null;
 class Look{
  // ready — копия собрана; linked — и шейдеры её готовы, можно показывать; busy — металл посчитан наполовину; quiet — удары из прошлого, показать сразу.
- constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,shown:false,busy:false,quiet:true,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.job=this.prepare()}
+ // rig — детали, стёкла и нутро, см. parts.js.
+ constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,shown:false,busy:false,quiet:true,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
  *prepare(){
   this.own.push(this.paint=worn(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
-  yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true)}
+  yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true);if(this.metal.done.length===this.c.hits.length)this.rig.step(0,1,true)}
  }
  // Шейдеры собираются в фоне до двух секунд. Показать копию раньше — кадр встанет и будет их ждать.
  // Дольше всех собирается краска, форма кузова ей не нужна, поэтому она начинает первой.
  link(gpu,end){
   if(!this.ready){if(this.paint&&!this.begun){this.begun=true;gpu.start(new T.Mesh(DOT??=new T.BufferGeometry(),this.paint),true)}return}
-  if(!this.queue){const seen=new Set();this.queue=this.meshes.filter(m=>{const id=m.material.id+(m.userData.panel===16?'к':'');return !seen.has(id)&&seen.add(id)})}
-  while(this.queue.length&&performance.now()<end){const m=this.queue.shift();gpu.start(m,m.userData.panel===16)}
-  this.linked=!this.queue.length&&this.meshes.every(m=>gpu.ready(m.material))
+  // Капот и то, что под ним, видно и из салона.
+  const all=[...this.meshes,...this.rig.spare],cabin=m=>m.userData.panel===16||m.userData.panel===-1||m.userData.cabin;
+  if(!this.queue){const seen=new Set();this.queue=all.filter(m=>{const id=m.material.id+(cabin(m)?'к':'');return !seen.has(id)&&seen.add(id)})}
+  while(this.queue.length&&performance.now()<end){const m=this.queue.shift();gpu.start(m,cabin(m))}
+  this.linked=!this.queue.length&&all.every(m=>gpu.ready(m.material))
  }
  // Собирает копию машины из мятых сеток. Обычные части пока видны, копия ждёт первого удара.
  *dress(M){
@@ -542,12 +545,12 @@ class Look{
   const own=m=>{this.own.push(m);return m},{paint}=this,{K}=metal;
   for(const [q,p] of M.parts.entries()){
    const common=p.common??={rest:still(p.rest,3),restN:still(M.base.N[q],3)},a=this.skin[q]={position:live(K.P[q].slice(),3),normal:live(K.N[q].slice(),3),wear:live(K.wear[q].slice(),1),cave:live(K.cave[q].slice(),1),scar:live(metal.scar[q],3)};
-   this.mesh(a,common,null,paint,p.panel===16?hood:root,p.panel,'paint');yield
+   this.mesh(a,common,null,paint,p.panel===16?hood:root,p.panel,'paint',p.name);yield
   }
   const tail=(key,b,mat,panel,name)=>{
    const painted=mat===auto.paint,t=metal.tail(key,b,painted);t.update(metal.fields);const c=b.common??={index:still(b.F,1),uv:b.uv&&new T.Float32BufferAttribute(b.uv,2)},a={position:live(t.X.slice(),3),normal:live(t.N.slice(),3)},common={};
    if(b.uv)common.uv=c.uv;if(painted){a.scar=live(t.scar,3);common.wear=common.cave=c.none??=still(new Float32Array(b.n),1);common.rest=c.rest??=still(b.R,3);common.restN=c.restN??=still(normals(b.R,b.F,new Float32Array(b.n*3)),3)}
-   this.tails.push({t,key,...a});this.mesh(a,common,c.index,painted?paint:mat,panel===16?hood:root,panel,name)
+   this.tails.push({t,key,...a});this.mesh(a,common,c.index,painted?paint:mat,panel===16?hood:root,panel,name,key)
   };
   for(const b of M.small){tail(b.key,b,auto.paint,b.panel,'paint');yield}
   for(const b of M.trim){tail(b.key,b,b.under?own(behind(ms[b.finish],.05)):ms[b.finish],b.panel,b.finish);yield}
@@ -570,12 +573,12 @@ class Look{
    }
   }
   const shift=()=>({from:[0,0,0],to:[0,0,0],now:[0,0,0]});this.wheels=auto.wheels.map(({mount:o})=>({o,x:o.position.x,z:o.position.z,a:o.rotation.z,...shift()}));this.halos=auto.halos.map(o=>({o,p:o.position.clone(),...shift()}));
-  this.lean();this.ease(1);squeeze(this);body.add(root);auto.hood.add(hood);keep??=this.own
+  this.lean();this.ease(1);squeeze(this);yield* this.rig.dress(M,tail,bondOf);body.add(root);auto.hood.add(hood);keep??=this.own
  }
- // a — свои массивы, common — общие для всех машин этой модели.
- mesh(a,common,index,mat,parent,panel,name){
+ // a — свои массивы, common — общие для всех машин этой модели, key — имя куска в заготовке модели.
+ mesh(a,common,index,mat,parent,panel,name,key){
   const g=new T.BufferGeometry();for(const [k,v] of [...Object.entries(a),...Object.entries(common)])g.setAttribute(k,v);if(index)g.setIndex(index);g.boundingSphere=BALL;
-  const m=new T.Mesh(g,mat);m.name=name;m.castShadow=!mat.transparent&&name!=='gap';if(mat.transparent)m.renderOrder=1;Object.assign(m.userData,{panel,common:Object.keys(common)});parent.add(m);this.meshes.push(m)
+  const m=new T.Mesh(g,mat);m.name=name;m.castShadow=!mat.transparent&&name!=='gap';if(mat.transparent)m.renderOrder=1;Object.assign(m.userData,{panel,key,common:Object.keys(common)});parent.add(m);this.meshes.push(m)
  }
  // До первого удара видна обычная машина.
  show(on){if(this.shown===on)return;this.shown=on;this.root.visible=this.hood.visible=on;for(const m of this.old)m.visible=!on}
@@ -600,7 +603,7 @@ class Look{
   // Вмятина из прошлого появляется сразу целиком: пока не сошлось всё, видна прежняя машина.
   if(!this.quiet)this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
   if(deep){this.lean();if(!flow.on)this.ease(1);squeeze(this);yield;for(const a of this.tails){if(a.t.update(metal.fields)){this.pour(a.position,a.t.X);this.pour(a.normal,a.t.N)}yield}}
-  this.show(true);this.busy=this.quiet=false
+  this.show(true);if(this.quiet)this.rig.step(0,1,true);this.busy=this.quiet=false
  }
  sheet(q){const {K}=this.metal,a=this.skin[q];this.pour(a.position,K.P[q]);this.pour(a.normal,K.N[q]);this.pour(a.wear,K.wear[q]);this.pour(a.cave,K.cave[q])}
  pour(a,to){
@@ -608,7 +611,12 @@ class Look{
   let b=flows.get(a);if(!b)flows.set(a,b={from:new Float32Array(to.length),to:new Float32Array(to.length)});b.from.set(a.array);b.to.set(to);w.list.add(a);w.was=-1
  }
  step(dt){
-  this.paint?.color.copy(this.auto.paint.color);const w=this.flow;if(!w.on)return;w.t+=dt;const {h,s0,D}=w.f,p=this.m?pressed(this.m,h):undefined;let over=0;
+  this.paint?.color.copy(this.auto.paint.color);this.flowing(dt);
+  // Деталь отрывается, когда металл под ней уже дошёл до своего места.
+  if(this.shown&&!this.busy&&!this.job&&this.metal.done.length===this.c.hits.length)this.rig.step(dt,this.flow.on?this.flow.k:1)
+ }
+ flowing(dt){
+  const w=this.flow;if(!w.on)return;w.t+=dt;const {h,s0,D}=w.f,p=this.m?pressed(this.m,h):undefined;let over=0;
   if(p===undefined){const x=Math.min(1,w.t/PRESS);w.k=w.led?1:Math.max(w.k,x*(2-x))}
   else{
    // Металл трогается, когда препятствие дошло до него, прогибается глубже вмятины и немного отыгрывает назад.
@@ -622,7 +630,7 @@ class Look{
  follow(){
   if(!this.linked||this.job)return;const l=this.c.hits,{metal,flow}=this,d=metal.done;let n=0;while(n<d.length&&n<l.length&&(d[n]===l[n]||d[n].seed===l[n].seed&&d[n].depth===l[n].depth))n++;
   if(n<d.length){
-   metal.reset();flow.on=false;flow.list.clear();this.quiet=true;this.skin.forEach((a,q)=>{this.sheet(q);a.scar.needsUpdate=true});for(const a of this.tails){this.pour(a.position,a.t.X);this.pour(a.normal,a.t.N);if(a.scar)a.scar.needsUpdate=true}
+   metal.reset();this.rig.reset();flow.on=false;flow.list.clear();this.quiet=true;this.skin.forEach((a,q)=>{this.sheet(q);a.scar.needsUpdate=true});for(const a of this.tails){this.pour(a.position,a.t.X);this.pour(a.normal,a.t.N);if(a.scar)a.scar.needsUpdate=true}
    squeeze(this);this.lean();this.ease(1);if(!l.length)this.show(false);n=0
   }
   if(l.length>n)this.job=this.react(l.slice(n));else this.quiet=false
@@ -630,7 +638,7 @@ class Look{
  release(){
   // У начатого удара металл уже не тот, что в списке: в следующий раз его считают заново.
   if(this.busy)metals.delete(this.c);this.job=null;looks.delete(this.auto);if(keep!==this.own)for(const m of this.own)m.dispose();if(!this.root)return;
-  this.show(false);if(this.wheels){for(const w of [...this.wheels,...this.halos])w.from=w.to=[0,0,0];this.ease(1)}this.cabin?.removeFromParent();
+  this.show(false);this.rig.release();if(this.wheels){for(const w of [...this.wheels,...this.halos])w.from=w.to=[0,0,0];this.ease(1)}this.cabin?.removeFromParent();
   // Общие массивы остаются в видеокарте. Первый набор материалов тоже: пока он жив, шейдеры не собираются заново.
   for(const {geometry:g,userData:{common}} of this.meshes){g.index=null;for(const k of common)g.deleteAttribute(k);g.dispose()}
   this.root.removeFromParent();this.hood.removeFromParent()
@@ -664,13 +672,12 @@ const ready=auto=>!!looks.get(auto)?.linked;
 // Разницы не видно, пока машина цела. Если есть непоказанные удары, копию не трогаем: она мятая наполовину.
 function warm(auto){
  const L=looks.get(auto);if(!L?.linked||L.job||L.warm>1||L.c.hits.length!==L.metal.done.length)return;L.warm++;
- if(L.warm===1&&!L.shown)L.show(true);else if(L.warm>1&&!L.metal.done.length&&!L.busy)L.show(false);else return;for(const m of L.meshes)m.frustumCulled=L.warm>1
+ if(L.warm===1&&!L.shown)L.show(true);else if(L.warm>1&&!L.metal.done.length&&!L.busy)L.show(false);else return;L.rig.warm(L.warm===1);for(const m of L.meshes)m.frustumCulled=L.warm>1
 }
 // Мятый капот перед лобовым стеклом. holder — место капота в сцене салона, его ось — петли. Возвращает, нужен ли он там.
 function bonnet(auto,holder){
  const L=looks.get(auto);if(!L?.ready)return false;
- if(!L.cabin){L.cabin=new T.Group();for(const m of L.meshes)if(m.userData.panel===16){const q=new T.Mesh(m.geometry,m.material);q.frustumCulled=false;q.position.copy(L.hood.position);L.cabin.add(q)}}
- if(L.cabin.parent!==holder)holder.add(L.cabin);return L.cabin.visible=L.shown&&L.c.zones.front>0
+ L.cabin??=new T.Group();L.rig.cabin(L.cabin);if(L.cabin.parent!==holder)holder.add(L.cabin);return L.cabin.visible=L.shown&&(L.c.zones.front>0||L.rig.gone.has('hood'))
 }
 // Продавленная крыша или дверь теснит водителя: k — его борт, side — насколько сдвинуть внутрь, sit — насколько сползает, a — наклон.
 // Простая фигура, что сидит в чужих машинах, пригибается здесь же, фигуру игрока двигает actor13().
@@ -684,6 +691,8 @@ function squeeze(L){
  man.rotation.set(-g.a*.55,0,g.a*.8*k);const hip=new T.Vector3(0,.72,0);man.position.copy(hip).sub(hip.clone().applyEuler(man.rotation)).add(hip.set(-k*side,-sit,0))
 }
 return{show,frame,release,ready,warm,bonnet,duck,
+ // Для parts.js: шум для шейдеров и материал, который рисуется чуть дальше, чем лежит.
+ kit:{GLSL,behind},
  // Без экрана, для проверок: заготовка модели и металл одной машины.
  build:(i,source)=>finish(build(i,source)),metal:M=>new Metal(M),finish}
 })();
