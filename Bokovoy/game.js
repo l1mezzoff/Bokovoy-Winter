@@ -860,7 +860,7 @@ function pressSnow(time){
  const rub=rubbed.map(d=>Math.min(60,22*d/Math.max(len,.052)));rubbed=[0,0];
  for(let i=1;i<=n;i++){
   const t=i/n,s=Math.sin(mix(last.yaw,yaw,t)),c=Math.cos(mix(last.yaw,yaw,t));
-  for(let w of truckMode?tires10:auto.wheels){
+  for(let w of roadWheels()){
    const p=w.mount.position;
    packSnow(mix(last.x,x,t)+c*p.x+s*p.z,mix(last.z,z,t)+c*p.z-s*p.x,load,time,rub[w.a<0?0:1])
   }
@@ -871,7 +871,7 @@ function pressSnow(time){
 function snowForces(a,dt,street){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),dir=a.v<0?-1:1,shop=isShopPoint(a.x,a.z),wet=street&&!shop;
  let loose=0,powder=0,packed=0,lr=0,fb=0,h=0,asym=0;const axles=[[0,0,0],[0,0,0]];
- for(let wheel of truckMode?tires10:auto.wheels){
+ for(let wheel of roadWheels()){
   const p=wheel.mount.position,x=a.x+p.x*c+p.z*s,z=a.z+p.z*c-p.x*s;
   const lead=.22*dir,track=snowSample(x-s*lead,z-c*lead),pack=wet?track:0;
   let thick=driftDepth(x-s*lead,z-c*lead);
@@ -886,7 +886,7 @@ function snowForces(a,dt,street){
   loose+=layer+fresh*.4;lr+=Math.sign(p.x)*height;fb+=wheel.a*height;h+=height;asym+=Math.sign(p.x)*layer;
   const axle=axles[wheel.a<0?0:1];axle[0]++;axle[1]+=clamp((layer-.02)/.2,0,1);axle[2]+=wet?shineSample(x-s*lead,z-c*lead):0
  }
- if(truckMode){loose*=2/3;h*=2/3;lr*=2/3}
+ if(truckMode&&!saltRun){loose*=2/3;h*=2/3;lr*=2/3}
  const blend=1-Math.exp(-dt*12);
  snowFresh=mix(snowFresh,clamp(loose/.40,0,1.35),blend);
  snowH=mix(snowH,h*.25,blend);snowRoll=mix(snowRoll,lr*.31,blend);snowPitch=mix(snowPitch,-fb*.2,blend);
@@ -2670,11 +2670,11 @@ let secure50=false;
 work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
 // Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
 const saltPay=750000;
-work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Рейс нелегальный. Везёшь соль без накладной. На кольце два патруля. Если ДПС продержится рядом 4 секунды, груз заберут и денег не будет.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
-const saltBadge=group(freight10);
-sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',0,2.48,3.966,2,.56,'#103e60','#ffffff');
-for(const s of [-1,1])sign(saltBadge,'ДОРОЖНАЯ СОЛЬ',s*1.29,2.05,1.21,3.36,.88,'#103e60','#ffffff',s*pi/2);
-saltBadge.visible=false;
+work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Руслан выдаёт ВАЗ-2107. Вези соль без накладной. На кольце два патруля. Оторвись на 100 м. Если ДПС остановит тебя и проверит багажник, груз изымут.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
+// Заказ использует маршрут грузовика, но отдельную машину без изменений в гараже.
+const saltSpec={...fresh(3),color:'#6e2631',lower:1,studs:true,turbo:2,grip:76,gear:4.15};
+let saltCar=null;
+function roadWheels(){return saltRun?saltCar.wheels:truckMode?tires10:auto.wheels}
 const chasePanel=document.createElement('aside');
 chasePanel.id='saltChase';chasePanel.hidden=true;
 chasePanel.innerHTML='<b>ДПС</b><span></span><i></i>';
@@ -2698,16 +2698,17 @@ function patrolCar(){
  o.root.visible=false;return o
 }
 function resetSalt(){
- saltRun=null;saltBadge.visible=false;chasePanel.hidden=true;
+ saltRun=null;if(saltCar)saltCar.root.visible=false;chasePanel.hidden=true;
  if(patrol)patrol.root.visible=false
 }
 function startSalt(){
  if(!patrol)patrol=patrolCar();
- saltBadge.visible=true;
- saltRun={next:2,active:false,time:0,hold:0,trail:[{x:state.x,z:state.z,d:0}],pos:0,speed:0};
+ if(!saltCar)saltCar=car(3,saltSpec);
+ saltCar.root.visible=true;saltCar.headlights=true;
+ saltRun={ride:carPhysics.car(3,saltSpec,hp(3,saltSpec),false),stop:false,inspect:0,next:2,active:false,time:0,hold:0,trail:[{x:state.x,z:state.z,d:0}],pos:0,speed:0};
  for(let i=2;i<stops10.length-3;i++)stops10[i][2]='Соль • Лесное кольцо';
  stops10.at(-1)[2]='Сдать соль • 2 секунды';
- notice('Соль на борту  ·  X смотреть назад  ·  Отрыв 100 м')
+ notice('ВАЗ-2107 · Соль в багажнике  ·  X смотреть назад  ·  Отрыв 100 м')
 }
 function tickSalt(dt){
  const q=saltRun, trail=q.trail, last=trail.at(-1),ds=Math.hypot(state.x-last.x,state.z-last.z);
@@ -2722,11 +2723,11 @@ function tickSalt(dt){
   while(trail.length>2&&trail[1].d<head-60)trail.shift();
   if(stage10<q.next||head<42||stage10===stops10.length-1)return false;
   q.next=q.next===2?Math.floor(stops10.length*.56):Infinity;
-  q.active=true;q.pos=head-40;q.speed=11;q.time=q.hold=0;
+  q.active=true;q.pos=head-40;q.speed=8;q.time=q.hold=0;
   patrol.root.visible=true;notice('ДПС на хвосте!  ·  Оторвись на 100 м  ·  X назад')
  }
  q.time+=dt;
- q.speed=Math.min(16,q.speed+dt*2);
+ q.speed=Math.min(12,q.speed+dt*1.35);
  const prev=q.pos;
  q.pos=Math.max(prev,Math.min(head-7,prev+dt*q.speed));
  while(trail.length>2&&trail[1].d<=q.pos)trail.shift();
@@ -2740,12 +2741,19 @@ function tickSalt(dt){
   q.active=false;patrol.root.visible=false;chasePanel.hidden=true;
   notice('Погоня окончена · Вези соль на склад');return false
  }
+ const speed=Math.hypot(state.v,state.side);
  q.hold=gap<=13?q.hold+dt:0;
- if(q.hold>=4){end10(false);notice('ДПС задержала грузовик · Соль изъята, выплаты нет');return true}
+ if(q.hold>=3||gap<=13&&speed<.4)q.stop=true;
+ const stopped=q.stop&&speed<.4;
+ if(stopped){
+  if(!q.inspect){state.v=state.side=state.spin=state.steer=0;carPhysics.reset(state);motor=false}
+  q.inspect+=dt;
+  if(q.inspect>=3){end10(false);notice('ДПС нашла соль без накладной · Груз изъят, выплаты нет');return true}
+ }
  chasePanel.hidden=false;
- chasePanel.querySelector('span').textContent=q.hold?'Задержание через '+(4-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
- chasePanel.style.setProperty('--caught',q.hold/4);
- return false
+ chasePanel.querySelector('span').textContent=stopped?'Досмотр багажника · '+Math.ceil(3-q.inspect)+' с':q.stop?'ДПС останавливает машину':q.hold?'Прижмитесь! Остановка через '+(3-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
+ chasePanel.style.setProperty('--caught',stopped?q.inspect/3:Math.min(1,q.hold/3));
+ return q.stop
 }
 // Заказы выдаются лично. Номер здесь совпадает с индексом в work10.
 const dispatchers63=[
@@ -2910,7 +2918,7 @@ function use10(act){
 }
 
 // Задевает ли препятствие машина (или грузовик), если поставить её в эту точку.
-function bump(x,z,q){return (truckMode?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode?1.26:.88))}
+function bump(x,z,q){return (truckMode&&!saltRun?[-1.95,-.65,.65,1.95]:[-1,1]).some(k=>collision(x+k*1.38*Math.sin(q),z+k*1.38*Math.cos(q),truckMode&&!saltRun?1.26:.88))}
 function nearest(){let a=state,best=Infinity,p;
 for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b.z+b.d-3),d=Math.hypot(a.x-x,a.z-z);if(d<best&&!isShopPoint(x,z)&&!bump(x,z,a.yaw)){best=d;p={x,z}}}
 let near=projectRoad(a.x,a.z,true);if(near.dist<best){
@@ -4923,17 +4931,25 @@ function roll33(o,travel,lateral,turn,angle,own){
 function payDrift(){if(night44?.stage===2){chain=0;return}if(chain>0){let n=Math.floor(chain);bank+=n;const record=n>save.best;if(record)save.best=n;save.cash+=n;chain=0;persist();if(n>5)gameHud.scored(n,record)}}
 // Один шаг езды: силы меняют скорости, потом машина сдвигается и ударяется, потом считаются очки.
 function drive(dt){
+ if(saltRun?.inspect)return;
+ if(saltRun?.stop){
+  // Тормозим до нуля, не включая заднюю передачу.
+  const a=state,k=Math.max(0,1-7*dt/Math.max(.001,Math.hypot(a.v,a.side)));
+  a.v*=k;a.side*=k;a.spin*=k;a.wF=a.wR=a.v;a.gas=0;
+  moveCar(dt,a,0);roll33(saltCar,dt*a.v,0,0,0);return
+ }
  if(!project&&!truckMode){enterGarage();return}
  if(held.KeyW||held.ArrowUp)hoodOpen=false;
  const a=state,speed=Math.abs(a.v);
  const street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
  const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);
  scoreDrift(dt,a,speed,street,hit);
- if(!truckMode)roll33(auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
+ if(saltRun||!truckMode)roll33(saltRun?saltCar:auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
 }
 // Числа модели для текущей машины. Пересчитываются, когда меняется машина, тюнинг или регулировка.
 let rideNow={};
 function rideCar(){
+ if(saltRun)return saltRun.ride;
  const c=cfg(),key=[truckMode,save.index,c.turbo,c.gear,c.grip,c.lower,c.studs].join();
  return rideNow.key===key?rideNow:rideNow={...carPhysics.car(save.index,c,hp(save.index,c),truckMode),key}
 }
@@ -4946,7 +4962,7 @@ function carForces(dt,a,street){
 }
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
- const i=truckMode?carImpact.TRUCK:save.index;
+ const i=saltRun?3:truckMode?carImpact.TRUCK:save.index;
  if(hull.i!==i||hull.m!==a.mass)hull={i,m:a.mass,o:carImpact.body(i,a.mass,a.inertia)};
  const {hard,snow}=carImpact.move(a,dt,hull.o,solidsNear(a),edge43,rivals43(a)),now=performance.now(),speed=Math.max(hard,snow*.5);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
@@ -5034,7 +5050,7 @@ if(connecting&&now-connecting>18000)failed('Нет ответа. Проверь�
 if(links.size&&now>sendAt){
 // Пока игрок в меню или идёт пешком, машина стоит, а скорость в state остаётся прежней.
 const live=active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop,cut=(v,k,m)=>live?clamp(Math.round(v*k)/k,-m,m):0;
-let c=cfg(),a=state,data=[Math.round(a.x*1e3)/1e3,Math.round(a.z*1e3)/1e3,Math.round(a.yaw*1e4)/1e4,Math.round(a.steer*1e3)/1e3,save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+auto.headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right,cut(a.v,1e3,90),cut(a.side,1e3,90),cut(a.spin,1e4,15),+live,save.index===mcID?auto.wingMode:0];
+let c=saltRun?saltSpec:cfg(),a=state,data=[Math.round(a.x*1e3)/1e3,Math.round(a.z*1e3)/1e3,Math.round(a.yaw*1e4)/1e4,Math.round(a.steer*1e3)/1e3,saltRun?3:save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+(saltRun?saltCar:auto).headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right,cut(a.v,1e3,90),cut(a.side,1e3,90),cut(a.spin,1e4,15),+live,!saltRun&&save.index===mcID?auto.wingMode:0];
 sendAt=now+50;sent43++;const mine=project?[['host',sent43,0,data]]:[];
 for(let conn of links)if(conn.open&&conn.bufferSize<3){
 const rows=[...mine];if(host)for(let link of links){const p=guests.get(link.peer);if(link!==conn&&p)rows.push([link.peer,p.n,Math.max(0,Math.round(now-p.at)),p.data])}
@@ -5212,7 +5228,7 @@ else if(view===1){if(auto.iris)irisPose(a,r,dt);else driverPose(a,r,dt)}
 else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view===0?7.04:11,view===0?2.09:7,dt);
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
-if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
+if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=saltRun?(view===2?10:6.4):view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,saltRun?(view===2?5:2.65):view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),saltRun?1.02:1.69,a.z-4*Math.cos(q));cam.fov=57}
 cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
 }
 let route=$('map').getContext('2d'),forestMap=new Path2D();
@@ -5853,8 +5869,12 @@ if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(
 drawStaff63();mcFrame();hint44();
 chasePanel.hidden=!saltRun?.active||!active||!jobs10.hidden;
 if(!jobs10.hidden)$('hint').textContent='';
-freight10.visible=truckMode;
-if(truckMode){
+freight10.visible=truckMode&&!saltRun;
+if(saltRun){
+ auto.root.visible=false;snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xfff1d2);
+ display(saltCar,a.x,a.z,a.yaw,a.steer*rideCar().lock,a.ride.roll+snowRoll,saltRun.stop||held.KeyS||held.ArrowDown,dt);
+ saltCar.root.position.y=snowH;saltCar.root.rotation.set(a.ride.pitch+snowPitch,a.yaw,0,'YXZ')
+}else if(truckMode){
  snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;freight10.position.set(a.x,snowH,a.z);freight10.rotation.set(a.ride.pitch,a.yaw,a.ride.roll,'YXZ');
  for(let h of lamps10)h.visible=auto.lift>.5;
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}

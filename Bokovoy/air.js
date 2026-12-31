@@ -249,7 +249,7 @@ lights(){
   G[at*4+4]=-s;G[at*4+5]=-c;G[at*4+6]=half;
   G[at*4+8]=tint.r;G[at*4+9]=tint.g;G[at*4+10]=tint.b
  };
- const big=truckMode,here=big||project||!active,lift=here?auto.lift:0;
+ const big=truckMode&&!saltRun,here=truckMode||project||!active,lift=saltRun?saltCar.lift:here?auto.lift:0;
  beam(7,state.x,(big?1.19:.66)+snowH,state.z,state.yaw,big?3.75:2.12,big?.98:.6,lift,snowU.headTint.value);
  ground.tail.value=(.2*lift+.6*snowU.braking.value)*(.05+.95*red)*(here?1:0);
  let best=null,d=1/0;
