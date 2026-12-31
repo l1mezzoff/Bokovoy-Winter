@@ -19,7 +19,7 @@ const CARS={0:{
   const S=x<0?'L':'R',a=Math.abs(x);
   if(k==='kitF')return'bumperF';if(k==='kitR'||k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate')||k.startsWith('sill'))return k;
   switch(p){
-   case 15:return y<.585?'bumperF':k==='clear'||k==='amber'?'lamp'+S:k==='lens'?'lens'+S:a<.42&&(k==='black'||k==='chrome'||k==='silver')?'grille':k==='chrome'||k==='silver'?'bowl'+S:'';
+   case 15:return y<.585?'bumperF':k==='clear'||k==='amber'?'lamp'+S:k==='lens'?'lens'+S:a<.32&&(k==='black'||k==='chrome'||k==='silver')?'grille':k==='chrome'||k==='silver'?'bowl'+S:'';
    case 14:return k==='lamp'?'tail'+S:y<.62&&!(k==='silver'&&y<.42)?'bumperR':'';
    case 13:return'lid';case 16:return'hood';
    case 1:case 2:return z<-1.735?(k==='paint'&&y<.69?'bumperF':a<.5&&z<-1.95?'grille':''):p===1?'wingL':'wingR';
@@ -117,7 +117,7 @@ function insides({box=[],both=[],bar,wire=[],wires=[]}){
 }
 
 // ---------- Детали одной машины ----------
-const BALL=new T.Sphere(V(0,.7,0),3.4),bufferOf=(l,n)=>new T.BufferAttribute(n>65535?Uint32Array.from(l):Uint16Array.from(l),1),quat=new T.Quaternion(),mx=new T.Matrix4(),axis=V();
+const BALL=new T.Sphere(V(0,.7,0),3.4),bufferOf=(l,n)=>new T.BufferAttribute(n>65535?Uint32Array.from(l):Uint16Array.from(l),1),quat=new T.Quaternion(),axis=V();
 const rigs=new WeakMap();
 class Rig{
  // L — Look из dents.js: его сетки, кузов и повреждения.
@@ -229,7 +229,7 @@ class Rig{
   this.dim.color.copy(this.L.auto.lens.color).multiplyScalar(.45);
   // Висящее качается: на ходу его треплет ветром и кочками, на месте оно успокаивается.
   const v=Math.min(30,Math.hypot(state.v,state.side))*(this.L.auto===auto?1:0);
-  for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h*2/2;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
+  for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
  }
  // Капот для сцены салона: висит так же, как на кузове; без капота видно нутро. holder — группа с осью в петлях.
  cabin(group){

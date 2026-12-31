@@ -103,7 +103,8 @@ await withGame({w:960,h:540},async game=>{
   // Доля точек, которые заметно отличаются, %.
   window.differ=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>60)n++;return n/a.length*400};
   window.copy=o=>{let g=null;o.body.traverse(m=>{if(m.userData.common&&m.parent.parent===o.body)g=m.parent});return g?.visible?g:null};
-  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&m.name==='paint')out.push(...m.geometry.attributes.position.array)});return out};
+  // Точки листов. Вырезанные детали (part) берут их из тех же массивов, поэтому второй раз не считаются.
+  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&m.name==='paint')out.push(...m.geometry.attributes.position.array)});return out};
   window.blow=(c,h)=>carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],panel:-1,...h});
   window.whole=c=>carCrash.mend(c);
  });
