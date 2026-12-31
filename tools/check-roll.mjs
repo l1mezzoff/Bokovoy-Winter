@@ -73,7 +73,6 @@ await withGame({w:960,h:540},async game=>{
    const r=await game.run(`(()=>{const parked=${parked},good=${good};let n=0,far=0;const bad=[];for(let x=-1150;x<=1150;x+=115)for(let z=-1150;z<=1150;z+=115)for(const [X,Z] of [[x,z],[x*.17,z*.17]]){Object.assign(state,{x:X,z:Z,yaw:(x*7+z)%6,v:9,side:2,spin:1});nearest();const p=parked();n++;if(!good(p))bad.push([Math.round(X),Math.round(Z),p.hits.join(),p.road]);}return{n,bad}})()`);
    ok((car==='truck'?'грузовик':'машина '+car)+': из любого места карты на свободную дорогу',!r.bad.length,r.n+' мест'+(r.bad.length?', плохих '+r.bad.length+': '+JSON.stringify(r.bad.slice(0,4)):''))
   }
-  ok('рейс при этом не сорван',await game.run(()=>truckMode&&jobActive));
   await game.seat(0,{x:0,z:60,yaw:.1,speed:12});await game.press('KeyR');await game.wait(.1);const p=await game.run(parked);
   ok('в обычной езде R на пустой улице оставляет машину на месте',good(p)&&Math.hypot(p.x,p.z-60)<4&&Math.abs(p.yaw-.1)<.05,'сдвиг '+Math.hypot(p.x,p.z-60).toFixed(1)+' м')
  }
@@ -87,6 +86,22 @@ await withGame({w:960,h:540},async game=>{
    ok('друг стоит '+name+': машина рядом с ним, а не в нём',good(p)&&far>1.8&&far<25,far.toFixed(1)+' м от друга');
    await game.run(()=>drop('друг'))
   }
+ }
+
+ console.log('\nR на работе');
+ {
+  // Машину ставят в лес рядом с дорогой, нажимают R и смотрят, что стало с машиной и с заказом.
+  const lost={x:at.x+14,z:at.z+9},job=()=>game.run(()=>JSON.stringify([jobActive,truckMode,job,stage10,spots[5],night44?.stage,save.cash,save.jobs]));
+  const press=async()=>{await game.run(p=>{Object.assign(state,p,{v:0,side:0,spin:0});walking=false;calm03()},lost);const was=await job();await game.press('KeyR');await game.wait(.1);return{p:await game.run(parked),same:was===await job(),was}};
+  await game.seat('truck');const truck=await press();ok('грузовик: на дорогу, заказ тот же',good(truck.p)&&truck.same,truck.was);
+  await game.seat(0);await game.run(()=>start10(false));const courier=await press();ok('курьер: на дорогу, заказ тот же',good(courier.p)&&courier.same,courier.was);
+  await game.run(()=>end10(false));
+  // «Тихий рейс»: пешком к чужой машине R нельзя, за её рулём можно.
+  const cash=await game.run(()=>{walking=true;walk.set(mcX+.78,1.6,mcZ-1.9);start44();return save.cash}),from=await game.where();await game.press('KeyR');await game.wait(.1);const still=await game.where();
+  ok('«Тихий рейс», пока ищешь машину: R не срабатывает',await game.run(()=>night44?.stage===0&&walking)&&still.x===from.x&&still.z===from.z);
+  await game.run(()=>{const q=night44.target.root.position;walk.set(q.x+2,1.6,q.z);night44.stage=1;take44(night44)});const quiet=await press();
+  ok('«Тихий рейс» за рулём: на дорогу, заказ тот же',good(quiet.p)&&quiet.same&&JSON.parse(quiet.was)[5]===2,quiet.was);
+  await game.run(()=>finish44(night44,false));ok('отказ от рейса после R проходит как раньше',await game.run(cash=>!night44&&!jobActive&&walking&&save.cash===cash&&!moves.run,cash))
  }
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
 });
