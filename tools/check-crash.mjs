@@ -1,5 +1,6 @@
-// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает меньше секунды.
-// Бьёт машины через те же функции, что и игра, и смотрит на итог: зону, ступень и что накопилось.
+// Проверка расчёта аварии без браузера: node tools/check-crash.mjs. Занимает около 15 секунд.
+// Бьёт машины через те же функции, что и игра, и смотрит на итог: зону, ступень, глубину, позу и что накопилось.
+// Тот же удар в настоящей игре: node tools/check-hit.mjs.
 // Числа взяты из плана аварий и docs/решения-аварии.md, а не из кода. Новые проверки дописывай разделами ниже.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js');
@@ -208,5 +209,19 @@ console.log('\nНа снегу и на кочках');
   for(let s=0;s<480;s++){C.move(c,m,a,DT,w);if(m.run){const e=C.energy(i,m.pose);e0||=e;low=Math.min(low,e);energy=Math.max(energy,(e-low)/e0);big=Math.max(big,Math.abs(m.pose.y))}if(!Number.isFinite(a.x+a.z+a.yaw+a.v))broken++}
  }
  ok('140 ударов на буграх: числа целы, энергия не растёт',!broken&&energy<.08&&big<4,'поднималась на '+(energy*100).toFixed(1)+' %, выше всего '+big.toFixed(1)+' м')
+}
+console.log('\nУглы домов, тонкие стены и лавки');
+{
+ // Машину разворачивает об угол, она бьётся вторым концом, за тонкой стеной стоит ещё одна. Глубже смятия и надолго не заходит.
+ let seed=21,through=0,energy=0,broken=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rnd(0,a.length))];
+ for(let n=0;n<350;n++){
+  const i=n%7,hw=pick([.1,.12,.5,1.2,5]),hl=pick([.3,1.7,4,9]),yaw=rnd(-1.6,1.6),list=[{x:0,z:0,hw,hl,yaw,top:pick([1.1,1.4,3.3,9]),kind:'wall',id:1}];
+  if(hw<.2)list.push({x:.4*Math.cos(yaw),z:-.4*Math.sin(yaw),hw:.2,hl:hl*.8,yaw,top:4,kind:'wall',id:2});
+  const q=rnd(0,6.283),R=Math.hypot(hw,hl)+4,slip=rnd(0,1)<.6?rnd(-.3,.3):rnd(-3.1,3.1);
+  const r=ram(i,{kmh:rnd(25,115),x:Math.sin(q)*R,z:Math.cos(q)*R,yaw:q,slip,solids:list,sec:4});let deep=0,worst=0;
+  for(const p of r.row){const s=Math.sin(p.yaw),c=Math.cos(p.yaw),{off}=I.bodies[i];deep=[-.9,0,.9].some(e=>list.some(b=>{const X=p.x+(off+e)*s-b.x,Z=p.z+(off+e)*c-b.z,C=Math.cos(yaw),S=Math.sin(yaw);return Math.abs(X*C-Z*S)<b.hw-.05&&Math.abs(X*S+Z*C)<b.hl-.05}))?deep+DT:0;worst=Math.max(worst,deep)}
+  if(worst>.15)through++;energy=Math.max(energy,grows(r));if(!sane(r)&&!r.m.lying)broken++
+ }
+ ok('350 ударов: насквозь не проходит',!through&&!broken,through+' застряли, '+broken+' сломалось');ok('350 ударов: энергия не растёт',energy<=.06,'поднималась на '+(energy*100).toFixed(1)+' %')
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exitCode=bad?1:0;

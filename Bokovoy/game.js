@@ -705,13 +705,15 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  if(economy){treeStep.value.set(13,18,17,25);treeEnd.value.set(128,156)}else{treeStep.value.set(30,40,42,58);treeEnd.value.set(205,262)}
  // Запас в метр: камера успевает немного проехать, пока списки не пересчитаны.
  const step=treeStep.value,last=treeEnd.value.y,full=(step.y+1)**2,lite=(step.x-1)**2,flat=(step.w+1)**2,card=(step.z-1)**2;
+ // Дерево вплотную к камере закрыло бы весь кадр. Из салона его видно всегда: в него можно упереться капотом.
+ const close=active&&!walking&&view===1?.4:5;
  let cells=Math.ceil(last/32);for(let a=-cells;a<=cells;a++)for(let b=-cells;b<=cells;b++){
  let cell=forestGrid.get(base+a*1000+b);if(!cell)continue;
  // Клетка леса целиком вне кадра: деревья в ней не проверяем. Ближние нужны и за кадром, от них падают тени.
  if(Math.max(Math.abs(a),Math.abs(b))>2){ball.center.set((Math.floor(x/32)+a+.5)*32,9,(Math.floor(z/32)+b+.5)*32);ball.radius=29;if(!viewFrustum.intersectsSphere(ball))continue}
  for(let t of cell){
  let dx=x-t.x,dz=z-t.z,d=dx*dx+dz*dz,h=t.height;
- if(d>last*last||d<5)continue;
+ if(d>last*last||d<close)continue;
  ball.center.set(t.x,h*.5,t.z);ball.radius=h*.62;
  if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550||dx*air.dir.x+dz*air.dir.z>11))continue;
  if(d<9100&&treeShade.count<620){
