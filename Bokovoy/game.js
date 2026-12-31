@@ -241,7 +241,7 @@ function start44(){
  night44={target,spec,original:save,personal:auto,parked:{...state},pos:walk.clone(),heading,pitch,
   stage:0,turn:0,wait:0,cancel:0,previous:spots[5],manual,chosen};
  spots[5]=[x,z,'Бордовый Chaser'];job=5;jobActive=true;lastUI=0;
- notice('Тихий рейс  ·  100 000 ₽  ·  Найди Chaser у обочины')
+ notice('Тихий рейс  ·  25 000 ₽  ·  Найди Chaser у обочины')
 }
 function take44(n){
  const {x,z}=n.target.root.position;
@@ -260,37 +260,78 @@ function finish44(n,paid){
  if(paid){
   if(n.stage!==2||n.target!==auto||walking||n.wait<2)return;
   const s=n.original,old=s.cash,num=s.jobs;
-  s.cash+=100000;s.jobs=(num||0)+1;
+  s.cash+=25000;s.jobs=(num||0)+1;
   if(!persist()){s.cash=old;s.jobs=num;n.wait=0;notice('Не удалось сохранить выплату. Попробуй ещё раз.');return}
  }
- night44=null;jobActive=false;job=1;spots[5]=n.previous;
+ release49();night44=null;jobActive=false;job=1;spots[5]=n.previous;
  save=n.original;auto=n.personal;disposeCar(n.target);
  Object.assign(state,n.parked);carPhysics.reset(state);walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
  walking=true;manual=n.manual;chosen=n.chosen;held={};view=0;motor=false;cranking=0;chain=0;
  settle46();lastUI=0;
- notice(paid?'Тихий рейс  ·  +100 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
+ notice(paid?'Тихий рейс  ·  +25 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
 }
-const arrows44=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
+const lock49=document.createElement('canvas');
+lock49.width=800;lock49.height=554;lock49.hidden=true;
+lock49.style.cssText='position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:min(410px,88vw,68vh);border-radius:16px;box-shadow:0 12px 60px #000b;pointer-events:none';
+document.getElementById('hud').appendChild(lock49);
+function aim49(n){
+ const offset=.68+Math.random()*.55;
+ n.goal=n.angle>0?-offset:offset;
+ n.zone=.235-n.turn*.045;n.miss=0;n.last=performance.now()
+}
+function lockFrame49(n){
+ lock49.hidden=false;
+ const now=performance.now(),dt=clamp((now-n.last)/1000,0,.07);
+ n.last=now;
+ n.angle=clamp(n.angle+dt*1.72*((held.pickRight?1:0)-(held.pickLeft?1:0)),-1.49,1.49);
+ const hit=Math.abs(n.angle-n.goal)<=n.zone;
+ const c=lock49.getContext('2d'),mint='#61ebae',amber='#ffb560',white='#eaf3ff';
+ c.save();c.fillStyle='#101926';c.fillRect(0,0,800,554);
+ function word(t,x,y,size,color=white){c.fillStyle=color;c.font='bold '+size+'px Segoe UI';c.textAlign='center';c.fillText(t,x,y)}
+ word('ТИХИЙ РЕЙС     /     ОТМЫЧКА',400,54,30);
+ for(let i=0;i<3;i++){c.fillStyle=i<n.turn?mint:i===n.turn?amber:'#314357';c.fillRect(267+92*i,83,82,8)}
+ c.translate(400,370);c.lineCap='round';
+ function arc(r,a,b,w,col){c.beginPath();c.arc(0,0,r,a-pi/2,b-pi/2);c.strokeStyle=col;c.lineWidth=w;c.stroke()}
+ arc(227,-1.49,1.49,24,'#32455a');
+ arc(227,n.goal-n.zone,n.goal+n.zone,24,mint);
+ for(let i=-14;i<=14;i++){c.save();c.rotate(i*.1);c.fillStyle='#889daf';c.fillRect(-1.5,-202,3,i%5?10:21);c.restore()}
+ arc(64,0,2*pi,14,'#566d84');arc(48,0,2*pi,7,'#25364a');
+ c.save();c.rotate(n.angle);
+ c.fillStyle='#020912';c.fillRect(-13,-37,26,74);
+ c.fillStyle=hit?mint:'#bed0e0';c.fillRect(-5,-229,10,245);c.fillRect(-5,-231,21,10);
+ c.fillStyle=hit?mint:amber;c.fillRect(-14,-46,28,115);c.fillStyle='#18212e';c.fillRect(-7,-23,14,74);c.restore();
+ word(n.miss>now?'Мимо! Попробуй ещё':hit?'E  ·  Зафиксировать':'A / D  ·  Поверни отмычку',0,124,32,n.miss>now?'#ff837a':hit?mint:white);
+ word('ESC  ·  Отойти от машины',0,162,22,'#95aabd');c.restore()
+}
+function release49(){
+ lock49.hidden=true;delete held.pickLeft;delete held.pickRight
+}
 function key44(e){
  const n=night44,k=e.code;
  if(!n){if(k!=='KeyE'||!near44()||!jobs10.hidden)return false;if(!e.repeat)start44();return true}
- if(e.repeat&&['KeyJ','KeyE','Escape',...arrows44].includes(k)&&n.stage!==2)return true;
+ if(e.repeat&&['KeyJ','KeyE','Escape'].includes(k)&&n.stage!==2)return true;
  if(k==='KeyJ'){
   if(!e.repeat){if(n.cancel>performance.now())finish44(n,false);else{n.cancel=performance.now()+3600;notice('Ещё раз J  ·  Отказаться без выплаты')}}
   return true
  }
- if(k==='Escape'&&n.stage===1){n.stage=0;return true}
+ if(k==='Escape'&&n.stage===1){release49();n.stage=0;return true}
  if(n.stage===1){
-  if(arrows44.includes(k)&&!e.repeat){
-   if(k!==n.seq[n.turn]){n.turn=0;notice('Ошибка  ·  Повтори код с начала')}
-   else if(++n.turn===n.seq.length)take44(n)
+  if(k==='KeyA'||k==='KeyD'){
+   const right=k==='KeyD';
+   if(!e.repeat)n.angle=clamp(n.angle+(right?.057:-.057),-1.49,1.49);
+   held[right?'pickRight':'pickLeft']=true
+  }
+  if(k==='KeyE'&&!e.repeat){
+   if(Math.abs(n.angle-n.goal)>n.zone)n.miss=performance.now()+430;
+   else if(++n.turn===3){release49();take44(n)}
+   else aim49(n)
   }
   return true
  }
  if(k==='KeyE'&&n.stage===0){
   if(Math.hypot(walk.x-spots[5][0],walk.z-spots[5][1])<=3.65){
-   n.seq=Array.from({length:6},()=>arrows44[Math.floor(Math.random()*4)]);n.turn=0;n.stage=1;held={};
-   notice('Повтори стрелки слева направо  ·  Esc выйти')
+   n.angle=0;n.turn=0;n.stage=1;held={};aim49(n);document.exitPointerLock?.();
+   $('notice').textContent='';lockFrame49(n)
   }
   return true
  }
@@ -302,9 +343,9 @@ function key44(e){
 function hint44(){
  if(!active||!jobs10.hidden)return;
  const n=night44;
- if(!n){if(near44())$('hint').textContent='E  ·  Тихий рейс  /  100 000 ₽';return}
+ if(!n){if(near44())$('hint').textContent='E  ·  Тихий рейс  /  25 000 ₽';return}
  const [x,z]=spots[5],h=$('hint');
- if(n.stage===1)h.textContent='ЗАМОК   '+n.seq.map((k,i)=>i<n.turn?'✓':(i===n.turn?'【':' ')+'←↑↓→'[arrows44.indexOf(k)]+(i===n.turn?'】':' ')).join('  ');
+ if(n.stage===1){h.textContent='';lockFrame49(n)}
  else if(n.stage===0)h.textContent=Math.hypot(walk.x-x,walk.z-z)<=3.65?'E  ·  Взломать замок':'Найди бордовый Chaser  ·  J × 2 отмена';
  else h.textContent=n.wait>0?'Передача  ·  '+Math.floor(50*n.wait)+'%':'К оранжевой метке  ·  Остановись на 2 секунды'
 }
@@ -4737,7 +4778,7 @@ if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;carPhysics.reset(state);document.exitPointerLock?.()}else notice('Подойди к машине')}
 else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;carPhysics.reset(state);payDrift();outside()}else notice('Сначала остановись')}
 };
-onkeyup=e=>delete held[e.code];onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
+onkeyup=e=>{delete held[e.code];if(e.code==='KeyA')delete held.pickLeft;if(e.code==='KeyD')delete held.pickRight};onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
 // Обзор мышью. Фильтр копит движение до кадра, не пускает скачки курсора и сообщает, если скачки идут подряд.
 function filter40(){

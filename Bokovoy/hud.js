@@ -20,7 +20,7 @@ function sign(){
   const [x,z,name]=spots[5],q=walking?heading:state.yaw,dx=x-p.x,dz=z-p.z,last=stage10===stops10.length-1;
   turn('dir',Math.round(Math.atan2(dx*Math.cos(q)-dz*Math.sin(q),-dx*Math.sin(q)-dz*Math.cos(q))*36/pi)*5);
   put('dist',Math.round(Math.hypot(dx,dz))+' м');
-  if(night44)return [name,night44.stage===2?'Передай машину · 100 000 ₽':night44.stage===1?'Повтори стрелки замка':'Подойди к машине'];
+  if(night44)return [name,night44.stage===2?'Передай машину · 25 000 ₽':night44.stage===1?'Открой замок отмычкой':'Подойди к машине'];
   return [name,truckMode?!last?'Метка '+(stage10+1)+' из '+stops10.length:wait10>0?'Стой на месте · '+Math.floor(wait10*50)+'%':'Остановись на 2 секунды':stage10?'Передай посылку у кассы':'Забери посылку у кассы']
  }
  if(walking&&inBay()){
@@ -32,7 +32,7 @@ function sign(){
 // ---------- Две–четыре клавиши, которые нужны прямо сейчас. Полный список в «Настройках» ----------
 function hints(){
  if(!jobs10.hidden)return [];
- if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['←↑↓→','Код'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
+ if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['A D','Отмычка'],['E','Фиксация'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
  if(truckMode)return [['R','На дорогу'],['C','Камера'],['J','Заказ']];
  if(walking&&inBay()){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
