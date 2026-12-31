@@ -81,13 +81,23 @@ console.log('\nВмятина');
  const wheel=C.WHEELS[0].flatMap(([x,z])=>[-x,x].map(x=>[r.a.x+x,r.a.z+z]));
  ok('колёса стоят на видимом снегу',wheel.every(([x,z])=>Math.abs(H.top(x,z)-H.firm(x,z))<.03||!H.top(x,z)),wheel.map(([x,z])=>H.top(x,z).toFixed(2)+'/'+H.firm(x,z).toFixed(2)).join(' '));
  const again=[...p.y];C.move(r.c,r.m,r.a,DT,r.w);ok('стоящая машина кучу дальше не мнёт',p.y.every((h,k)=>Math.abs(h-again[k])<.005));
- H.press(p,[{c:[0,0,0],e:[.1,.1,.1]}],[1,0,0,0,1,0,0,0,1],[-3.5,.3,0],1000);
+ H.press(p,[{c:[0,0,0],e:[.1,.1,.1]}],[1,0,0,0,1,0,0,0,1],[-3.5,.3,0]);H.frame(1000,()=>false);
  const was=JSON.stringify([...p.y]);H.frame(1000+S.LIFE-1,()=>false);const soon=JSON.stringify([...p.y])===was;H.frame(1000+S.LIFE+1,()=>true);const seen=JSON.stringify([...p.y])===was;H.frame(1000+S.LIFE+1,()=>false);
  ok('через пять минут кучу сгребли заново, но не на глазах',soon&&seen&&p.y.every((h,k)=>h===p.was[0][k])&&!!p.dirty)
 }
 console.log('\nГрузовик');
 {
  const r=[30,60].map(kmh=>plow(7,{kmh,sec:6})),v=r.map(r=>r.row.at(-1).V);ok('вязнет, но не бьётся, руль у игрока',r.every(r=>r.dug>1&&!r.hits.length&&r.row.every(q=>!q.run))&&v[0]<.3&&r[1].row.some(q=>q.V<45/3.6),'в снегу '+r.map(r=>(9-r.a.z).toFixed(1)+' м').join(', '))
+}
+console.log('\nМашина друга');
+{
+ // Считает её другой компьютер, сюда приходит только место. За кадр она проезжает и метр.
+ const H=S.world(),p=H.add(dome(0,0,...PILES['площадь'])),W=C.world({piles:H}),line=[];let was={x:1,z:8,yaw:0},dug=0;
+ for(let z=7.2;z>2;z-=.8){const a={x:1,z,yaw:0},q=C.trail(0,a,W,was);was=a;line.push(q);dug+=q?.dug?.v||0}
+ const last=line.at(-1),b=I.bodies[0],nose=H.top(1,was.z+b.off-b.hl+.3),deep=S.top({...p,y:p.was[0]},1,was.z+b.off-b.hl+.3);
+ ok('тоже мнёт кучу',dug>1&&nose<deep-.4,dug.toFixed(1)+' м³, перед ней '+nose.toFixed(2)+' вместо '+deep.toFixed(2)+' м');
+ ok('стоит на снегу колёсами, а не на дороге под ним',last.y>.05&&Math.abs(last.pitch)<.5&&Math.abs(last.roll)<.5,'выше дороги на '+last.y.toFixed(2)+' м, нос вверх на '+(last.pitch*57.3).toFixed(0)+'°');
+ ok('вдали от куч расчёт не нужен',C.trail(0,{x:40,z:0,yaw:0},W,{x:40,z:1,yaw:0})===null)
 }
 console.log('\nСколько это стоит');
 {

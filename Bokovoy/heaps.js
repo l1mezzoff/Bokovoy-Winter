@@ -6,10 +6,11 @@
 //                                   едут, — одни и те же числа: сетка точек через CELL метров
 //   H.top(x,z), H.firm(x,z)         верх снега и плотный слой, на котором стоят колёса, м; вне куч — 0
 //   H.near(x,z,r)                   куча не дальше r метров или null
-//   H.press(куча,boxes,M,c,now)     кузов вошёл в снег: остаётся вмятина. Возвращает {v,x,y,z}, сколько снега, м³, и откуда
-//   H.frame(now,seen)               пустую и невидимую кучу через пять минут снова сгребает трактор
+//   H.press(куча,boxes,M,c)         кузов вошёл в снег: остаётся вмятина. Возвращает {v,x,y,z}, сколько снега, м³, и откуда
+//   H.frame(now,seen)               раз в кадр. Пустую и невидимую кучу через пять минут снова сгребает трактор
 //
-// Куча: x0,z0 — первая точка, nx,nz — сколько точек, y — верх, firm — плотный слой, k — яркость, dirty — что перерисовать.
+// Куча: x0,z0 — первая точка, nx,nz — сколько точек, y — верх, firm — плотный слой, k — яркость, was — какой её сгребли,
+// dirty — какие точки изменились с прошлой перерисовки: [i0,j0,i1,j1] или null, картинка обнуляет его сама.
 'use strict';
 const snowHeaps=(()=>{
 const CELL=.2;
@@ -34,14 +35,14 @@ function shape(parts){
  }
  return{x0,z0,nx,nz,y,k,firm:y.map(h=>Math.max(0,h)*PACK)}
 }
-// Высота из сетки A в любой точке, между узлами плавно.
+// Высота из сетки A в любой точке. Клетка разрезана на те же два треугольника, что и на картинке, см. drawHill() в village.js.
 function level(p,A,x,z){
  const u=(x-p.x0)/CELL,v=(z-p.z0)/CELL,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>=p.nx-1||j>=p.nz-1)return 0;
- const a=u-i,b=v-j,n=j*p.nx+i;return Math.max(0,(A[n]*(1-a)+A[n+1]*a)*(1-b)+(A[n+p.nx]*(1-a)+A[n+p.nx+1]*a)*b)
+ const a=u-i,b=v-j,n=j*p.nx+i,B=A[n+1],C=A[n+p.nx],q=a+b<1?A[n]*(1-a-b)+B*a+C*b:A[n+p.nx+1]*(a+b-1)+C*(1-a)+B*(1-b);return q>0?q:0
 }
 const top=(p,x,z)=>level(p,p.y,x,z),firm=(p,x,z)=>level(p,p.firm,x,z);
 const copy=p=>({...p,of:p,y:p.y.slice(),firm:p.firm.slice(),dirty:null});
-function touch(p,i,j,I,J){const d=p.dirty;p.dirty=d?[Math.min(d[0],i),Math.min(d[1],j),Math.max(d[2],I),Math.max(d[3],J)]:[i,j,I,J]}
+function touch(p,i,j,I,J){p.fresh=true;const d=p.dirty;p.dirty=d?[Math.min(d[0],i),Math.min(d[1],j),Math.max(d[2],I),Math.max(d[3],J)]:[i,j,I,J]}
 
 // Кузов вытесняет снег: в каждой точке кучи под ним остаётся не выше его нижней стороны. Снег над машиной осыпается.
 // boxes — коробки {c,e} в осях кузова, середина и половины размеров; M — поворот кузова строками, c — где начало этих осей.
@@ -89,13 +90,17 @@ function world(){
  const near=(x,z,r=0)=>{for(const p of list)if(x>p.x0-r&&z>p.z0-r&&x<p.x0+(p.nx-1)*CELL+r&&z<p.z0+(p.nz-1)*CELL+r)return p;return null};
  return{
   list,near,copy,
-  add(parts){const p=shape(parts);Object.assign(p,{id:list.length,was:[p.y.slice(),p.firm.slice()],at:0,dirty:null});list.push(p);return p},
+  add(parts){const p=shape(parts);Object.assign(p,{id:list.length,was:[p.y.slice(),p.firm.slice()],at:0,fresh:false,dirty:null});list.push(p);return p},
   top(x,z){const p=near(x,z);return p?top(p,x,z):0},
   firm(x,z){const p=near(x,z);return p?firm(p,x,z):0},
-  press(p,boxes,M,c,now=0){const d=press(p,boxes,M,c);if(d)p.at=now;return d},
+  press,
   // seen(x,z) — видит ли кто-нибудь это место. Тогда куча ждёт.
   frame(now,seen){
-   for(const p of list)if(p.at&&now-p.at>LIFE&&!seen(p.x0+p.nx*CELL/2,p.z0+p.nz*CELL/2)){p.y.set(p.was[0]);p.firm.set(p.was[1]);p.at=0;touch(p,0,0,p.nx-1,p.nz-1)}
+   for(const p of list){
+    // Срок идёт с последней вмятины.
+    if(p.fresh){p.at=now;p.fresh=false}
+    if(p.at&&now-p.at>LIFE&&!seen(p.x0+p.nx*CELL/2,p.z0+p.nz*CELL/2)){p.y.set(p.was[0]);p.firm.set(p.was[1]);touch(p,0,0,p.nx-1,p.nz-1);p.at=0;p.fresh=false}
+   }
   }
  }
 }

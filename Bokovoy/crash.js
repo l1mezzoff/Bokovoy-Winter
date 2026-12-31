@@ -3,8 +3,9 @@
 //
 //   const c=carCrash.car(i)       целая машина. i — номер из models в game.js, последним грузовик, carImpact.TRUCK
 //   const m=carCrash.motion()     её движение: удар, который играет сейчас, качка кузова. Не сохраняется
-//   const W=carCrash.world({height,solids,rivals,edge,rest,bump})  мир вокруг, один на все машины
-//   const r=carCrash.move(c,m,a,dt,W)   шаг езды с ударами вместо carImpact.move(): {hard,snow,lost,hits}
+//   const W=carCrash.world({height,solids,rivals,edge,rest,bump,piles})  мир вокруг, один на все машины
+//   const r=carCrash.move(c,m,a,dt,W)   шаг езды с ударами вместо carImpact.move(): {hard,snow,lost,hits,dug}
+//   carCrash.trail(i,a,W,was)           машина друга проехала из was в a по куче: {y,pitch,roll,dug}, вдали от куч null
 //   carCrash.sway(c,m,a,dt,W,soft)      качка кузова в обычной езде, только для показа
 //   carCrash.stuck(m,a,dt,gas)          застряла ли: газ держат, а машина не сдвигается
 //   const h=carCrash.hit(c,удар)  портит только машину c и возвращает {zone,step,wheel,depth,met}
@@ -34,6 +35,9 @@
 // Убирать сбитое из мира — дело того, кто зовёт move(), и сразу: на следующем шаге расчёт увидит его снова.
 // row — имя ряда (пролёты одного забора, покрышки одной кучи): за один удар он отнимает скорость один раз.
 // vx, vz — твёрдое сейчас едет: оно не стена, машина только толкает его, и важна скорость относительно него.
+// Большая куча снега не твёрдое, а рельеф с вязким снегом, см. heaps.js. Кузов вязнет в ней плавно, колёса стоят на плотном
+// слое, вмятина остаётся. Удар о кучу — kind snow без id, один на въезд. dug — сколько снега вытеснено за этот шаг, м³, и
+// откуда: {v,x,y,z} или null. Это для облака.
 // c.zones — ступени, которые накопились в десяти зонах: шесть частей кузова и четыре колеса.
 //
 // Кто дополняет:
@@ -138,10 +142,11 @@ function hit(c,h){
 }
 // ---------- Мир ----------
 // Всё, что расчёт знает о мире. Одного мира хватает любому числу машин.
-//   height(x,z)   высота снега и дороги, м
+//   height(x,z)   высота снега и дороги без больших куч, м
 //   solids(x,z,r) твёрдое ближе r метров: {x,z,r} или {x,z,hw,hl,yaw}, у каждого kind, top — высота, id — постоянный номер,
 //                 у ломкого ещё breaks(), row и vx, vz
 //   rivals(a)     чужие машины из carImpact.track(), edge(x,z) — край карты, см. carImpact.rim()
+//   piles         большие кучи, snowHeaps.world() из heaps.js. В расчёте мнётся копия, настоящая — когда машина до неё доедет
 //   rest(a,done)  {y,pitch,roll}, как плоская машина стоит на снегу; done — удар кончился, встать сразу
 //   bump(x,z,s,c) ход колеса по неровностям, м; null — ровный пол
 const TILE=32,CELL=.25;
@@ -624,9 +629,11 @@ function sample(r,t,o=posed()){
 const motion=()=>({run:null,pose:posed(),stage:'',lying:false,test:null,wait:0,seen:{k:0,side:0,till:0},stay:{x:1e9,z:0,t:0},sway:{y:0,p:0,r:0,vy:0,vp:0,vr:0,z:[0,0,0,0],u:[0,0,0,0],x:1e9,zz:0},nest:[],talk:[],paid:{},t:0,x:0,z:0,hull:{}});
 // Как машина стоит на снегу: по высоте под колёсами.
 function rest(B,a,W,done){
- if(W.rest)return W.rest(a,done);
+ return W.rest?W.rest(a,done):stand(B,a,W)
+}
+function stand(B,a,W,height=W.wheelH){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw);let y=0,p=0,r=0,X=0,Z=0;
- for(const {r:[x,,z]} of B.wheels){const h=W.wheelH(a.x+x*c+z*s,a.z+z*c-x*s);y+=h/4;p-=h*z;r+=h*x;X+=x*x;Z+=z*z}
+ for(const {r:[x,,z]} of B.wheels){const h=height(a.x+x*c+z*s,a.z+z*c-x*s);y+=h/B.wheels.length;p-=h*z;r+=h*x;X+=x*x;Z+=z*z}
  return{y,pitch:p/Z,roll:r/X}
 }
 const box=(i,a,x=a.x,z=a.z,yaw=a.yaw)=>{const {hw,hl,off}=impact.bodies[i];return{x,z,yaw,hw,hl,off}};
@@ -718,8 +725,16 @@ function stick(i,a,dt,W,pile){
  return{cut:hyp(v[0]-was[0],v[2]-was[1])/dt,V:q.V,go(){a.v=-s*v[0]-c*v[2]-G*dt*Math.sin(Math.atan(P/Z));a.side=c*v[0]-s*v[2]-G*dt*Math.sin(Math.atan(R/X));a.spin=w[1]}}
 }
 // Поза машины, которая стоит на снегу: поворот и центр масс.
-function level(B,a,W){const e=rest(B,a,W),M=mat(quat(a.yaw,e.pitch,e.roll)),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],e.y+o[1],a.z+o[2]]}}
+function level(B,a,W,e=rest(B,a,W)){const M=mat(quat(a.yaw,e.pitch,e.roll)),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],e.y+o[1],a.z+o[2]]}}
 function furrow(i,a,W,pile){const B=hull(i);if(!B)return null;const {M,p}=level(B,a,W);return mark(B,pile,W.piles.press,M,p)}
+// Машина, которую ведёт другой компьютер, проехала из was в a. Возвращает, насколько куча её подняла и наклонила, и dug.
+function trail(i,a,W,was){
+ const B=hull(i),pile=W.piles&&W.piles.near(a.x,a.z,4.5);if(!B||!pile)return null;
+ // Быстрая проходит за кадр полметра и больше, вмятина должна остаться сплошной. Издалека она не проехала, а появилась.
+ const far=hyp(a.x-was.x,a.z-was.z),n=far>6?1:Math.max(1,Math.ceil(far/.25));let dug=null;
+ for(let k=n;k--;){const q={x:a.x+(was.x-a.x)*k/n,z:a.z+(was.z-a.z)*k/n,yaw:a.yaw},{M,p}=level(B,q,W,stand(B,q,W)),d=mark(B,pile,W.piles.press,M,p);if(d)dug={...d,v:d.v+(dug?dug.v:0)}}
+ return{...stand(B,a,W,(x,z)=>W.wheelH(x,z)-W.bare(x,z)),dug}
+}
 // ---------- Подбросило, авария, лежит ----------
 // m.stage: '' — едет сама; 'loose' — машину ведёт запись, но сцены нет; 'crash' — авария: сильнейший удар или машина
 // ложится на бок; 'lying' — лежит или застряла и ждёт R. Из 'loose' можно попасть в 'crash', назад в '' — встав на колёса.
@@ -849,6 +864,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,SHELL,HARD,DT,car,sway,crush,hit,motion,world,move,stuck,begin,extend,sample,energy}
+return{WHEELS,SHELL,HARD,DT,car,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy}
 })();
 if(typeof module==='object')module.exports=carCrash;
