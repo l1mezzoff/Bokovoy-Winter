@@ -27,10 +27,19 @@ function serve(){
  });
  return new Promise(ok=>srv.listen(0,'127.0.0.1',()=>ok(srv)))
 }
+// Сторож. Проверка может упасть или её оборвут по времени, и тогда close() не вызовется, а невидимая игра останется работать.
+// Он живёт отдельно, ждёт конца проверки и закрывает её Edge через порт отладки: номер процесса не годится, Edge перезапускает сам себя.
+const GUARD=`const [pid,port,prof]=process.argv.slice(1),fs=require('fs'),nap=ms=>new Promise(r=>setTimeout(r,ms));
+const lives=()=>{try{process.kill(+pid,0);return true}catch{return false}};
+(async()=>{while(lives())await nap(1000);
+let done=false;for(let i=0;i<20;i++){try{const v=await(await fetch('http://127.0.0.1:'+port+'/json/version',{signal:AbortSignal.timeout(3000)})).json();
+await new Promise((ok,no)=>{const w=new WebSocket(v.webSocketDebuggerUrl);w.onopen=()=>w.send('{"id":1,"method":"Browser.close"}');w.onclose=ok;w.onerror=no;setTimeout(ok,3000)});done=true}catch{if(done)break}await nap(500)}
+for(let i=0;i<8;i++){try{fs.rmSync(prof,{recursive:true,force:true});break}catch{await nap(500)}}process.exit(0)})()`;
 // Без окна: run(код) выполняет код на странице, shot(файл) снимает экран, logs — ошибки страницы.
 export async function open({w=1280,h=720,query='',wait=true}={}){
  const srv=await serve(),port=srv.address().port,prof=fs.mkdtempSync(path.join(os.tmpdir(),'bok-proto-')),dbg=20000+Math.floor(Math.random()*20000);
  const p=spawn(EDGE,['--headless=new','--remote-debugging-port='+dbg,'--user-data-dir='+prof,'--no-first-run',...NOSIGN,'--mute-audio','--disable-extensions','--window-size='+w+','+h,'about:blank'],{stdio:'ignore'});
+ spawn(process.execPath,['-e',GUARD,String(process.pid),String(dbg),prof],{detached:true,stdio:'ignore',windowsHide:true}).unref();
  let list=[];for(let i=0;i<80;i++){await new Promise(r=>setTimeout(r,200));try{list=await(await fetch('http://127.0.0.1:'+dbg+'/json')).json();if(list.some(t=>t.type==='page'))break}catch{}}
  const ws=new WebSocket(list.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
  let id=0;const waits=new Map(),logs=[];
