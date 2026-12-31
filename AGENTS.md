@@ -64,3 +64,17 @@
 - `*.min.js` и `.dll` — готовые библиотеки, их не правят.
 - Сохранения игроков лежат в `localStorage`. Не переименовывай ключи `bok…`, иначе прогресс пропадёт.
 - Файлы хранятся байт в байт. Не меняй кодировку (UTF-8) и переносы строк.
+
+## Agent skills
+
+### Issue tracker
+
+План и задачи живут в GitHub Issues этого репозитория. Подробно: `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Пять меток состояния задачи с обычными названиями. Подробно: `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Один словарь `GLOSSARY.md` в корне, решения в `docs/`. Подробно: `docs/agents/domain.md`.
