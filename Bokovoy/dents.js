@@ -597,9 +597,10 @@ class Look{
   this.busy=true;const {metal,flow}=this,n=metal.fields.length,{dirty,marked}=yield* metal.hit(hits),deep=metal.fields.length>n&&metal.fields.at(-1);
   // Новая форма известна сразу, а на экране точки идут к ней вместе с препятствием.
   if(deep&&!this.quiet){for(const a of flow.list)flows.get(a).from.set(a.array);Object.assign(flow,{on:true,t:0,k:0,was:-1,led:false,f:deep})}
-  this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
+  // Вмятина из прошлого появляется сразу целиком: пока не сошлось всё, видна прежняя машина.
+  if(!this.quiet)this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
   if(deep){this.lean();if(!flow.on)this.ease(1);squeeze(this);yield;for(const a of this.tails){if(a.t.update(metal.fields)){this.pour(a.position,a.t.X);this.pour(a.normal,a.t.N)}yield}}
-  this.busy=this.quiet=false
+  this.show(true);this.busy=this.quiet=false
  }
  sheet(q){const {K}=this.metal,a=this.skin[q];this.pour(a.position,K.P[q]);this.pour(a.normal,K.N[q]);this.pour(a.wear,K.wear[q]);this.pour(a.cave,K.cave[q])}
  pour(a,to){
@@ -660,9 +661,9 @@ const release=auto=>looks.get(auto)?.release();
 // Готова ли копия машины к удару.
 const ready=auto=>!!looks.get(auto)?.linked;
 // Готовая копия один раз рисуется вместо обычной машины: так её сетки уходят в видеокарту до удара.
-// Разницы не видно, пока машина цела.
+// Разницы не видно, пока машина цела. Если есть непоказанные удары, копию не трогаем: она мятая наполовину.
 function warm(auto){
- const L=looks.get(auto);if(!L?.linked||L.warm>1)return;L.warm++;
+ const L=looks.get(auto);if(!L?.linked||L.job||L.warm>1||L.c.hits.length!==L.metal.done.length)return;L.warm++;
  if(L.warm===1&&!L.shown)L.show(true);else if(L.warm>1&&!L.metal.done.length&&!L.busy)L.show(false);else return;for(const m of L.meshes)m.frustumCulled=L.warm>1
 }
 // Мятый капот перед лобовым стеклом. holder — место капота в сцене салона, его ось — петли. Возвращает, нужен ли он там.

@@ -67,12 +67,15 @@ console.log('\nУдар сразу после входа в игру');
 for(const [name,early] of [['едва кузов готов',false],['кузов ещё готовится',true]])await withGame({w:960,h:540},async game=>{
  await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});if(early)await game.wait(3);else await game.run(ready,{limit:90});
  const r=await game.run(()=>new Promise(done=>{
-  const old=animate,c=carDamage(),from=performance.now();let slow=0,shown=0,n=0;const seen=()=>{let v=false;auto.body.traverse(m=>{if(m.userData.common&&m.parent.visible)v=true});return v};
+  const old=animate,c=carDamage(),from=performance.now();let slow=0,shown=0,n=0,first=0;
+  // Насколько номер стоит впереди: он держится на бампере и должен уйти вместе с ним.
+  const plate=()=>{let z=9;auto.body.traverse(m=>{if(m.userData.common&&m.name==='plateF'){const a=m.geometry.attributes.position.array;for(let i=2;i<a.length;i+=3)z=Math.min(z,a[i])}});return z};const seen=()=>{let v=false;auto.body.traverse(m=>{if(m.userData.common&&m.parent.visible)v=true});return v};
   carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],speed:16,panel:-1});
   // Считаются только кадры, где копия уже на экране: до неё мир ещё подгружается сам.
-  animate=now=>{const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){shown||=t-from;slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){animate=old;done({slow,shown,n})}}
+  animate=now=>{const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){if(!shown){shown=t-from;first=plate()}slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){animate=old;done({slow,shown,n,lag:Math.abs(first-plate())})}}
  }),{limit:60});
- ok(name+': кадр не ждёт шейдеры',r.n>40&&r.slow<100,'самый долгий '+r.slow.toFixed(0)+' мс, вмятина видна через '+(r.shown/1000).toFixed(1)+' с')
+ ok(name+': кадр не ждёт шейдеры',r.n>40&&r.slow<100,'самый долгий '+r.slow.toFixed(0)+' мс, вмятина видна через '+(r.shown/1000).toFixed(1)+' с');
+ if(early)ok('опоздавшая вмятина появляется сразу целиком',r.lag<.01,'номер отстал на '+cm(r.lag)+' см')
 });
 await withGame({w:960,h:540},async game=>{
  // На странице: photo() снимает одну машину без мира вокруг, меняя только ракурс; copy() — мятая копия машины, null — пока видна обычная.
@@ -92,7 +95,8 @@ await withGame({w:960,h:540},async game=>{
  await game.run('mskHour=()=>12');const tree=await game.run(lonely);
 
  console.log('\nДо первого удара');
- await game.seat(0,{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});const wait=await game.run(ready,{limit:90});await game.wait(1.5);ok('кузов готов заранее',wait<20000,(wait/1000).toFixed(1)+' с');
+ await game.seat(0,{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});const wait=await game.run(ready,{limit:90});await game.wait(1.5);// На свободном компьютере 7 с. Запас — на соседние программы: подготовка берёт по нескольку миллисекунд кадра.
+ ok('кузов готов заранее',wait<45000,(wait/1000).toFixed(1)+' с');
  ok('видна обычная машина',await game.run(()=>!copy(auto)));
  const views=[[-2.6,1.7,-4.4],[4.3,1.5,-1.6],[2.6,1.9,4.6]];
  const pair=await game.run(async(views,tick)=>{
