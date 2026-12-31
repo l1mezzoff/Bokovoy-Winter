@@ -1232,28 +1232,24 @@ function pull24(o,P){
   at.array.set(fragile.cable(p,q,size,n,a[0].pose24||b[0].pose24?village.surface:deep24),from*3);at.addUpdateRange(from*3,n*6);at.needsUpdate=true
  }
 }
-// Щепа на изломе: на пне и на обломке. Рисуется, только пока есть сломанные столбы.
+// Щепа на изломе: на пне и на обломке. Материал обычный, поэтому в миг удара ничего не готовится и кадр не дёргается.
 const chips24=(()=>{
  const P=[],N=[],v=V(),m=new T.Matrix4(),q=new T.Quaternion();
  for(const [x,z,h,lean] of [[-.06,-.05,.3,.1],[.05,-.06,.17,-.2],[.06,.04,.38,.06],[-.05,.06,.22,.24],[0,0,.27,-.1],[-.01,-.08,.12,.3]]){
   const g=new T.ConeGeometry(.034,h,4).toNonIndexed();m.compose(V(x,h/2-.03,z),q.setFromEuler(new T.Euler(lean,x*9,-lean)),V(1,1,1));g.applyMatrix4(m);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array)
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
- const o=new T.InstancedMesh(g,mat(0xb99763),60);o.count=0;o.visible=false;o.frustumCulled=false;o.castShadow=o.receiveShadow=true;scene.add(o);return o
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));return g
 })();
-const broken24=new Set();
 // Столб линии: ниже cut остаётся пень, остальное висит на проводах.
 function line24(post,cut,draw){
- const o=fragile20.add('line',post,draw);o.cut=cut;
+ const o=fragile20.add('line',post,draw),flip=new T.Quaternion(1,0,0,0),one=V(1,1,1);o.cut=cut;
  o.show=P=>{
-  pull24(o,P);if(P)broken24.add(o);else broken24.delete(o);
-  const m=new T.Matrix4(),q=new T.Quaternion(),flip=new T.Quaternion(1,0,0,0),one=V(1,1,1);let n=0;
-  for(const o of broken24){
-   if(n+2>chips24.instanceMatrix.count)break;
-   chips24.setMatrixAt(n++,m.compose(V(o.x,o.cut,o.z),q.identity(),one));
-   chips24.setMatrixAt(n++,m.compose(V(...fragile.place(o.pose24,o.shape.c,[o.x,o.cut,o.z])),q.set(...o.pose24.q).multiply(flip),one))
-  }
-  chips24.count=n;chips24.visible=n>0;chips24.instanceMatrix.needsUpdate=true
+  pull24(o,P);
+  if(!P){o.chips.forEach(m=>scene.remove(m));o.chips=null;return}
+  o.chips??=[0,1].map(()=>{const m=new T.Mesh(chips24,mat(0xb99763));m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);return m});
+  o.chips[0].matrix.makeTranslation(o.x,cut,o.z);
+  o.chips[1].matrix.compose(V(...fragile.place(P,o.shape.c,[o.x,cut,o.z])),new T.Quaternion(...P.q).multiply(flip),one);
+  for(const m of o.chips)m.matrixWorld.copy(m.matrix)
  };
  return o
 }

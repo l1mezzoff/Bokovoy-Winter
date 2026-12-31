@@ -72,7 +72,7 @@ await withGame({w:960,h:540},async game=>{
   ok('на 75 км/ч сломался и отнял 20–25 км/ч',r.lost>=20&&r.lost<=25,r.lost?.toFixed(1)+' км/ч');
   ok('верх висит на проводах, низ на снегу, на месте столба пусто',end.top>6.3&&end.top<8.6&&end.low<.6&&!end.firm&&!end.blocks,'от '+end.low.toFixed(1)+' до '+end.top.toFixed(1)+' м');
   ok('провода пришли за ним',end.gap<.2&&end.old>.8&&end.kink<1e-6,'от изолятора '+(end.gap*100).toFixed(0)+' см, от прежнего места '+end.old.toFixed(1)+' м');
-  ok('пень со щепой на месте',await game.run(()=>chips24.visible&&chips24.count===2));
+  ok('пень со щепой на месте',await game.run(id=>{const o=fragile20.items.get(id),p=o.chips.map(m=>V().setFromMatrixPosition(m.matrixWorld));return o.chips.every(m=>m.parent===scene)&&Math.hypot(p[0].x-o.x,p[0].y-.9,p[0].z-o.z)<.01&&p[1].distanceTo(p[0])>1},pole));
   records.push(end.down);lies.push(end.at)
  }
  {
@@ -85,6 +85,7 @@ await withGame({w:960,h:540},async game=>{
   const ids=[stand,pole,post];await game.seat(0,{x:-300,z:400,yaw:0});await game.run(ids=>{for(const id of ids)fragile20.down.get(id).at-=301e3},ids);await game.wait(1.5);
   const now=[];for(const id of ids)now.push(await game.run(look,id));
   ok('встали на место, вершина в вершину, и снова твёрдые',now.every((q,i)=>!q.down&&q.firm&&same(q.at,[was,stood,stoodPost][i].at)));
+  ok('щепы не осталось',await game.run(ids=>ids.every(id=>!fragile20.items.get(id).chips),ids));
   ok('провода снова наверху',now.every(q=>q.gap<.35&&q.old<2));
   await game.seat(0,{x:o.x+3,z:o.z+20,yaw:0});await game.wait(.5);const again=await game.run(bright,o.x,o.z);ok('фонарь снова горит',now[0].bulb&&Math.abs(again-lit)<lit*.12,again.toFixed(0)+' вместо '+lit.toFixed(0))
  }
