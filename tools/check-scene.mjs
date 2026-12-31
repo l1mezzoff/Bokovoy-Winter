@@ -50,7 +50,7 @@ const cases=()=>{
  // Низкий край: бордюр поперёк пути на лесной дороге.
  const k=road(1170,0);solid(k.x,k.z-7,10,.58,.33);
  // Куча 1,2 м у края дороги, как в прототипе: добавка к рельефу.
- const h=road(1088,4.75),heap=terrain46;terrain46=(x,z)=>{const X=x-h.x,Z=z-h.z,c=Math.cos(h.yaw),s=Math.sin(h.yaw),a=(X*c-Z*s)/1.75,b=(X*s+Z*c)/4.2,r=a*a+b*b;return heap(x,z)+(r<1?1.2*(1-r)**2*(1+r):0)};world03.clear();
+ const h=road(1088,4.75),heap=ground46;ground46=(x,z)=>{const X=x-h.x,Z=z-h.z,c=Math.cos(h.yaw),s=Math.sin(h.yaw),a=(X*c-Z*s)/1.75,b=(X*s+Z*c)/4.2,r=a*a+b*b;return heap(x,z)+(r<1?1.2*(1-r)**2*(1+r):0)};world03.clear();
  return[
   {name:'дерево в лоб 40',...into(40)},{name:'дерево в лоб 60',...into(61),scene:true},{name:'дерево в лоб 90',...into(90),scene:true},{name:'дерево углом',...into(72,.62),scene:true},
   {name:'стена вскользь',...wall},{name:'боком в вал',...road(1098,0,44.5),kmh:110,slip:1.5*deg,scene:true,roll:true},
