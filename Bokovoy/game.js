@@ -2547,7 +2547,8 @@ function sedanAero(spec,front,sills,tail,ms){
   flatLoft(sills[k],ms.plastic,36,skirt.length-1,(u,v)=>{const f=u*(at.length-1),i=Math.min(at.length-2,Math.floor(f)),[o,h]=flatRing(skirt,v);return [s*(mix(at[i][1],at[i+1][1],f-i)+o),spec.sill.y+h,mix(at[i][0],at[i+1][0],f-i)]})
  }
  const edge=sedanEdge(spec.rear);
- for(let u of [.36,.45,.55,.64]){const [x,y,z]=edge(u);curvedBox(tail,ms.plastic,x,y-.02,z-.065,.011,.05,.16,.004)}
+ const fins=group(tail);fins.userData.detail='fins';
+ for(let u of [.36,.45,.55,.64]){const [x,y,z]=edge(u);curvedBox(fins,ms.plastic,x,y-.02,z-.065,.011,.05,.16,.004)}
 }
 function sedanWing(p,kind,spec,ms){
  // Height and trailing edge of the boot lid at any point.
@@ -2589,21 +2590,23 @@ function sedanCar(i,c,bare){
  const {spec,rows}=sedanPacks[i],fit=sedanFit[i],ms=sedanMaterials(i,c),root=group(scene),body=group(root,0,fit.sit-.006*c.lower,0),side=c.right?1:-1;
  const driver=group(body,side*fit.seat[0],fit.seat[1],fit.seat[2]),wheels=[],halos=[],pick=(...ids)=>rows.filter(r=>ids.includes(r[0]));
  const panels=bare?Array.from({length:17},()=>group(body)):null,shell=n=>bare?panels[n]:body,at=V(0,...fit.hood),hood=bare?panels[16]:group(body,...at.toArray());
+ // По имени части dents.js знает, за какой лист кузова она держится.
+ const part=(parent,name)=>{const g=group(parent);g.userData.detail=name;return g};
  if(bare)for(let n=0;n<17;n++)sedanAdd(panels[n],i,'panel'+n,pick(n),ms);
  else{
   sedanAdd(body,i,'shell',rows.filter(r=>r[0]<16||r[0]===20),ms);sedanAdd(hood,i,'hood',pick(16),ms,at);
   // The Chaser shares its platform and cabin with the Mark II, the Supra borrows the cabin. Source cabins: 0 has the wheel on the right, 3 on the left.
-  const from=i===1||i===supraID?0:i,cabin=group(body);cabin.scale.x=i===3?-side:side;if(i===1)cabin.position.y=-.03;
+  const from=i===1||i===supraID?0:i,cabin=part(body,'cabin');cabin.scale.x=i===3?-side:side;if(i===1)cabin.position.y=-.03;
   if(i===supraID){cabin.scale.set(side*.93,.86,.86);cabin.position.set(0,.02,.12)}
   sedanAdd(cabin,from,'cabin',sedanPacks[from].rows.filter(r=>r[0]===19),ms)
  }
  for(let [n,[y,z,tilt]] of [[15,spec.plates.front],[i===1?13:14,spec.plates.rear]]){
-  const plate=group(shell(n),0,y,z);plate.rotation.set(tilt,n===15?pi:0,0,'YXZ');
+  const plate=part(shell(n),n===15?'plateF':'plateR');plate.position.set(0,y,z);plate.rotation.set(tilt,n===15?pi:0,0,'YXZ');
   curvedBox(plate,ms.plastic,0,0,-.004,.53,.123,.012,.004);sign(plate,fit.code,0,0,.0032,.512,.108,'#f5f4e8','#151922')
  }
- if(c.kit)sedanAero(spec,shell(15),[shell(5),shell(6)],shell(14),ms);
- if((i===1||i===supraID)&&c.wing===1)sedanAdd(shell(13),i,'wing',pick(21),ms);
- else if(c.wing)sedanWing(shell(13),c.wing,spec,ms);
+ if(c.kit)sedanAero(spec,part(shell(15),'kitF'),[part(shell(5),'sillL'),part(shell(6),'sillR')],part(shell(14),'kitR'),ms);
+ if((i===1||i===supraID)&&c.wing===1)sedanAdd(part(shell(13),'wing'),i,'wing',pick(21),ms);
+ else if(c.wing)sedanWing(part(shell(13),'wing'),c.wing,spec,ms);
  sedanDriver(driver);
  const tail=lit(0xe32b2c);ms.lamp.emissive=tail.color;
  if(bare){root.removeFromParent();return {root,body,panels,paint:ms.paint,rimcol:ms.rim,wheels,driver}}
@@ -2680,7 +2683,7 @@ let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},v
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
 const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;calm03();document.exitPointerLock?.()};
 function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
-function disposeCar(obj){obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
+function disposeCar(obj){dents.release(obj);obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
 function display(o,x,z,yaw,steer,roll,brake,dt){
  if(o.wingMode!==undefined)mcAero(o,dt);
@@ -3266,7 +3269,7 @@ function warmCabin(){
   })};
   collect(interior,0);collect(auto.root,1);collect(mcBooth,1);collect(mcDemo.root,1);collect(scene,2)
  }
- if(!warmList.length)return;
+ if(!warmList.length){dents.warm(auto);return}
  const place=warmList[0][1],part=[];while(part.length<4&&warmList[0]?.[1]===place)part.push(warmList.shift()[0]);
  const group={traverse:f=>part.forEach(f),traverseVisible(){}};
  if(place<2){ren.compile(group,place?cam:eye,place?scene:interior);return}
@@ -3695,7 +3698,8 @@ function inside(ms,dt){
  cabin09();dashFrame45(dt);bonnetColor.color.copy(auto.paint.color);
  cockpitBonnet.rotation.x=auto.hood.rotation.x;
  cockpitBonnet.scale.z=[1,.98,.916,.872,1,.91,.94][save.index];
- nose911.visible=save.index===flatSix;nose05.visible=!nose911.visible;
+ // Мятый капот виден и из-за руля.
+ const bent=dents.bonnet(auto,cockpitBonnet);nose911.visible=!bent&&save.index===flatSix;nose05.visible=!bent&&save.index!==flatSix;
  let sign=cabinRoot05.scale.x;driveHands05(sign);wheelHouse.rotation.z=sign*state.steer*2.35;wheelHouse.rotation.x=-.099;
  let at=manual?gear:gear<0?-1:0;
  shiftLever.rotation.z=mix(shiftLever.rotation.z,(at<0||at===5?-.29:at===1||at===2?.29:0)*sign,1-Math.exp(-dt*15));
@@ -5130,6 +5134,20 @@ function pose03(tilt){
  wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0);w.air=false});
  if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}
 }
+// Сборка шейдеров в фоне для того, чего ещё не видно: на экран, в зеркала и, если cabin, в салон. ready — материал можно рисовать без остановки кадра.
+const shaders03={
+ start(mesh,cabin){
+  const one={traverse:f=>f(mesh),traverseVisible(){}},old=ren.getRenderTarget();ren.compile(one,cam,scene);if(cabin)ren.compile(one,eye,interior);
+  try{ren.setRenderTarget(mirrors04[0].target);ren.compile(one,cam,scene)}finally{ren.setRenderTarget(old)}
+ },
+ ready:m=>[...ren.properties.get(m).programs?.values()||[]].every(p=>p.isReady())
+};
+// Повреждения на кузове: машина игрока и та, что стоит в гараже.
+function dents03(dt,now){
+ if(!truckMode)dents.show(auto,carDamage(),moves,project&&projectKit?.parent===auto.root?projectKit:null);
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length)dents.show(stationary05,parked);
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03)
+}
 // Камера в салоне закреплена в машине и в ударе наклоняется вместе с ней.
 function hold03(){
  turn03.copy(auto.root.quaternion).multiply(level03.setFromAxisAngle(UP03,-state.yaw));
@@ -5914,7 +5932,16 @@ function followCam13(dt){
  follow13=true;cam.position.set(walk.x+s*k*reach13,top-v*reach13,walk.z+c*k*reach13);cam.fov=65
 }
 const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);scene.add(pedalLamp26);
+// Продавленная крыша или дверь теснит водителя: он сползает ниже и пригибается внутрь салона, вокруг таза, а не ступней.
+let bent13=false;const hip13=V(),lean13=new T.Quaternion();
+function duck13(){
+ const g=dents.duck(auto);if(!g)return;
+ const e=body13.rotation,b=body13.position,l=man13.scale.x,o=hip13.set(-b.x,.72-b.y,-b.z).applyQuaternion(lean13.setFromEuler(e).invert());
+ e.set(e.x-g.a*.55,0,g.a*.8*g.k);bent13=true;o.applyEuler(e).add(b);auto.body.getWorldQuaternion(lean13);
+ man13.position.add(o.set(-o.x*l-g.k*g.side,(.72-o.y)*l-g.sit,-o.z*l).applyQuaternion(lean13))
+}
 function actor13(dt){
+ if(bent13){body13.rotation.z=0;bent13=false}
  pedalLamp26.visible=!!(active&&!walking&&!truckMode&&view===1&&auto.iris&&held.KeyZ&&!held.KeyX);
  if(pedalLamp26.visible)pedalLamp26.position.copy(cam.position).add(V(0,.044,0));
  const fp=active&&!walking&&!truckMode&&view===1,overlay=fp&&!auto.iris;
@@ -5976,6 +6003,7 @@ function actor13(dt){
     }
    }
   }
+  if(!overlay)duck13()
  }else{
   man13.scale.setScalar(1);man13.position.set(walk.x,indoors10()?.273:inBay()?.025:.095+terrain46(walk.x,walk.z),walk.z);man13.rotation.set(0,heading,0);
   phase13+=dt*speed13*(held.KeyS?-1:1)*(held.ShiftLeft?13:9);pose13(speed13);
@@ -5991,7 +6019,7 @@ if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(anima
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}if(!walking&&!truckMode)carCrash.sway(carDamage(),moves,state,Math.min(dt,.05),world03,rideCar().soft);step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
 const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,0,held.Space||held.KeyS||held.ArrowDown,dt);
-auto.root.rotation.order='YXZ';pose03(tilt);
+auto.root.rotation.order='YXZ';pose03(tilt);dents03(dt,now);
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
