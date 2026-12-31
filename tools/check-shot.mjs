@@ -58,6 +58,8 @@ for(let i=0;i<7;i++){
  const slowly=film(0,into(90),{solids:TREE}),{long,slow,seen,end}=film(0,into(90),{solids:TREE,alone:()=>false});
  ok('с друзьями время обычное, длина та же',slow===1&&long>=2&&long<=2.52&&Math.abs(seen.reduce((a,q)=>a+q.live,0)-long)<.03,long.toFixed(2)+' с');
  ok('  и машина кончает там же и такой же',Math.hypot(end.x-slowly.end.x,end.z-slowly.end.z)<.15&&end.zones===slowly.end.zones,Math.hypot(end.x-slowly.end.x,end.z-slowly.end.z).toFixed(2)+' м');
+ // Кадры разной длины, как в жизни. Звук и обломки сравнивают скорость времени с единицей, поэтому она ровно 1.
+ const odd=[23.7,31.3,47,59.94,75,100,144].flatMap(fps=>film(0,into(90),{solids:TREE,fps,alone:()=>false}).log);ok('  скорость времени с друзьями — ровно 1',odd.every(q=>q.rate===1),odd.filter(q=>q.rate!==1).length+' кадров из '+odd.length+' не ровно 1');
  const joined=film(0,into(90),{solids:TREE,alone:t=>t<.75});
  ok('друг вошёл посреди замедления: время сразу обычное',joined.seen.some(q=>q.rate<.5)&&joined.seen.at(-1).rate===1&&joined.log.every(q=>q.t<.75||q.rate===1||q.t<0||q.rate<=1)&&joined.long<=2.52)
 }

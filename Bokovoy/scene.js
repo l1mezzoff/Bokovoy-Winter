@@ -201,7 +201,8 @@ function make({solids,trees=()=>[],ground}){
    if(!slow&&s.real>.1&&r.hits.some(h=>h.id!==undefined&&!h.broke&&h.speed>15&&h.t<from+.12&&h.t>from-.1))slow=[r.tau,r.tau+.22];
    if(!s.shot)ready();
    let live=0;const n=max(1,Math.ceil(dt*240)),h=dt/n;for(let k=0;k<n;k++)live+=h*rate(r.tau+live);
-   s.real+=dt;s.rate=dt?live/dt:1;return live
+   // Сумма дробных шагов чуть меньше целого, а обычное время должно быть ровно обычным.
+   if(abs(live-dt)<1e-9)live=dt;s.real+=dt;s.rate=dt?live/dt:1;return live
   },
   skip(){if(!s.on||s.real<SKIP)return false;s.end();return true},
   view(dt,t){

@@ -10,15 +10,19 @@ const tools=()=>{
  let tree=null,near=9;for(const t of new Set([...hardGrid.values()].flatMap(s=>[...s]))){const d=Math.hypot(t.x+307.1,t.z+338.7);if(t.kind==='tree'&&d<near){near=d;tree=t}}
  // Поставить машину в back метрах от дерева носом к нему.
  window.stand=(back,kmh=0)=>{const yaw=.697,d=2.4+tree.r+back;Object.assign(state,{x:tree.x+Math.sin(yaw)*d,z:tree.z+Math.cos(yaw)*d,yaw,v:kmh/3.6,side:0,spin:0,steer:0});held={};last=null;calm03();settle46();look=0};
- // Разогнать в дерево и дождаться sec секунд после удара.
+ // Секунды — по часам игры: кадр у неё не длиннее .06 с, поэтому на занятом компьютере она отстаёт от настенных.
+ const clock=f=>{let t=0,last=0;const step=ms=>{t+=last?Math.min(60,ms-last)/1000:0;last=ms;if(!f(t))requestAnimationFrame(step)};requestAnimationFrame(step)};
+ // Дождаться sec секунд сцены.
+ window.real05=sec=>new Promise(done=>clock(t=>{if(scene05.on&&scene05.real<sec&&t<9)return false;done(scene05.on);return true}));
+ // Разогнать в дерево и дождаться sec секунд сцены, а без неё — sec секунд после удара.
  window.crash=(sec=0,back=3)=>new Promise(done=>{
   stand(back,90);
-  const from=performance.now();let hit=0;const f=now=>{if(!hit&&moves.run)hit=now;if(hit&&now-hit>=sec*1000||now-from>6000)done(!!hit);else requestAnimationFrame(f)};requestAnimationFrame(f)
+  let hit=-1;clock(t=>{if(hit<0&&moves.run)hit=t;if(hit>=0&&(scene05.on?scene05.real>=sec:t-hit>=sec)||t>5){done(hit>=0);return true}})
  });
  // Что сейчас на экране. ahead — камера перед машиной (1) или сзади (−1), far — как далеко.
  window.look05=()=>{const x=cam.position.x-state.x,z=cam.position.z-state.z,far=Math.hypot(x,z);return{on:scene05.on,shot:!!scene05.shot,rate:scene05.rate,run:!!moves.run,stage:moves.stage,active,view,walking,far,ahead:-(x*Math.sin(state.yaw)+z*Math.cos(state.yaw))/far,v:state.v,side:state.side,x:state.x,z:state.z,tau:moves.run?moves.run.tau:-1,seen:auto.root.visible,hud:+getComputedStyle(document.querySelector('#hud')).opacity,zones:JSON.stringify(carDamage().zones),job:!jobs10.hidden,up:moves.run?moves.pose.up:1}};
  // Записывает каждый кадр sec секунд.
- window.watch=sec=>new Promise(done=>{const log=[],from=performance.now(),f=now=>{log.push({t:(now-from)/1000,...look05()});if(now-from<sec*1000)requestAnimationFrame(f);else done(log)};requestAnimationFrame(f)})
+ window.watch=sec=>new Promise(done=>{const log=[];clock(t=>{log.push({t,...look05()});if(t<sec)return false;done(log);return true})})
 };
 const now=game=>game.run('look05()');
 
@@ -31,13 +35,13 @@ await withGame({w:960,h:540},async game=>{
  {
   await crash(.5);await game.press('KeyC');await game.wait(.1);const a=await now(game);
   ok('в первую секунду клавиша ничего не делает',a.on&&a.shot&&a.view===0,'камера '+a.view);
-  await game.wait(.6);await game.press('KeyC');await game.wait(.05);const b=await now(game);
+  await game.run('real05(1.05)');await game.press('KeyC');await game.wait(.05);const b=await now(game);
   ok('после первой секунды любая клавиша возвращает руль',!b.on&&!b.run&&!b.stage&&b.view===0,'камера '+b.view+', до машины '+b.far.toFixed(1)+' м');
   ok('  камера обычная, сзади',Math.abs(b.far-plain.far)<.6&&b.ahead<-.8,b.far.toFixed(1)+' м');
   await game.press('KeyC');await game.wait(.05);ok('  а следующая уже переключает камеру',(await now(game)).view===1);await game.run('view=0')
  }
  {
-  await crash(.4);await game.hold('KeyS');await game.wait(.8);await game.press('KeyF');await game.wait(.9);const a=await now(game);await game.hold('');
+  await crash(.4);await game.hold('KeyS');await game.run('real05(1.05)');await game.press('KeyF');await game.wait(.9);const a=await now(game);await game.hold('');
   ok('зажатая в сцене клавиша действует сразу после неё',!a.on&&!a.walking&&a.v<-.6,'назад '+(-a.v*3.6).toFixed(0)+' км/ч')
  }
  {
@@ -60,7 +64,7 @@ await withGame({w:960,h:540},async game=>{
 
  console.log('\nКамеры');
  {
-  await game.run('view=1');await game.wait(.3);const a=await now(game);await crash(.9);const b=await now(game);await game.wait(1.6);const c=await now(game);
+  await game.run('view=1');await game.wait(.3);const a=await now(game);await crash(.9);const b=await now(game);await game.run('watch(1.6)',{limit:30});const c=await now(game);
   ok('из салона сцена видна снаружи, машина целиком',b.shot&&b.far>2.6&&b.seen,b.far.toFixed(1)+' м');
   ok('  и потом снова салон',!c.on&&c.view===1&&Math.abs(c.far-a.far)<.15&&c.seen===a.seen,c.far.toFixed(2)+' м, было '+a.far.toFixed(2));
   // Прежние камеры — у того же дерева, без аварии.
@@ -79,7 +83,7 @@ await withGame({w:960,h:540},async game=>{
  }
  {
   await game.run(()=>{let n=0;const p=[...Array(21).fill(0)];window.friend=setInterval(()=>{const d=[state.x+30,state.z+30,0,0,1,0xff0000,0,0,0,0,0,0,-1,0xffffff,-1,1,0,0,0,1,0];receive('друг',++n,0,d)},40)});
-  await game.wait(.3);const n=await game.run('guests.size');await crash(0);const log=await game.run('watch(1.1)',{limit:30});await game.press('KeyC');const after=await game.run('watch(.5)',{limit:30});
+  await game.wait(.3);const n=await game.run('guests.size');await crash(0);const log=await game.run('watch(1.1)',{limit:30});await game.run('real05(1.05)');await game.press('KeyC');const after=await game.run('watch(.5)',{limit:30});
   ok('с другом камера та же, а время обычное',n===1&&log.some(q=>q.shot)&&log.every(q=>q.rate===1),'гостей '+n+', кадров сцены '+log.filter(q=>q.shot).length+' из '+log.length+', время ×'+Math.min(...log.map(q=>q.rate)).toFixed(2));
   ok('  пропуск возвращает обычную камеру',after.slice(3).every(q=>!q.on&&!q.shot));
   await game.run('clearInterval(friend);drop("друг")')
