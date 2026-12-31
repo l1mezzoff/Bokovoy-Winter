@@ -460,7 +460,7 @@ const mats=new Map(),unit=new T.BoxGeometry(),cyl=new T.CylinderGeometry(1,1,1,1
 function mat(c){if(c.isMaterial)return c;if(!mats.has(c))mats.set(c,new T.MeshLambertMaterial({color:c}));return mats.get(c)}
 const lit=c=>new T.MeshBasicMaterial({color:c}),black=0x171c27,rubber=0x131521,metal=0xaeb4c2,snow=0xdee8fb,glass=0x22334b,cream=lit(0xffedb5),red=lit(0xff3237);
 function group(p,x=0,y=0,z=0){let m=new T.Group();p.add(m);m.position.set(x,y,z);return m}
-function shape(p,g,c,x,y,z,w,h,d){let m=new T.Mesh(g,mat(c));p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m}
+function shape(p,g,c,x,y,z,w,h,d){let m=new T.Mesh(g,mat(c));if(fragile20.part)m.userData.part=fragile20.part;p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m}
 function box(p,c,...a){return shape(p,unit,c,...a)}
 function tube(p,c,x,y,z,r,h,g=cyl){return shape(p,g,c,x,y,z,r,h,r)}
 function tex(w,h,draw){let a=document.createElement('canvas');a.width=w;a.height=h;draw(a.getContext('2d'),w,h);let t=new T.CanvasTexture(a);t.colorSpace=T.SRGBColorSpace;return t}
@@ -511,10 +511,10 @@ const glowTex=tex(96,96,a=>{let g=a.createRadialGradient(48,48,1,48,48,48);g.add
 function glow(p,x,y,z,w,color){let s=new T.Sprite(new T.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}));s.material.defines={AIR_ADD:''};s.position.set(x,y,z);s.scale.set(w,w,1);p.add(s);return s}
 function bake(p){p.updateMatrixWorld(true);let data=new Map(),kill=[];p.traverse(m=>{if(!m.isMesh||m.material.map)return;
 let a=data.get(m.material);if(!a){a={p:[],n:[],i:[]};data.set(m.material,a)}
-let g=m.geometry,v=V(),N=new T.Matrix3().getNormalMatrix(m.matrixWorld),offset=a.p.length/3;
+let g=m.geometry,v=V(),N=new T.Matrix3().getNormalMatrix(m.matrixWorld),offset=a.p.length/3;fragile20.merge(a,offset,m);
 for(let i=0;i<g.attributes.position.count;i++){v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(m.matrixWorld);a.p.push(v.x,v.y,v.z);v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(N).normalize();a.n.push(v.x,v.y,v.z)}
 for(let i of g.index.array)a.i.push(i+offset);kill.push(m)});
-kill.forEach(m=>m.removeFromParent());for(let [material,a] of data){let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(a.n,3));g.setIndex(a.i);p.add(new T.Mesh(g,material))}}
+kill.forEach(m=>m.removeFromParent());for(let [material,a] of data){let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(a.n,3));g.setIndex(a.i);let m=new T.Mesh(g,material);m.userData.pieces=a.pieces;p.add(m)}}
 // The close tree meshes have explicit trunks and boughs, with creased, drooping needle fans.
 const art=new T.TextureLoader();
 const boughMap=art.load('bough.png',()=>far.shootTrees(species.map(g=>[g[0],g[1]]),boughMap));boughMap.colorSpace=T.SRGBColorSpace;boughMap.anisotropy=4;
@@ -680,6 +680,17 @@ const keyAt=(x,z)=>Math.floor(x/32)*1000+Math.floor(z/32);
 // Номера идут по порядку создания, поэтому у всех игроков одинаковые: новое твёрдое добавлять после прежнего и у всех сразу.
 let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
+// Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
+const fragile20=fragile.world({
+ number:o=>firm(o,'post',o.top),stand:hard46,take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+});
+// Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
+function unfirm(o){
+ const back=[];
+ for(const list of [obstacles,village.walls]){const i=list.indexOf(o);if(i>=0){list.splice(i,1);back.push(()=>list.push(o))}}
+ for(const set of hardGrid.values())if(set.delete(o))back.push(()=>set.add(o));
+ return()=>back.forEach(put=>put())
+}
 // Твёрдая точка: ствол дерева или столб. r — радиус на высоте бампера.
 function hard46(a){
  for(let dx of [-1,1])for(let dz of [-1,1]){
@@ -1194,7 +1205,7 @@ function warning(root,turn){
  shape(root,new T.PlaneGeometry(1.17,1.17),air.lit(new T.MeshBasicMaterial({map:plate,alphaTest:.55,side:T.DoubleSide}),2.5),0,2.72,.05,1,1,1)
 }
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
- let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d);hard46(firm({x:p.x+n.x*6.79,z:p.z+n.z*6.79,r:.06,post:true},'post',2.8))
+ let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79),post=firm({x:p.x+n.x*6.79,z:p.z+n.z*6.79,yaw:n.yaw-.22,r:.06,post:true},'post',2.8);g.rotation.y=post.yaw;hard46(post);fragile20.add('sign',post,()=>warning(g,d))
 }
 const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
 let sections=[];
@@ -1215,7 +1226,7 @@ for(let pts of [loop,access]){
  for(let i=3;i<pts.length-1;i+=15)for(let k of [-1,1]){
  let a=pts[i],n=curveFrame(pts,i,pts===loop),x=a.x+n.x*6.08*k,z=a.z+n.z*6.08*k;if(projectRoad(x,z).dist<5.9)continue;
  let g=group(verge,x,0,z);g.rotation.y=n.yaw;
- box(g,0xdedede,0,.58,0,.106,1.15,.095);box(g,0x1a232a,0,1.02,0,.111,.197,.101);box(g,k>0?red:cream,0,1.017,.055,.07,.092,.008)
+ fragile20.add('marker',{x,z,yaw:n.yaw,r:.06,top:1.15},()=>{box(g,0xdedede,0,.58,0,.106,1.15,.095);box(g,0x1a232a,0,1.02,0,.111,.197,.101);box(g,k>0?red:cream,0,1.017,.055,.07,.092,.008)})
  }}
 scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(sections),cableMat));bake(verge);
 function lamp(x,z){box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);bulbs12.push(glow(world,x,7.1,z,4,0xffb05e));solid(x,z,.3,.3,7.6,'post')}
@@ -1901,7 +1912,7 @@ function look50(){
 }
 
 function poolBay(){bayRoom.updateMatrixWorld(true);bayRoom.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})}
-for(let [x,z,name] of spots.slice(1)){for(let j=0;j<10;j++){let a=j*.628;let X=x+Math.sin(a)*6,Z=z+Math.cos(a)*6;tube(world,0xef562b,X,.34,Z,.32,.72,cone);tube(world,snow,X,.33,Z,.19,.12)}}
+for(let [x,z,name] of spots.slice(1)){for(let j=0;j<10;j++){let a=j*.628;let X=x+Math.sin(a)*6,Z=z+Math.cos(a)*6;fragile20.add('cone',{x:X,z:Z,r:.24,top:.7},()=>{tube(world,0xef562b,X,.34,Z,.32,.72,cone);tube(world,snow,X,.33,Z,.19,.12)})}}
 pine(120,-120,17);solid(120,-120,3,3,17,'tree');
 for(let j=0;j<36;j++){let a=j*2.4,r=4-j*.1;box(world,j%2?red:cream,120+Math.sin(a)*r,2+j*.37,-120+Math.cos(a)*r,.32,.32,.32)}
 for(let i of [-1,1]){
@@ -1915,10 +1926,12 @@ for(let n of [-1,1])box(world,black,i*12+n,7.74,j,.023,.023,14);
 for(let k of [-1,1]){
 let x=i*11,z=k*24;
 if(x<0&&z>0)continue; // здесь стена гаража
+fragile20.add('sign',{x,z,r:.05,top:3},()=>{
 box(world,0x738999,x,1.4,z,.08,2.8,.08);
 let b=tube(world,0xbd2820,x,2.72,z,.57,.07,cyl);b.rotation.x=pi/2;
 let a=tube(world,snow,x,2.72,z,.475,.09,cyl);a.rotation.x=pi/2;
 air.lit(sign(world,'40',x,2.72,z-k*.055,.64,.48,'#ecf0fa','#122032',k===1?pi:0).material,2.5)
+})
 }}
 // Group static opaque architecture by district; keep storefront glass and emissive surfaces separate.
 const blocks36=new Map(),paint36=new T.MeshLambertMaterial({vertexColors:true});
@@ -1938,7 +1951,7 @@ for(const chunk of blocks36.values()){
  bake(chunk);
  const batches=[],colors=[],norms=[],indices=[];
  for(const m of chunk.children){
-  const g=m.geometry,base=batches.length/3,attr=g.attributes,c=m.material.color;
+  const g=m.geometry,base=batches.length/3;fragile20.merge(chunk,base,m);const attr=g.attributes,c=m.material.color;
   for(let i=0;i<attr.position.array.length;i+=3){
    batches.push(attr.position.array[i],attr.position.array[i+1],attr.position.array[i+2]);
    norms.push(attr.normal.array[i],attr.normal.array[i+1],attr.normal.array[i+2]);colors.push(c.r,c.g,c.b)
@@ -1948,7 +1961,7 @@ for(const chunk of blocks36.values()){
  }
  const geo=new T.BufferGeometry();
  for(const [k,v] of [['position',batches],['normal',norms],['color',colors]])geo.setAttribute(k,new T.Float32BufferAttribute(v,3));
- geo.setIndex(indices);geo.computeBoundingSphere();world.add(new T.Mesh(geo,paint36))
+ geo.setIndex(indices);geo.computeBoundingSphere();const all=new T.Mesh(geo,paint36);all.userData.pieces=chunk.pieces;world.add(all)
 }
 blocks36.clear();
 const signs36=world.children.filter(m=>m.isMesh&&!m.isInstancedMesh&&m.material.map&&m.geometry.type==='PlaneGeometry'&&m.position.y>.36&&m.scale.x<9);
@@ -4793,12 +4806,15 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now(),speed=Math.max(hard,snow*.5);
+ const was=moves.stage,run=moves.run,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
+ // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
+ let thud=0;
+ for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
- if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
+ const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
- return hard>.6
+ return lost>.6
 }
 // Единое место, где авария начинается и кончается, в том числе по R и в гараже. Сюда подключаются сцена, звук и камера.
 // Состояния — moves.stage: '' едет сама, 'loose' подбросило, 'crash' авария, 'lying' лежит и ждёт R. was — что было до этого.
@@ -4824,6 +4840,12 @@ function solidsNear(x,z,R=4.7){
  const seen=new Set(),k=Math.max(0,R-3);
  for(const i of [-k,k])for(const j of [-k,k]){const near=hardGrid.get(keyAt(x+i,z+j));if(near)for(const t of near)if((x-t.x)**2+(z-t.z)**2<(R+t.r)**2)seen.add(t)}
  out.push(...seen);return out
+}
+// Кто-нибудь стоит рядом с этим местом или видит его. Куда смотрит друг, неизвестно, поэтому вокруг него запас больше.
+function seen20(x,z){
+ const near=(o,r)=>(o.x-x)**2+(o.z-z)**2<r*r;
+ if(near(state,60)||walking&&near(walk,60)||[...guests.values()].some(p=>near(p,130)))return true;
+ ball.center.set(x,1,z);ball.radius=4;return near(cam.position,treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
 }
 // Мир, каким его видит расчёт аварии.
 const world03=carCrash.world({
@@ -5729,7 +5751,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -5751,7 +5773,7 @@ if(truckMode){
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
-village.build();spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
+village.build();fragile20.start([scene]);spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
 }
 irisSwitch(save.index,other05());if(project)installKit();startInGarage();mcMerchant();gameHud.start();gameMenu.start();pause();requestAnimationFrame(animate);

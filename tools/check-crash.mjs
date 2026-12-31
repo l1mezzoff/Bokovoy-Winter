@@ -230,10 +230,11 @@ const VAL=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs
 // Машину i несёт со скоростью kmh под углом path к дороге, нос отвёрнут от пути на slip градусов. Руль никто не трогает:
 // пока едет плоский расчёт, скорость только немного гаснет. stages — какими были состояния по порядку.
 function slide(i,o){
- const c=C.car(i),m=C.motion(),w=C.world({height:o.height||VAL,solids:()=>o.solids||[],rivals:()=>o.rivals||[]}),R=Math.PI/180,V=o.kmh/3.6,b=(o.slip||0)*R;
+ // Сбитое ломкое, как и в игре, сразу пропадает из мира.
+ const gone=new Set(),c=C.car(i),m=C.motion(),w=C.world({height:o.height||VAL,solids:()=>(o.solids||[]).filter(q=>!gone.has(q.id)),rivals:()=>o.rivals||[]}),R=Math.PI/180,V=o.kmh/3.6,b=(o.slip||0)*R;
  const a={x:o.x??3,z:o.z||0,yaw:-(o.path||0)*R+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:o.spin||0},row=[],stages=[''],hits=[];let jump=0;
  for(let t=0;t<(o.sec||8);t+=DT){
-  const was=!!m.run,{x,z,v,side}=a,r=C.move(c,m,a,DT,w);for(const h of r.hits)hits.push({...h,at:t});
+  const was=!!m.run,{x,z,v,side}=a,r=C.move(c,m,a,DT,w);for(const h of r.hits){hits.push({...h,at:t});if(h.broke)gone.add(h.id)}
   if(!was&&m.run)jump=Math.max(jump,Math.abs(Math.hypot(a.x-x,a.z-z)-Math.hypot(v,side)*DT));
   if((m.stage||'')!==stages.at(-1))stages.push(m.stage);
   const p=m.run&&m.pose;row.push({t,run:!!m.run,stage:m.stage,x:a.x,z:a.z,yaw:a.yaw,y:p?p.y:0,q:p?[...p.q]:null,up:p?p.up:1,e:p?C.energy(i,p):null});
@@ -250,6 +251,11 @@ console.log('\nБоком на снежный вал');
  // С какой скорости ложится: ВАЗ узкий и высокий, McLaren низкий и широкий.
  const from=cars7.map(i=>[50,60,70,80,90,100,110,120,130].find(kmh=>laid(slide(i,{kmh,path:40,slip:80,sec:3})))||999);
  ok('ВАЗ ложится раньше всех, McLaren позже всех',cars7.every(i=>from[3]<=from[i]&&from[5]>=from[i])&&from[3]<from[5],from.join(', ')+' км/ч');
+ // У края дороги стоят столбики-отражатели: проба и запись сносят их так же, как плоский расчёт, и не дважды.
+ const posts=()=>Array.from({length:20},(_,k)=>({x:6.08,z:4-k*4,r:.06,top:1.15,kind:'post',id:900+k,breaks:(v,mass)=>({lost:Math.min(.2*1300/mass,v/2),turn:.3})}));
+ const rows=cars7.map(i=>slide(i,{kmh:140,path:40,slip:80,solids:posts()})),count=rows.map(r=>r.hits.filter(h=>h.broke)),calm=slide(0,{kmh:40,path:40,slip:80,solids:posts()});
+ ok('столбики у дороги не мешают лечь, каждый сбит один раз',rows.every(laid)&&count.every(l=>l.length>0&&new Set(l.map(h=>h.id)).size===l.length),count.map(l=>l.length).join(' ')+' столбиков, '+deg(rows));
+ ok('сбитый столбик сам аварию не начинает',calm.stages.length===1&&calm.hits.some(h=>h.broke),calm.hits.length+' ударов');
  // Обычный занос на дороге задевает вал краем: управление остаётся.
  const drift=cars7.map(i=>slide(i,{kmh:70,path:7,slip:35,x:4,sec:3}));ok('занос 35° вдоль вала на 70 км/ч: руль у игрока',drift.every(r=>r.row.every(q=>!q.run)));
  const all=fast.concat([80,95,150].flatMap(kmh=>cars7.map(i=>slide(i,{kmh,path:25,slip:90}))));

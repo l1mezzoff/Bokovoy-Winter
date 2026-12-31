@@ -3,14 +3,14 @@
 import {withGame} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
 
-// Прямой кусок лесной дороги с высоким валом справа, где за валом меньше всего деревьев.
+// Прямой кусок лесной дороги с высоким валом справа, где за валом меньше всего деревьев. Столбики-отражатели не мешают: они ломаются.
 const straight=()=>{
  let best=null;
  for(let k=40;k<loop.length-60;k++){
   const p=loop[k],f=curveFrame(loop,k,true),at=(s,d)=>[p.x+f.x*s-Math.sin(f.yaw)*d,p.z+f.z*s-Math.cos(f.yaw)*d],right=f.x*Math.cos(f.yaw)-f.z*Math.sin(f.yaw)>0?1:-1;
   const a=curveFrame(loop,k+20,true).yaw-f.yaw,bend=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(bend>.12)continue;
-  let free=true;for(let d=-6;d<34&&free;d+=2)if(terrain46(...at(8.1*right,d))<.25||[0,5].some(s=>solidsNear(...at(s*right,d),1.6).length))free=false;
-  if(!free)continue;const trees=new Set();for(let d=4;d<34;d+=3)for(const s of [9,12,15])for(const o of solidsNear(...at(s*right,d),2))trees.add(o);
+  let free=true;for(let d=-6;d<34&&free;d+=2)if(terrain46(...at(8.1*right,d))<.25||[0,5].some(s=>solidsNear(...at(s*right,d),1.6).some(o=>!o.breaks)))free=false;
+  if(!free)continue;const trees=new Set();for(let d=4;d<34;d+=3)for(const s of [9,12,15])for(const o of solidsNear(...at(s*right,d),2))if(!o.breaks)trees.add(o);
   if(!best||trees.size<best.trees){const [x,z]=at(1.5*right,0);best={x,z,yaw:f.yaw,trees:trees.size}}
  }
  return best
