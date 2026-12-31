@@ -280,8 +280,8 @@ function hit(c,h){
 const shapes=new WeakMap(),FACES=[[0,1],[0,-1],[1,0],[-1,0]],GRID=.1;
 function outline(c){
  const l=c.hits,n=l.length,old=shapes.get(l),B=body(c.i);if(old&&old.n===n&&old.last===l[n-1])return old.hurt?old:null;
- const {hw,hl,off}=impact.bodies[c.i],next=old&&old.n<n&&(!old.n||l[old.n-1]===old.last),o={n,last:l[n-1],hurt:l.some(h=>h.depth),P:null,edge:null,points:null};shapes.set(l,o);
- if(!o.hurt||!B)return null;
+ const {hw,hl,off}=impact.bodies[c.i],next=old&&old.n<n&&(!old.n||l[old.n-1]===old.last),o={n,last:l[n-1],hurt:!!B&&l.some(h=>h.depth),P:null,edge:null,points:null};shapes.set(l,o);
+ if(!o.hurt)return null; // у грузовика помятого габарита нет
  const lines=FACES.map(([x])=>{const [a,b]=x?[off-hl,off+hl]:[-hw,hw];return{a,k:(b-a)/Math.round((b-a)/GRID),n:Math.round((b-a)/GRID)+1}});
  const whole=lines.flatMap(({a,k,n},f)=>Array.from({length:n},(_,j)=>FACES[f][0]?[-FACES[f][0]*hw,.5,a+k*j]:[a+k*j,.5,off-FACES[f][1]*hl])).concat(B.points.map(q=>[q.r[0],q.r[1]+B.h,q.r[2]]));
  o.P=next&&old.P?old.P.map(q=>[...q]):whole.map(q=>[...q]);for(const h of next&&old.P?l.slice(old.n):l)if(h.depth)o.P.forEach((q,j)=>carry(c.i,h,q,whole[j][1]));

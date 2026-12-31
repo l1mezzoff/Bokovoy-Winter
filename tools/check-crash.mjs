@@ -414,6 +414,13 @@ console.log('\nСколько стоит кувырок');
  const best=[pass(),pass(),pass()].sort((a,b)=>a.mean-b.mean)[0];
  ok('в среднем не дороже 0,2 мс на кадр',best.mean<=.2,best.mean.toFixed(3)+' мс, 99 % кадров до '+best.top.toFixed(2)+' мс')
 }
+console.log('\nГрузовик');
+{
+ // Объёмного расчёта у него нет, помятой формы тоже. После первого сильного удара он бьётся дальше, как целый.
+ const c=C.car(I.TRUCK),m=C.motion(),W=C.world({solids:()=>[{id:1,kind:'house',x:0,z:-14,hw:9,hl:1,top:6}]}),a={x:0,z:0,yaw:0,v:0,side:0,spin:0},speeds=[];let error='';
+ try{for(let n=0;n<4;n++){Object.assign(a,{z:0,v:60/3.6,side:0,spin:0});for(let k=0;k<240;k++)C.move(c,m,a,1/120,W);speeds.push(Math.abs(a.v))}}catch(e){error=e.message}
+ ok('бьётся о стену снова и снова',!error&&speeds.length===4&&speeds.every(v=>v<3)&&c.hits.some(h=>h.depth)&&a.z>-14,error||'ударов '+c.hits.length+', до стены '+(a.z+13).toFixed(1)+' м')
+}
 console.log('\nНа ровной дороге');
 {
  let run=0,lean=0,n=0;
