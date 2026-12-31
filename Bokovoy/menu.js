@@ -6,7 +6,7 @@ const gameMenu=(()=>{
 const stored=(key,def,a,b)=>{try{const v=localStorage[key];return v===undefined||!Number.isFinite(+v)?def:Math.max(a,Math.min(b,+v))}catch{return def}};
 const keep=(key,v)=>{try{localStorage[key]=v}catch{}};
 // Громкость в процентах. Анимации по умолчанию следуют настройке Windows.
-const own={help:stored('bokHelp',100,0,100),place:stored('bokPlace',70,0,100),radio:!!stored('bokRadio',0,0,1),motor:stored('bokMotor',100,0,100),ui:stored('bokUi',70,0,100),motion:!!stored('bokMotion',matchMedia('(prefers-reduced-motion: reduce)').matches?0:1,0,1)};
+const own={help:stored('bokHelp',100,0,100),place:stored('bokPlace',70,0,100),radio:!!stored('bokRadio',0,0,1),motor:stored('bokMotor',100,0,100),ui:stored('bokUi',70,0,100),motion:!!stored('bokMotion',matchMedia('(prefers-reduced-motion: reduce)').matches?0:1,0,1),scene:!!stored('bokScene',1,0,1)};
 
 // ---------- Иконки: сплошная заливка, сетка 24×24, наклон задаёт CSS ----------
 const cog=(()=>{let p='';for(let i=0;i<8;i++)for(const [da,r] of [[-.27,7.6],[-.17,10.6],[.17,10.6],[.27,7.6]]){const a=i*Math.PI/4+da;p+=(p?'L':'M')+(12+r*Math.cos(a)).toFixed(2)+' '+(12+r*Math.sin(a)).toFixed(2)}return p+'ZM12 8.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2Z'})();
@@ -46,6 +46,7 @@ const FIELD={
  mouse:{get:()=>mouseSense,set:v=>keep('bokMouse',mouseSense=v)},
  grab:{get:()=>grab40,set:v=>{grab40=v;keep('bokGrab',v?'1':'0')}},
  eco:{get:()=>economy,set:v=>setEconomy(v)},
+ scene:{get:()=>own.scene,set:v=>{own.scene=v;keep('bokScene',v?'1':'0')}},
  motion:{get:()=>own.motion,set:v=>{own.motion=v;keep('bokMotion',v?'1':'0');still()}}
 };
 const still=()=>document.body.classList.toggle('still',!own.motion);
@@ -56,7 +57,7 @@ const PANEL={
  crew:()=>peer?'<p>'+(host?'Назови этот код друзьям и не выходи из игры до конца заезда.':'Ты в комнате друга. Нажми «Продолжить» и садись за руль.')+'</p><div class="code">'+room+'</div><button class="wide" data-c data-do="leave">Выйти из комнаты</button>'
   :'<p>Один создаёт комнату и называет код. Остальные вводят его здесь.</p><button class="wide hot" data-c data-do="host">Создать комнату</button><div class="join"><input data-c id="code" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Код из 8 символов" aria-label="Код комнаты"><button data-c data-do="join">Войти</button></div><p class="fine">Для связи нужен интернет: PeerJS Cloud и WebRTC. Участникам может быть виден твой IP-адрес, поэтому давай код только знакомым.</p>',
  tune:()=>night44?'<p>Идёт «Тихий рейс». Регулировка откроется, когда сдашь машину. Отказаться от заказа: дважды J в игре.</p><button class="wide" data-c data-do="back">Назад</button>':slider('lower','Посадка',0,10,1,' см')+slider('grip','Зацеп',15,95,1,'%')+slider('gear','Главная пара',3.2,4.8,.1)+choice('studs','Шины','Обычные','Шипы','На шипах для заноса удерживай пробел')+choice('right','Руль','Слева','Справа')+choice('kit','Обвес','Снят','Стоит')+'<div class="two"><button data-c data-do="drift">Для дрифта</button><button data-c data-do="stock">Как с завода</button></div><button class="wide" data-c data-do="light">'+ic('lamp')+'Свет машины</button>',
- cog:()=>slider('help','Помощь в заносе',0,100,10,'%')+slider('motor','Звук мотора',0,100,5,'%')+slider('place','Звук улицы',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+choice('radio','Радио в машине','Выключено','Включено')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
+ cog:()=>slider('help','Помощь в заносе',0,100,10,'%')+slider('motor','Звук мотора',0,100,5,'%')+slider('place','Звук улицы',0,100,5,'%')+slider('ui','Звук интерфейса',0,100,5,'%')+choice('radio','Радио в машине','Выключено','Включено')+slider('mouse','Мышь',20,200,10,'%')+choice('grab','Захват мыши','Выключен','Включён','Если выключен, осматривайся с зажатой кнопкой')+choice('eco','Графика','Красиво','Быстро')+choice('scene','Сцена аварии','Выключена','Включена','Самый сильный удар и переворот показывает отдельная камера')+choice('motion','Анимации','Выключены','Включены')+'<button class="wide" data-c data-do="keys">Клавиши</button>',
  keys:()=>'<dl>'+KEYS.map(([k,t])=>'<div><dt>'+k+'</dt><dd>'+t+'</dd></div>').join('')+'</dl>'
 };
 const TITLE={crew:'Друзья',tune:'Регулировка',cog:'Настройки',keys:'Клавиши'},PARENT={keys:'cog'};
@@ -174,7 +175,7 @@ function stage(){
 return{
  get motorVolume(){return own.motor/100},
  // Доли от 0 до 1.
- get help(){return own.help/100},get placeVolume(){return own.place/100},get radio(){return own.radio},set radio(v){FIELD.radio.set(!!v)},
+ get help(){return own.help/100},get placeVolume(){return own.place/100},get radio(){return own.radio},get scene(){return own.scene},set radio(v){FIELD.radio.set(!!v)},
  start(){root=document.createElement('section');$('menu').appendChild(root);build();listen();still()},
  // Открыть меню; id сразу открывает раздел.
  open(id=''){$('hud').hidden=true;$('menu').hidden=false;open=id;sel=Math.max(0,ITEMS.findIndex(it=>it.id===id));orbit=0;idle=true;dragging=false;stage();draw(true)},

@@ -366,7 +366,7 @@ function frame(dt,now){
  refreshDeck();
  if(!audio||audio.state==='suspended')return;
  const g=G,s=state,busy=editing13||notebook||shop||!jobs10.hidden,still=!active||busy;
- const shopIn=active&&indoors10(),me=walking?walk:s,bay=isShopPoint(me.x,me.z),cabin=!walking&&view===1&&!truckMode&&active;
+ const shopIn=active&&indoors10(),me=walking?walk:s,bay=isShopPoint(me.x,me.z),cabin=cab05();
  const placeV=gameMenu.placeVolume,motorV=gameMenu.motorVolume,m=cam.matrixWorld.elements,ear=walking?walk:cam.position;
  const panTo=(x,z)=>{const dx=x-ear.x,dz=z-ear.z,d=Math.hypot(dx,dz);return d<.3?0:lim((dx*m[0]+dz*m[2])/d,-1)*Math.min(.85,d/6)};
 

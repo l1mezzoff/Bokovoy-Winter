@@ -14,12 +14,12 @@ const around=list=>(x,z,R)=>list.filter(o=>Math.hypot(o.x-x,o.z-z)<R+(o.r||Math.
 // Одна авария от разгона до конца сцены, кадр за кадром, как в игре. a — откуда и как едет, solids — твёрдое рядом.
 // alone(t) — один ли игрок, press — на какой секунде сцены нажата клавиша, off — «Сцена аварии» выключена, blow(q) — вмешаться в кадр.
 function film(i,a,{solids=[],height=()=>0,fps=60,alone=()=>true,press=[],off=false,sec=9,trees,blow}={}){
- let hit=null;const c=C.car(i),m=C.motion(),near=typeof solids==='function'?solids:around(solids),rivals=[],w=C.world({height,solids:near,rivals:()=>rivals}),s=S.make({solids:near,ground:height,trees});
- a={yaw:0,v:0,side:0,spin:0,...a};const log=[],zones=()=>JSON.stringify(c.zones);let from=-1;
+ let hit=null;const c=C.car(i),m=C.motion(),down=new Map(),near=(x,z,R)=>around(solids)(x,z,R).filter(o=>!down.has(o.id)),rivals=[],w=C.world({height,solids:near,rivals:()=>rivals}),s=S.make({solids:near,ground:height,trees});
+ a={yaw:0,v:0,side:0,spin:0,...a};const log=[],zones=()=>JSON.stringify(c.zones);let from=-1,clock=0;
  const step=dt=>{
   // Без записи машина на колёсах сама тормозит: руль и мотор здесь не нужны.
   if(!m.run){const k=Math.exp(-dt*.35);a.v*=k;a.side*=k}
-  const was=m.stage,r=C.move(c,m,a,dt,w);for(const h of r.hits)if(!hit||h.speed>hit.speed)hit=h;if(m.stage!==was&&!off){if(m.stage==='crash')s.begin(m.run,{eye:[a.x+7*Math.sin(a.yaw),2.1,a.z+7*Math.cos(a.yaw)],sun:.9});else if(!m.stage)s.end()}
+  clock+=dt;const was=m.stage,r=C.move(c,m,a,dt,w);for(const h of r.hits){if(h.broke)down.set(h.id,clock);if(!hit||h.speed>hit.speed)hit=h}if(m.stage!==was&&!off){if(m.stage==='crash')s.begin(m.run,{eye:[a.x+7*Math.sin(a.yaw),2.1,a.z+7*Math.cos(a.yaw)],sun:.9});else if(!m.stage)s.end()}
   return r
  };
  for(let f=0,t=0;t<sec;f++,t+=1/fps){
@@ -27,11 +27,11 @@ function film(i,a,{solids=[],height=()=>0,fps=60,alone=()=>true,press=[],off=fal
   if(took&&alone(t)){const before=m.run?m.run.tau:0;while(m.run&&!m.lying&&m.run.tau<m.run.n*DT)step(DT)}
   const live=s.step(1/fps,alone(t)),n=Math.max(1,Math.ceil(live*120-1e-6));for(let k=0;k<n;k++)step(live/n);
   if(from<0&&m.stage==='crash')from=t;
-  const q={t:from<0?-1:t-from,live,on:s.on,rate:s.rate,run:!!m.run,stage:m.stage,x:a.x,z:a.z,v:Math.hypot(a.v,a.side),took,press:p,view:s.view(1/fps,t),pose:m.run?structuredClone(m.pose):null,zones:zones(),tau:m.run?m.run.tau:-1};
+  const q={t:from<0?-1:t-from,live,on:s.on,rate:s.rate,run:!!m.run,stage:m.stage,x:a.x,z:a.z,v:Math.hypot(a.v,a.side),took,clock,press:p,view:s.view(1/fps,t),pose:m.run?structuredClone(m.pose):null,zones:zones(),tau:m.run?m.run.tau:-1};
   log.push(q);blow?.(q,{rivals,a,m,s});
   if(from>=0&&t-from>1&&!m.run&&!s.on||m.lying&&!s.on)break
  }
- const seen=log.filter(q=>q.on);return{log,seen,long:seen.length/fps,slow:Math.min(1,...seen.map(q=>q.rate)),end:log.at(-1),hit,c,m,a,s}
+ const seen=log.filter(q=>q.on);return{log,seen,long:seen.length/fps,slow:Math.min(1,...seen.map(q=>q.rate)),end:log.at(-1),hit,down,c,m,a,s}
 }
 const TREE=[trunk(1,0,-8)],into=(kmh,o={})=>({x:0,z:4,v:kmh/3.6,...o});
 // Боком на вал: машину несёт по дороге к лесу и кладёт.
@@ -91,17 +91,19 @@ const free=(a,b,list,height)=>{
  for(let k=0;k<n*(1-.12/l);k++){const u=k/n,x=a[0]+X*u,y=a[1]+(b[1]-a[1])*u,z=a[2]+Z*u;if(y<height(x,z)||near.some(o=>inside(o,x,y,z)))return false}return true
 };
 // Что видно за всю сцену: доля точек кузова, доля кадров, где видно место удара, не залезла ли камера в предмет или в снег.
-function judge(q,list,height=()=>0){
+// Сбитое мешает, пока стоит и падает, — полсекунды после удара. cut — сколько времени закрыто больше половины кузова,
+// stands — то же, если считать только то, что ещё стоит: сквозь забор, который машина проламывает, её на миг не видно и так.
+function judge(q,all,height=()=>0){
  // Место удара видно, если оно повёрнуто к камере и до него доходит луч. Точка чуть снаружи кузова, сбоку от ствола.
  const hurt=q.hit&&[-.45,.45].map(k=>q.hit.p.map((v,i)=>v-q.hit.dir[i]*.1+(i===0?k*q.hit.dir[2]:i===2?-k*q.hit.dir[0]:0)));let wound=0;
- const o=C.SHELL[q.c.i],pts=o.at.flatMap(([x,y,z])=>x?[[x,y,z],[-x,y,z]]:[[x,y,z]]),shots=q.seen.filter(f=>f.view),hit=q.log.flatMap(()=>[]);let least=1,sum=0,close=99,far=0,buried=0,cut=0;
+ const o=C.SHELL[q.c.i],pts=o.at.flatMap(([x,y,z])=>x?[[x,y,z],[-x,y,z]]:[[x,y,z]]),shots=q.seen.filter(f=>f.view),hit=q.log.flatMap(()=>[]);let least=1,sum=0,close=99,far=0,buried=0,cut=0,stands=0;
  for(const f of shots){
-  const {eye}=f.view,pose=f.pose||{x:f.x,y:0,z:f.z,q:[0,0,0,1]};let n=0;for(const p of pts)if(free(eye,place(pose,p),list,height))n++;
+  const list=all.filter(o=>!(f.clock>q.down.get(o.id)+.5)),{eye}=f.view,pose=f.pose||{x:f.x,y:0,z:f.z,q:[0,0,0,1]};let n=0;for(const p of pts)if(free(eye,place(pose,p),list,height))n++;
   if(hurt?.some(p=>{const e=place(pose,p),m=mat(pose.q),n=q.hit.dir,N=[0,3,6].map(k=>-(m[k]*n[0]+m[k+1]*n[1]+m[k+2]*n[2]));return N.reduce((a,v,k)=>a+v*(eye[k]-e[k]),0)>-.3&&free(eye,e,list,height)}))wound+=1/shots.length;
   const d=Math.hypot(eye[0]-pose.x,eye[2]-pose.z);n/=pts.length;least=Math.min(least,n);sum+=n/shots.length;close=Math.min(close,d);far=Math.max(far,d);
-  if(eye[1]<height(eye[0],eye[2])+.3||list.some(o=>inside(o,...eye,.3)))buried++;if(n<.5)cut++
+  if(eye[1]<height(eye[0],eye[2])+.3||list.some(o=>inside(o,...eye,.3)))buried++;if(n<.5){cut++;const up=list.filter(o=>!(f.clock>q.down.get(o.id)));if(up.length===list.length||pts.filter(p=>free(eye,place(pose,p),up,height)).length<pts.length/2)stands++}
  }
- return{wound,cut:cut/shots.length,shots:shots.length,least,mean:sum,close,far,buried,from:q.seen.findIndex(f=>f.view)/60}
+ return{wound,cut:cut/shots.length,stands:stands/shots.length,shots:shots.length,least,mean:sum,close,far,buried,from:q.seen.findIndex(f=>f.view)/60}
 }
 const pct=v=>Math.round(v*100),says=j=>'видно '+pct(j.mean)+' % кузова, хуже всего '+pct(j.least)+' %';
 const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(name,q.seen.length&&j.shots>q.seen.length*.6&&j.mean>=mean&&j.cut<=.04&&!j.buried&&j.close>2.6&&j.far<13,q.seen.length?says(j)+', '+j.close.toFixed(1)+'–'+j.far.toFixed(1)+' м':'сцены нет');return j};
@@ -135,7 +137,18 @@ const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(
   const [a,w]=roll(95+k*4),q=film(k%7,a,{...w,solids:wood});if(q.seen.length)rows.push(judge(q,wood,VAL))
  }
  // Быстрая машина может на миг пройти за стволом: это не страшно.
- ok('переворот через вал в лес',rows.length>=5&&rows.every(q=>q.mean>.8&&q.cut<=.06&&!q.buried&&q.close>3),rows.length+' сцен, видно '+rows.map(q=>pct(q.mean)).join(' ')+' % кузова, меньше половины — '+rows.map(q=>pct(q.cut)).join(' ')+' % времени, до машины не ближе '+Math.min(...rows.map(q=>q.close)).toFixed(1)+' м, в предметах '+rows.map(q=>q.buried).join(' '))
+ ok('переворот через вал в лес',rows.length>=5&&rows.every(q=>q.mean>.8&&q.cut<=.04&&!q.buried&&q.close>3),rows.length+' сцен, видно '+rows.map(q=>pct(q.mean)).join(' ')+' % кузова, меньше половины — '+rows.map(q=>pct(q.cut)).join(' ')+' % времени, до машины не ближе '+Math.min(...rows.map(q=>q.close)).toFixed(1)+' м, в предметах '+rows.map(q=>q.buried).join(' '))
+}
+{
+ // Забор на пути кувыркающейся машины: она его снесёт, но до этого он стоит и может загородить кадр.
+ const rows=[];
+ for(let k=0;k<6;k++){
+  const [a,w]=roll(100+k*4),free=film(k%7,a,w);if(!free.seen.length)continue;
+  // Ряд поперёк пути, в последней трети сцены.
+  const at=free.seen[Math.floor(free.seen.length*.55)],to=free.seen.at(-1),yaw=Math.atan2(to.x-at.x,to.z-at.z),fence=Array.from({length:8},(_,i)=>({id:500+i,kind:'wall',row:1,top:1.45,hw:1.875,hl:.15,yaw,x:at.x+Math.cos(yaw)*(i-3.5)*3.75,z:at.z-Math.sin(yaw)*(i-3.5)*3.75,breaks:(v,mass)=>({lost:Math.min(1.1*1300/mass,v/2),turn:.4})}));
+  const q=film(k%7,a,{...w,solids:fence});if(q.seen.length&&q.down.size)rows.push(judge(q,fence,VAL))
+ }
+ ok('забор, который машина снесёт в кувырке, её не закрывает',rows.length>=3&&rows.every(q=>q.mean>.8&&q.stands<=.04&&q.cut<=.06&&!q.buried),rows.length+' сцен, видно '+rows.map(q=>pct(q.mean)).join(' ')+' % кузова, меньше половины — '+rows.map(q=>pct(q.cut)).join(' ')+' % времени, пока забор стоит — '+rows.map(q=>pct(q.stands)).join(' ')+' %')
 }
 {
  // Сбитое в этой же аварии и уже лежащее не мешает: столб стоит там, где без него был бы лучший ракурс.
@@ -152,7 +165,7 @@ const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(
  // Друг въезжает в разбитую машину посреди сцены: запись начинается заново, а камера не скачет.
  const q=film(0,into(90),{solids:TREE,alone:()=>false,blow(f,{rivals,a}){if(f.t>.8&&!rivals.length)rivals.push(Object.assign(I.body(0),{apart:true,x:a.x-6,z:a.z+.5,yaw:-Math.PI/2,vx:13}));for(const b of rivals)b.vx*=.97}}),eyes=q.seen.filter(f=>f.view).map(f=>f.view),
   jump=Math.max(...eyes.map((v,k)=>k?Math.hypot(...v.eye.map((x,i)=>x-eyes[k-1].eye[i])):0)),moved=Math.hypot(q.end.x-film(0,into(90),{solids:TREE}).end.x,0);
- ok('друг бьёт машину посреди сцены: камера не скачет, сцена кончается вовремя',moved>.5&&jump<.15&&q.long<=2.55&&eyes.every(v=>[...v.eye,...v.at,v.fov].every(Number.isFinite)),'машину сдвинуло на '+moved.toFixed(1)+' м, камера до '+(jump*100).toFixed(0)+' см за кадр');
+ ok('друг бьёт машину посреди сцены: камера не скачет',moved>.5&&jump<.15&&q.long<=2.55&&eyes.every(v=>[...v.eye,...v.at,v.fov].every(Number.isFinite)),'машину сдвинуло на '+moved.toFixed(1)+' м, камера до '+(jump*100).toFixed(0)+' см за кадр');
  const own=film(0,into(90),{solids:TREE}).seen.filter(f=>f.view).map(f=>f.view),far=Math.max(...own.map((v,k)=>k?Math.hypot(...v.at.map((x,i)=>x-own[k-1].at[i])):0));
  ok('взгляд идёт плавно',far<.25,'до '+(far*100).toFixed(0)+' см за кадр')
 }

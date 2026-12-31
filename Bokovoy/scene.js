@@ -22,8 +22,9 @@ const clamp=(x,a,b)=>x<a?a:x>b?b:x,smooth=(x,a,b)=>{x=clamp((x-a)/(b-a),0,1);ret
 const mat=([x,y,z,w])=>[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)];
 const mul=(M,a)=>[M[0]*a[0]+M[1]*a[1]+M[2]*a[2],M[3]*a[0]+M[4]*a[1]+M[5]*a[2],M[6]*a[0]+M[7]*a[1]+M[8]*a[2]],unit=a=>{const l=hypot(...a)||1;return a.map(x=>x/l)};
 // SLOW — во сколько раз тянется самый сильный миг; CUT — когда меняется камера, LATE — когда ждать её дальше нельзя;
-// SKIP — раньше этого сцену не пропустить; BUDGET — сколько считать за кадр, мс. Секунды — по часам игрока.
-const SLOW=.32,CUT=.3,LATE=.6,SKIP=1,BUDGET=3;
+// SKIP — раньше этого сцену не пропустить; FALL — сколько падает сбитое; BUDGET — сколько считать за кадр, мс.
+// Секунды — по часам игрока.
+const SLOW=.32,CUT=.3,LATE=.6,SKIP=1,FALL=.5,BUDGET=3;
 
 function make({solids,trees=()=>[],ground}){
  const s={on:false,run:null,rate:1,real:0,long:0,shot:null,flip:false,alone:true};
@@ -51,17 +52,20 @@ function make({solids,trees=()=>[],ground}){
  }
 
  // ---------- Что может загородить машину ----------
- // Твёрдое собирается кругами по 15 м. То, что машина собьёт в этой же аварии, не мешает.
+ // Твёрдое собирается кругами по 15 м. Ломкое, которое машина собьёт в этой же аварии,
+ // мешает, пока стоит и падает: till — до какой секунды записи. Камеру туда не ставить и потом: полетят обломки.
  function gather(x,z,R){
   const seen=new Map(),n=Math.ceil(R/10.5);
-  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const o of solids(x+i*10.5,z+j*10.5,15))if(!s.run.s.broke.has(o.id)&&hypot(o.x-x,o.z-z)<R+(o.r||hypot(o.hw,o.hl)))seen.set(o.id??o,o);
-  walls=[...seen.values()].map(o=>o.r?{x:o.x,z:o.z,r:o.r,top:o.top}:{x:o.x,z:o.z,hw:o.hw,hl:o.hl,c:cos(o.yaw||0),s:sin(o.yaw||0),top:o.top??3});
-  crowns=trees(x,z,R);for(const t of crowns)if(!t.hard)walls.push({x:t.x,z:t.z,r:t.r,top:t.top})
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const o of solids(x+i*10.5,z+j*10.5,15))if(hypot(o.x-x,o.z-z)<R+(o.r||hypot(o.hw,o.hl)))seen.set(o.id??o,o);
+  const fall=new Map(s.run.hits.filter(h=>h.broke).map(h=>[h.id,h.t+FALL]));
+  walls=[...seen.values()].map(o=>({x:o.x,z:o.z,top:o.top??3,till:fall.get(o.id)??Infinity,...o.r?{r:o.r}:{hw:o.hw,hl:o.hl,c:cos(o.yaw||0),s:sin(o.yaw||0)}}));
+  crowns=trees(x,z,R);for(const t of crowns)if(!t.hard)walls.push({x:t.x,z:t.z,r:t.r,top:t.top,till:Infinity})
  }
- // Закрыт ли отрезок a→b стволом, стеной или снегом.
- function hidden(ax,ay,az,bx,by,bz){
+ // Закрыт ли на секунде t записи отрезок a→b стволом, стеной или снегом.
+ function hidden(ax,ay,az,bx,by,bz,t){
   const dx=bx-ax,dy=by-ay,dz=bz-az,l=dx*dx+dz*dz||1;
   for(const o of walls){
+   if(t>o.till)continue;
    if(o.r){const u=((o.x-ax)*dx+(o.z-az)*dz)/l;if(u>0&&u<.97&&ay+dy*u<o.top&&(ax+dx*u-o.x)**2+(az+dz*u-o.z)**2<(o.r+.1)**2)return true;continue}
    let u0=0,u1=1;const X=ax-o.x,Z=az-o.z;
    for(const [p,d,h] of [[X*o.c-Z*o.s,dx*o.c-dz*o.s,o.hw],[X*o.s+Z*o.c,dx*o.s+dz*o.c,o.hl]]){if(abs(d)<1e-6){if(abs(p)>h)u1=-1;continue}const a=(-h-p)/d,b=(h-p)/d;u0=max(u0,min(a,b));u1=min(u1,max(a,b))}
@@ -111,7 +115,7 @@ function make({solids,trees=()=>[],ground}){
   let a=0,b=0;
   for(const w of list){
    if(t<w.t-.05)continue;b+=w.w;const n=mul(o.M,w.n),c=mul(o.M,w.p),x=o.p[0]+c[0]-n[0]*.2,y=max(o.p[1]+c[1]-n[1]*.2,.25),z=o.p[2]+c[2]-n[2]*.2,f=smooth((n[0]*(X-x)+n[1]*(Y-y)+n[2]*(Z-z))/(hypot(X-x,Y-y,Z-z)||1),-.05,.55);
-   if(f>0&&!hidden(X,Y,Z,x,y,z))a+=w.w*f
+   if(f>0&&!hidden(X,Y,Z,x,y,z,t))a+=w.w*f
   }
   return b?a/b:1
  }
@@ -144,7 +148,7 @@ function make({solids,trees=()=>[],ground}){
       const x=X-p[0],y=Y-p[1],z=Z-p[2];if(hypot(x,z)<(s.flip?4.8:h>5?2.6:3.1)){bad=true;break}
       if(i)quarter+=hypot(M[2],M[8])*abs(sin(2*(atan2(x,z)-atan2(M[2],M[8]))))/5;
       belly+=max(0,-(M[1]*x+M[4]*y+M[7]*z)/hypot(x,y,z))/6;hurt+=seen(P,o,list,o.t)/6;if(i%2)leaf+=needles(X,Y,Z,p[0],p[1]+.3,p[2])/3;
-      for(const [l,w] of body){const e=mul(M,l);sum+=W*w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2]))see+=W*w}
+      for(const [l,w] of body){const e=mul(M,l);sum+=W*w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2],o.t))see+=W*w}
       // Хуже уже найденного: дальше можно не считать.
       if(best&&i===2&&see/sum<.4&&best.see>.7)bad=true
      }
@@ -155,7 +159,7 @@ function make({solids,trees=()=>[],ground}){
      let score=see*see*3.2+hurt*(s.flip?2.4:3.4)-(s.flip?0:max(0,.6-hurt)*5+max(0,.6-front)*2.5)-belly*2.6+Math.exp(-(((off-.95)/.42)**2))*(s.flip?1.15:.3)+quarter*.9+cos(q-s.sun)*.3+cos(q-chase)*.22+(h<1?.12:h<1.5?.2:0)+(d>6&&d<9?.12:0)-max(0,.88-see)*6-leaf*.3;
      if(best&&score<=best.score)continue;
      // Между шестью мигами машина могла пройти за стволом, а камера — задеть его.
-     let lost=0;for(let k=0;k<ride.length;k++){const {t,real}=ride[k],{p}=near(t),[X,Y,Z]=spot(c,t,real);lost+=open(X,Y,Z)?+hidden(X,Y,Z,p[0],p[1]+.1,p[2]):4}
+     let lost=0;for(let k=0;k<ride.length;k++){const {t,real}=ride[k],{p}=near(t),[X,Y,Z]=spot(c,t,real);lost+=open(X,Y,Z)?+hidden(X,Y,Z,p[0],p[1]+.1,p[2],t):4}
      score-=6*lost/ride.length;if(!best||score>best.score)best={...c,score,see,hurt}
     }
    }
@@ -166,7 +170,7 @@ function make({solids,trees=()=>[],ground}){
   const to=sign(round(face-best.q))||1;let top=-1;
   for(const k of [to,-to,to*.5,-to*.5]){
    const c={...best,turn:k*.13,push:.3};yield;
-   if(ride.filter((_,k)=>k%3===0).concat({t:end.t,real:s.long-CUT}).some(({t,real})=>{const [X,Y,Z]=spot(c,t,real),{p}=near(t);return!open(X,Y,Z)||hidden(X,Y,Z,p[0],max(p[1]+.1,.6),p[2])||mark&&best.hurt>.5&&seen([X,Y,Z],near(t),list,t)<best.hurt*.6}))continue;
+   if(ride.filter((_,k)=>k%3===0).concat({t:end.t,real:s.long-CUT}).some(({t,real})=>{const [X,Y,Z]=spot(c,t,real),{p}=near(t);return!open(X,Y,Z)||hidden(X,Y,Z,p[0],max(p[1]+.1,.6),p[2],t)||mark&&best.hurt>.5&&seen([X,Y,Z],near(t),list,t)<best.hurt*.6}))continue;
    const P=spot(c,end.t,s.long),v=abs(sin(2*(atan2(P[0]-end.p[0],P[2]-end.p[2])-atan2(end.M[2],end.M[8]))))+(k===to?.15:0)+abs(k)*.5+seen(P,end,list,end.t)*3;if(v>top){top=v;best.turn=c.turn;best.push=c.push}
   }
   return{...best,t0:0,look:null,fov:0,lean:!s.flip&&list[0]?[list[0].p[0]*.22,0,list[0].p[2]*.22]:null}

@@ -641,14 +641,16 @@ const distant=species.map((_,i)=>{
 // у соседних уровней точки дополняют друг друга, прозрачность и сортировка не нужны.
 // x…y — полная в лёгкую, z…w — лёгкая в картинку, treeEnd — где картинка исчезает. Расстояния в метрах.
 const treeStep={value:new T.Vector4()},treeEnd={value:new T.Vector2()},resizeScale=V();
+// Просвет в хвое от камеры до машины на время сцены аварии: камера, w — открыт ли он, и машина, w — ширина просвета у неё, м.
+const gap05={value:[new T.Vector4(),new T.Vector4(0,0,0,3)]};
 for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]])for(let m of list){
  m.customProgramCacheKey=()=>'tree '+k;
  m.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{treeStep,treeEnd});
+  Object.assign(shader.uniforms,{treeStep,treeEnd,gap05});
   // Тонкие ветки на картинке закрывают лишь часть точки. Со сглаживанием так и рисуем, в Bokovoy-Fast его нет, там порог.
   // Без centroid цвет на краю тонкой ветки считается уже за ней, и вдали берёзы сыплют белыми искрами.
   const color=k==='far'?'':'centroid varying vec3 vColor;';
-  shader.vertexShader='uniform vec4 airG[16],treeStep;uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader='uniform vec4 airG[16],treeStep,gap05[2];uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
   ${k==='far'?far.treeVertex:`
   vec3 branch11=mat3(instanceMatrix)*position;
   float side11=dot(branch11.xz,normalize(airG[2].xz));
@@ -658,7 +660,13 @@ for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]
   vColor.rgb+=vec3(.035,.027,.014)*frost11*lit11;
   `}
   float away=distance(instanceMatrix[3].xz,cameraPosition.xz);
-  treeWeight=vec2(${k==='near'?'0.':k==='mid'?'smoothstep(treeStep.z,treeStep.w,away)':'1.-smoothstep(treeEnd.x,treeEnd.y,away)'},${k==='far'?'smoothstep(treeStep.z,treeStep.w,away)':'smoothstep(treeStep.x,treeStep.y,away)'});`);
+  treeWeight=vec2(${k==='near'?'0.':k==='mid'?'smoothstep(treeStep.z,treeStep.w,away)':'1.-smoothstep(treeEnd.x,treeEnd.y,away)'},${k==='far'?'smoothstep(treeStep.z,treeStep.w,away)':'smoothstep(treeStep.x,treeStep.y,away)'});
+  ${k==='near'?`
+  // Ветки расступаются, ствол остаётся.
+  if(gap05[0].w>0.&&length(position.xz)>.25){
+   vec3 way05=gap05[1].xyz-gap05[0].xyz,at05=branch11+instanceMatrix[3].xyz-gap05[0].xyz;float u05=clamp(dot(at05,way05)/dot(way05,way05),0.,1.);
+   treeWeight.y=max(treeWeight.y,1.-smoothstep(.78,1.,distance(at05,way05*u05)/mix(1.2,gap05[1].w,u05)));
+  }`:''}`);
   shader.fragmentShader='varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.fragmentShader.replace('#include <color_pars_fragment>',color).replace('#include <opaque_fragment>','outgoingLight*=treeLight;\n#include <opaque_fragment>').replace('#include <alphatest_fragment>',`${k==='far'&&!window.fastMode?'if(diffuseColor.a<.08)discard;':'#include <alphatest_fragment>'}
   float pixel=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   if(${k==='near'?'pixel<treeWeight.y':k==='mid'?'pixel>=treeWeight.y||pixel<treeWeight.x':'pixel>=treeWeight.x*treeWeight.y'}) discard;`);
@@ -722,7 +730,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  // Запас в метр: камера успевает немного проехать, пока списки не пересчитаны.
  const step=treeStep.value,last=treeEnd.value.y,full=(step.y+1)**2,lite=(step.x-1)**2,flat=(step.w+1)**2,card=(step.z-1)**2;
  // Дерево вплотную к камере закрыло бы весь кадр. Из салона его видно всегда: в него можно упереться капотом.
- const close=active&&!walking&&view===1?.4:5;
+ const close=cab05()?.4:5;
  let cells=Math.ceil(last/32);for(let a=-cells;a<=cells;a++)for(let b=-cells;b<=cells;b++){
  let cell=forestGrid.get(base+a*1000+b);if(!cell)continue;
  // Клетка леса целиком вне кадра: деревья в ней не проверяем. Ближние нужны и за кадром, от них падают тени.
@@ -4801,7 +4809,7 @@ function drive(dt){
  else{const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);scoreDrift(dt,a,speed,street,hit)}
  // Тянет ли мотор: на автомате S — задний ход, с механикой — тормоз.
  const go=!!(held.KeyW||held.ArrowUp),back=!!(held.KeyS||held.ArrowDown),pull=manual?go&&!back&&chosen!==0&&!held.ShiftLeft:go!==back;
- stuck03=carCrash.stuck(moves,a,dt,motor&&!held.Space&&pull)&&!isShopPoint(a.x,a.z);
+ stuck03=carCrash.stuck(moves,a,dt,motor&&!held.Space&&pull&&!scene05.on)&&!isShopPoint(a.x,a.z);
  if(!truckMode)roll33(auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
 }
 // Газ держат, а машина стоит: гаснет, когда она сдвинется.
@@ -4833,7 +4841,7 @@ function moveCar(dt,a,d){
  let thud=0;
  for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
- const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
+ const speed=Math.max(hard,snow*.5,thud);if(speed>.6&&!rush05){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
  return lost>.6
@@ -4843,7 +4851,58 @@ function moveCar(dt,a,d){
 // run — запись аварии. run.flip — на какой секунде машина ложится на бок, −1 — не ложится. Что будет дальше, известно заранее:
 // carCrash.extend(run,шагов) досчитывает, пока run.done не станет true, carCrash.sample(run,секунда) отдаёт позу в любой миг.
 function stage03(was,run){
- if(moves.stage==='crash'){if(chain>5)gameHud.lost();chain=0}
+ if(moves.stage==='crash'){
+  if(chain>5)gameHud.lost();chain=0;
+  if(gameMenu.scene)scene05.begin(run,{eye:cam.position.toArray(),sun:Math.atan2(air.dir.x,air.dir.z)})
+ }else if(!moves.stage)scene05.end()
+}
+// ---------- Сцена аварии. Сам выбор ракурса и время — в scene.js ----------
+// Время мира аварии. scene05.rate — во сколько раз оно сейчас медленнее, 1 — обычное: для звука. scene05.on — сцена идёт.
+// Кроны для выбора ракурса: где начинается хвоя и как широко она расходится, у дерева высотой 15 м. У берёз хвои нет.
+const crown05=species.map(([,tips])=>{if(!tips)return null;tips.computeBoundingBox();const b=tips.boundingBox;return{low:b.min.y,wide:Math.max(b.max.x,-b.min.x,b.max.z,-b.min.z)}});
+const scene05=crashScene.make({
+ solids:solidsNear,ground:(x,z)=>world03.bodyH(x,z),
+ trees(x,z,R){
+  const out=[];
+  for(let i=Math.floor((x-R)/32);i<=Math.floor((x+R)/32);i++)for(let j=Math.floor((z-R)/32);j<=Math.floor((z+R)/32);j++)for(const t of forestGrid.get(i*1000+j)||[]){
+   if((t.x-x)**2+(t.z-z)**2>R*R||t.id&&fragile20.down.has(t.id))continue;
+   const k=t.height/15,c=crown05[t.type];out.push({x:t.x,z:t.z,top:t.height,r:.15*t.size*k,low:c?c.low*k:t.height,wide:c?c.wide*t.size*k:0,hard:!!t.id})
+  }
+  return out
+ }
+});
+// Время замедляется и проматывается, только когда игрок один.
+const alone05=()=>!links.size&&!guests.size;
+// Камера в салоне. В сцене аварии вид всегда снаружи, а выбранная игроком камера остаётся в view и вернётся сама.
+const cab05=()=>active&&!walking&&!truckMode&&view===1&&!scene05.shot;
+// Проживает sec секунд всё, что летит и падает вместе с машиной; real — сколько прошло на часах. Зовётся каждый кадр,
+// а при пропуске сцены — один раз на весь остаток. Обломки двигать здесь же.
+function live05(sec,real){
+ // Сбитое падает по часам: сдвигаем начало падения на разницу.
+ if(sec!==real)for(const [id,r] of fragile20.down)if(!fragile20.items.get(id).still)r.at+=(real-sec)*1000;
+ document.body.classList.toggle('crash-scene',scene05.on);gap05.value[0].w=+!!scene05.shot
+}
+// Камера сцены: место и угол уже выбраны.
+function shoot05(dt,t){
+ const {eye,at,fov,roll}=scene05.view(dt,t,cam.aspect);
+ cam.position.set(...eye);cam.lookAt(...at);cam.rotateZ(roll);cam.fov=fov;gap05.value[0].set(...eye,1);gap05.value[1].set(...at,3)
+}
+// Сцену пропустили. Один — остаток аварии проходит сразу, без звука. С друзьями машина докатывается сама у всех на глазах.
+let rush05=false;
+function skip05(){
+ if(!scene05.skip())return false;
+ if(!alone05()||!moves.run)return true;
+ const from=moves.run.tau;let to=from;rush05=true;
+ while(moves.run&&!moves.lying&&moves.run.tau<moves.run.n/120){moveCar(1/120,state,0);coast(1/120,state);to+=1/120}
+ rush05=false;live05(to-from,0);return true
+}
+// Клавиша во время сцены: true — игре её не отдавать. Зажатое помним, чтобы после сцены ехать дальше без нового нажатия.
+// Esc и F1–F12 работают всегда. R заодно возвращает на дорогу.
+function key05(e){
+ if(!scene05.on||!active)return false;
+ const own=/^(Escape|F\d+)$/.test(e.code);if(!own){e.preventDefault();held[e.code]=1}
+ if(!e.repeat&&skip05()&&e.code==='KeyR')return false;
+ return !own
 }
 let touchAt=-1e4;
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
@@ -5003,6 +5062,7 @@ function play(){
 function pause(part){lighting.hidden=true;if(inHand05){restoreFinish05();applying05=false;fitTime05=0}active=false;held={};drag=false;document.exitPointerLock?.();gameMenu.open(part)}
 onkeydown=e=>{
  if(e.code==='Escape'&&gameSound.panelOpen){e.preventDefault();gameSound.deckKey('panel');return}
+ if(key05(e))return;
  if(editing13){if(e.code==='Escape'){e.preventDefault();close13(false)}else if(e.code==='KeyO'&&!e.repeat)close13(true);return}
  if(active&&!shop&&!notebook){
   if(key44(e)){e.preventDefault();return}
@@ -5140,6 +5200,7 @@ if(!active){
  cam.position.set(a.x+Math.sin(q)*dist,shopView?1.5:1.67,a.z+Math.cos(q)*dist);cam.lookAt(a.x,shopView?.8:.83,a.z);cam.rotateY((shopView?.25:Math.min(.233,cam.aspect*.128))-(lighting.hidden?0:.14));
  cam.fov=shopView?2*Math.atan(Math.tan(26*pi/180)*wide)*180/pi:43
 }else if(walking){cam.position.copy(walk);cam.rotation.set(pitch,heading,0,'YXZ');cam.fov=inBay()?79:74;followCam13(dt)}
+else if(scene05.shot)shoot05(dt,t);
 else{
 if(!drag)look*=Math.exp(-dt*5);
 let q=r+look+.208*Math.exp(-Math.abs(a.v)*.157)-clamp(Math.atan2(a.side,Math.max(a.v,4)),-.8,.8)*.72;
@@ -5152,8 +5213,8 @@ else if(view===1){if(auto.iris)irisPose(a,r,dt);else driverPose(a,r,dt)}
 else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view===0?7.04:11,view===0?2.09:7,dt);
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
-if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
-cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
+if(truckMode&&!scene05.shot){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
+cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt*scene05.rate)
 }
 let route=$('map').getContext('2d'),forestMap=new Path2D();
 for(let pts of [loop,access]){
@@ -5691,9 +5752,9 @@ function followCam13(dt){
 }
 const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);scene.add(pedalLamp26);
 function actor13(dt){
- pedalLamp26.visible=!!(active&&!walking&&!truckMode&&view===1&&auto.iris&&held.KeyZ&&!held.KeyX);
+ pedalLamp26.visible=!!(cab05()&&auto.iris&&held.KeyZ&&!held.KeyX);
  if(pedalLamp26.visible)pedalLamp26.position.copy(cam.position).add(V(0,.044,0));
- const fp=active&&!walking&&!truckMode&&view===1,overlay=fp&&!auto.iris;
+ const fp=cab05(),overlay=fp&&!auto.iris;
  const parent=overlay?interior:scene;
  if(man13.parent!==parent)parent.add(man13);
  const seat=fp||active&&!walking&&!truckMode&&project;
@@ -5765,7 +5826,9 @@ if(editing13||notebook||shop)gameSound.frame(dt,now);
 if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
-if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}if(!walking&&!truckMode)carCrash.sway(carDamage(),moves,state,Math.min(dt,.05),world03,rideCar().soft);step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
+// live — сколько секунд прожила за кадр машина: в сцене аварии время тянется, в меню посреди сцены стоит.
+const live=active&&!walking&&jobs10.hidden?scene05.step(dt,alone05()):scene05.on?0:dt;live05(live,dt);
+if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(live*120));for(let i=0;i<steps;i++)drive(live/steps)}if(!walking&&!truckMode)carCrash.sway(carDamage(),moves,state,Math.min(dt,.05),world03,rideCar().soft);step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
 const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,0,held.Space||held.KeyS||held.ArrowDown,dt);
 auto.root.rotation.order='YXZ';pose03(tilt);
 let opened=active&&hoodUp();
@@ -5773,7 +5836,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(scene05.shot&&active);else if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1&&!scene05.shot;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();

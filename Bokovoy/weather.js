@@ -193,7 +193,7 @@ void main(){
 }
 let glassA=null,glassB=null;
 function glass(dt){
- const inCar=active&&!walking&&!truckMode&&view===1,c=S.cover.value,dry=isShopPoint(state.x,state.z);
+ const inCar=cab05(),c=S.cover.value,dry=isShopPoint(state.x,state.z);
  // Больше половины стекла снег не закрывает: ехать можно и без щёток.
  const most=dry?0:Math.min(.62,.4*weather.snow+.1*weather.drift),k=1-Math.exp(-dt/(dry?4:16));
  c.x+=(most-c.x)*k;c.y+=(most-c.y)*k;c.z=0;
