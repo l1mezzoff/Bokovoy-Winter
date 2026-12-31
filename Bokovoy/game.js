@@ -2988,9 +2988,8 @@ function irisClick(e){
 // иначе первый переход в салон замирает на несколько секунд.
 let warmKey='',warmList=[];
 function warmCabin(){
- // Копия машины для вмятин появляется позже самой машины, у неё свои шейдеры.
- const key=[save.index,economy,active&&!walking,dents.ready(auto)].join();
- if(warmKey!==key){dents.bonnet(auto,cockpitBonnet);
+ const key=[save.index,economy,active&&!walking].join();
+ if(warmKey!==key){
   warmKey=key;warmList=[];
   // Одинаковым материалам хватает одного предмета.
   const collect=(root,place)=>{const seen=new Set();root.traverse(o=>{
@@ -4841,11 +4840,19 @@ function pose03(tilt){
  wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0);w.air=false});
  if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}
 }
+// Сборка шейдеров в фоне для того, чего ещё не видно: на экран, в зеркала и, если cabin, в салон. ready — материал можно рисовать без остановки кадра.
+const shaders03={
+ start(mesh,cabin){
+  const one={traverse:f=>f(mesh),traverseVisible(){}},old=ren.getRenderTarget();ren.compile(one,cam,scene);if(cabin)ren.compile(one,eye,interior);
+  try{ren.setRenderTarget(mirrors04[0].target);ren.compile(one,cam,scene)}finally{ren.setRenderTarget(old)}
+ },
+ ready:m=>[...ren.properties.get(m).programs?.values()||[]].every(p=>p.isReady())
+};
 // Повреждения на кузове: машина игрока и та, что стоит в гараже.
-function dents03(dt){
+function dents03(dt,now){
  if(!truckMode)dents.show(auto,carDamage(),moves,project&&projectKit?.parent===auto.root?projectKit:null);
  const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length)dents.show(stationary05,parked);
- dents.frame(dt,!active||walking||Math.abs(state.v)<2)
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03)
 }
 // Камера в салоне закреплена в машине и в ударе наклоняется вместе с ней.
 function hold03(){
@@ -5714,7 +5721,7 @@ if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(anima
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}if(!walking&&!truckMode)carCrash.sway(carDamage(),moves,state,Math.min(dt,.05),world03,rideCar().soft);step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
 const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,0,held.Space||held.KeyS||held.ArrowDown,dt);
-auto.root.rotation.order='YXZ';pose03(tilt);dents03(dt);
+auto.root.rotation.order='YXZ';pose03(tilt);dents03(dt,now);
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
