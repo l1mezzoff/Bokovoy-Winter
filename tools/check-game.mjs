@@ -3,7 +3,7 @@
 // Вторая: окно, его процессы и временный профиль исчезают, даже если проверка упала или её оборвали.
 // Само окно и подсказка, как им пользоваться, — в tools/game.mjs.
 import fs from 'node:fs';import path from 'node:path';import {spawn,execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
-import {open,withGame} from './game.mjs';
+import {open,withGame} from './game.mjs';import {measure} from './measure-cars.mjs';
 const ME=fileURLToPath(import.meta.url),nap=ms=>new Promise(r=>setTimeout(r,ms));
 
 // ---------- Сценарии второй части: их запускает и обрывает эта же программа ----------
@@ -70,6 +70,12 @@ try{
   if(!(off<.005))far.push(name+' '+off)
  }
  ok('колёса в расчёте аварии там же, где у моделей',!far.length,far.join(', '));
+ // Кузов в расчёте — по всем сеткам модели. У Silvia они лежат отдельно, у неё легко обмерить один капот.
+ const shell=await game.run(()=>carCrash.SHELL.map(({low,top,roof,at})=>({low,top,roof,at}))),real=await measure(game);
+ const off=real.map((m,i)=>{const s=shell[i],near=(a,b)=>a.reduce((d,x,k)=>Math.max(d,Math.abs(x-b[k])),0);return m.at.length===s.at.length?Math.max(near([m.low,m.top,...m.roof],[s.low,s.top,...s.roof]),...m.at.map((p,k)=>near(p,s.at[k]))):9});
+ ok('кузов в расчёте аварии такой же, как у моделей',off.every(d=>d<.025),'до '+(Math.max(...off)*100).toFixed(0)+' см');
+ const long=Math.max(...real[2].at.map(p=>p[2]))-Math.min(...real[2].at.map(p=>p[2]));
+ ok('Silvia обмерена целиком: нос, корма, борта и крыша',real[2].points>1e5&&long>4.4&&real[2].top>1.15,real[2].points+' точек, длина '+long.toFixed(2)+' м');
  await game.seat(6,{x:-300,z:-400,speed:14});const turn=await game.drive('KeyW KeyA',1.5);
  ok('две клавиши сразу: занос влево',turn.yaw>.2,'повернула на '+(turn.yaw*57.3).toFixed(0)+'°');
 

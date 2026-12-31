@@ -322,7 +322,7 @@ function fence(pts,c,h=1.02){
   for(let i=0,m=Math.max(1,Math.round(l/3.2));i<=m;i++){const t=-l/2+i*l/m;block(0x5d5348,t,.6,-.09,.11,1.24,.11);put(knob,WHITE,t,1.25,-.08,.12,.1,.12)}
   // снег по верху досок, местами осыпался
   for(let t=-l/2;t<l/2-.6;){const w=range(.7,2.2),W=Math.min(w,l/2-t);if(rnd()<.72){const y=h*.98,m=Math.max(2,Math.round(W/.45));sheet(m,2,(i,j)=>[t+W*i/m,y+(j===1?.11*Math.min(1,Math.min(i,m-i)+.3)*(1+.4*wave(t+i,3)):-.03),(j-1)*.075],WHITE)}t+=w}
-  const flat=Math.abs(Math.cos(ry))>.5;solid(ox,oz,flat?l:.2,flat?.2:l)
+  const flat=Math.abs(Math.cos(ry))>.5;solid(ox,oz,flat?l:.2,flat?.2:l,h+.08)
  }
 }
 function woodpile(x,z,ry,w=2.4,h=1.15){
@@ -383,9 +383,9 @@ function treeOff(test){
  // В лес можно заехать: вырубленное дерево не должно оставаться твёрдым.
  for(const set of hardGrid.values())for(const t of set)if(!t.post&&test(t.x,t.z))set.delete(t)
 }
-// Стена w×d в точке (x,z) текущего кадра. О неё ударяются машина и пешеход.
+// Стена w×d высотой top в точке (x,z) текущего кадра. О неё ударяются машина и пешеход.
 const walls=[];
-function wall(x,z,w,d,turn=0){const p=world3(x,0,z),hw=w/2,hl=d/2;walls.push({x:p.x,z:p.z,hw,hl,yaw:Math.atan2(M.elements[8],M.elements[0])+turn,reach:Math.hypot(hw,hl)})}
+function wall(x,z,w,d,top,turn=0,kind='wall'){const p=world3(x,0,z),hw=w/2,hl=d/2;walls.push(firm({x:p.x,z:p.z,hw,hl,yaw:Math.atan2(M.elements[8],M.elements[0])+turn,reach:Math.hypot(hw,hl)},kind,top))}
 function blocks(x,z,r){
  for(const b of walls){const X=x-b.x,Z=z-b.z,R=b.reach+r;if(Math.abs(X)>R||Math.abs(Z)>R)continue;const c=Math.cos(b.yaw),s=Math.sin(b.yaw);if(Math.abs(X*c-Z*s)<b.hw+r&&Math.abs(X*s+Z*c)<b.hl+r)return true}
  return false
@@ -437,15 +437,15 @@ function garden(x,front,dir,w,depth,{c,wood=0,car=0,gate=0}={}){
   for(const [p,s] of [[a,1],[b,-1]]){const pts=[];for(let t=1;t<depth-.5;t+=1.2)pts.push([p+s*.55,front+dir*t]);bank(pts,1.5,.5,{dirt:0})}
  }
  if(wood){
-  const X=x+wood*(w/2-1.7),Z=front+dir*2.6;woodpile(X,Z,dir>0?0:Math.PI);solid(X,Z,2.8,.8);
+  const X=x+wood*(w/2-1.7),Z=front+dir*2.6;woodpile(X,Z,dir>0?0:Math.PI);solid(X,Z,2.8,.8,1.4);
   // колода с топором
   go(x+wood*(w/2-3.4),front+dir*3.9);pole(0x8a6a4a,0,.2,0,.24,.4,9);bar(0x6f5236,[.02,.4,0],[.4,.78,.16],.035);block(0x8b9298,.03,.43,0,.05,.12,.2);trail([x,front+dir*2.4],[X-wood*.4,front+dir*3.7])
  }
- if(car){const X=x+car*(w/2-1.9),Z=end-dir*3.4;snowCar(X,Z,dir>0?Math.PI:0,pick(paints),range(.45,1));solid(X,Z,1.9,4.4)}
+ if(car){const X=x+car*(w/2-1.9),Z=end-dir*3.4;snowCar(X,Z,dir>0?Math.PI:0,pick(paints),range(.45,1));solid(X,Z,1.9,4.4,1.5,'car')}
  go(x-(wood||car||1)*(w/2-1.9),front+dir*range(3,5));heap(0,0,range(1.1,1.6),range(1.3,2.2),.55)
 }
 function kiosk(x,z){
- go(x,z);solid(x,z,3.4,2.5);
+ go(x,z);solid(x,z,3.4,2.5,2.5);
  block(0x596069,0,.12,0,3.4,.26,2.4);block(0x2d6d70,0,1.32,0,3.2,2.2,2.2);
  for(const a of [-1,1])for(const b of [-1,1])block(0xe6ebe6,a*1.6,1.32,b*1.1,.1,2.24,.1);
  block(0xe6ebe6,0,.52,1.12,3.2,.07,.05);for(let i=-6;i<=6;i++)block(0x255a5e,i*.24,.34,1.105,.03,.3,.03);
@@ -468,7 +468,7 @@ function kiosk(x,z){
  go(x-2.2,z+1.35);pole(0x46525c,0,.36,0,.21,.66,10,1.15);cap(.34,.34,.14,.66,{hang:.02,sag:.01})
 }
 function busStop(x,z){
- go(x,z);solid(x,z-.35,4.8,1.3);
+ go(x,z);solid(x,z-.35,4.8,1.3,2.5);
  const paint=0x3f6f94;
  for(const a of [-1,1])for(const b of [-.85,.6])block(0xd8dcdc,a*2.2,1.2,b,.09,2.4,.09);
  block(paint,0,.72,-.86,4.4,1.05,.05);for(let i=-10;i<=10;i++)block(paint,i*.21,.72,-.82,.09,1.05,.05,0,0,0,.86);
@@ -489,18 +489,18 @@ function crossroads(){
  trail([-17,-10.2],[-13,-10.6],[-9.4,-12.4],[-8.4,-16]);trail([-17.6,-10.1],[-22,-10.8],[-26,-11.6],[-31,-10.6]);
  trail([14.4,-10.6],[11,-11],[9.3,-14],[8.9,-19]);trail([19.5,-10.8],[23.6,-11.3],[28,-10.4],[31,-10.9]);trail([-21,-15],[-18.9,-15.4],[-15.2,-14.8],[-14.6,-11.3]);
  // куча после трактора и сам трактор
- go(20.4,-19.2);heap(0,0,4.6,2.9,2.1,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-3,1.1,2.1,1.6,1,{rough:.3,dirt:.08});heap(3.4,.6,1.7,2,1.2,{rough:.3});solid(20.4,-19.2,7.6,4.4);
- tractor(13.4,-18.3,-1.32,0x2f62a6);solid(13.4,-18.3,3.6,2.4);
+ go(20.4,-19.2);heap(0,0,4.6,2.9,2.1,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-3,1.1,2.1,1.6,1,{rough:.3,dirt:.08});heap(3.4,.6,1.7,2,1.2,{rough:.3});solid(20.4,-19.2,7.6,4.4,2.1,'snow');
+ tractor(13.4,-18.3,-1.32,0x2f62a6);solid(13.4,-18.3,3.6,2.4,2.4);
  // уголок у гаража: ракушки, машина на вечной стоянке, покрышки
- for(const [z,c] of [[26.6,0x55705f],[29.7,0x7d4a38],[32.8,0x5a6c80]])shell(23,z,-Math.PI/2,c);solid(23,29.7,5.1,8.9);
+ for(const [z,c] of [[26.6,0x55705f],[29.7,0x7d4a38],[32.8,0x5a6c80]])shell(23,z,-Math.PI/2,c);solid(23,29.7,5.1,8.9,2.1);
  go(20.3,28.15);heap(0,0,1.1,.7,.6);go(20.4,31.25);heap(0,0,1,.7,.5);go(21.4,34.9);heap(0,0,2.2,.9,.9);
  path([[20.2,29.7],[17.6,29.3],[15.6,26.4],[14.4,21.4]],2.2,.26);
- snowCar(-24.4,27.6,.06,0x8f3326,.75);solid(-24.4,27.6,2.1,4.6);
+ snowCar(-24.4,27.6,.06,0x8f3326,.75);solid(-24.4,27.6,2.1,4.6,1.5,'car');
  go(-18.2,25.4);for(const [x,z,n] of [[0,0,4],[.75,.1,3],[.3,.72,2]])for(let k=0;k<n;k++)pole(0x15171d,x+rnd()*.06,.13+k*.21,z+rnd()*.06,.33,.2,14);
  heap(.3,1.4,1.3,.7,.5);cap(.6,.6,.16,.86,{hang:.02,sag:.02,step:.5});cap(.6,.6,.14,.65,{x:.75,z:.1,hang:.02,sag:.02,step:.5});
  go(-24.7,31.6);heap(0,0,1.3,1.9,.9);
  // машину у обочины откапывали и ушли греться
- snowCar(22.3,14.2,1.45,0x35507a,.4,true);solid(22.3,14.2,4.6,2.1);go(20.2,16.2);heap(0,0,1.5,.9,.6,{rough:.35});bar(0x9a7348,[.2,.3,0],[.75,1.55,.2],.035);block(0x8b9298,.1,.3,-.03,.3,.42,.04,.2,0,-.35);
+ snowCar(22.3,14.2,1.45,0x35507a,.4,true);solid(22.3,14.2,4.6,2.1,1.5,'car');go(20.2,16.2);heap(0,0,1.5,.9,.6,{rough:.35});bar(0x9a7348,[.2,.3,0],[.75,1.55,.2],.035);block(0x8b9298,.1,.3,-.03,.3,.42,.04,.2,0,-.35);
  trail([20.6,15.6],[24,16.4],[28,15],[31,14.2]);
  // отвалы по краям площадки
  for(const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -512,7 +512,7 @@ function crossroads(){
 function square(){
  // у высокой ели голый ствол, поэтому внутрь поставлены ещё две пониже
  for(const [h,size] of [[11.5,1.15],[7.4,1.75]]){pine(120,-120,h,2,false);trees.at(-1).size=size}dressTree(120,-120,17,8,90);go(120,-120);heap(0,0,3.1,2.9,.8,{n:18});light(0,.2,0,11,'#ffb869',5);
- const wood=0x94704c,rail=0x2f6a9a;go(141,-149);solid(141,-149.2,2.8,12.6);
+ const wood=0x94704c,rail=0x2f6a9a;go(141,-149);solid(141,-149.2,2.8,12.6,3.2);
  // горка: ледяной скат к ёлке, сзади лестница
  for(const x of [-1,1])for(const z of [-2.1,-.1]){block(0x5f4a37,x*.95,1.6,z,.14,3.2,.14);cap(.14,.14,.09,3.2,{x:x*.95,z,hang:.03,sag:.02,step:.2})}
  block(wood,0,2.1,-1.1,1.9,.1,2.1);sheet(4,10,(i,j)=>{const u=j/10,x=i/2-1;return [x*.78,2.17-2.05*Math.sin(Math.min(1,u*1.12)*Math.PI/2)**1.25+.1*x*x,-.1+u*8.6]},0xb4d3ee);
@@ -524,7 +524,7 @@ function square(){
  for(let k=0;k<7;k++)block(wood,0,.3+k*.28,-4.35+k*.35,1.4,.06,.28);block(0xc24a35,0,3.3,-2.1,2.1,.34,.06);cap(2.1,.08,.12,3.47,{z:-2.1,hang:.03,sag:.02});
  garland([-.95,3.1,-.1],[.95,3.1,-.1],6,.1,.34);for(const s of [-1,1])heap(s*1.5,3.4,.9,4.6,.65,{flat:1.7});
  // снег, который сгребли с площади
- go(152,-152);heap(0,0,4.6,4.4,2.5,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-4.6,1.4,2.4,2,1.2,{rough:.3,dirt:.08});heap(1.2,5,2,2.8,1.3,{rough:.3});solid(152,-152,7,7);
+ go(152,-152);heap(0,0,4.6,4.4,2.5,{flat:1.7,rough:.3,dirt:.09,n:20,m:7});heap(-4.6,1.4,2.4,2,1.2,{rough:.3,dirt:.08});heap(1.2,5,2,2.8,1.3,{rough:.3});solid(152,-152,7,7,2.5,'snow');
  const edge=(a,b)=>{let run=[];const l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(l/1.5),end=()=>{if(run.length>3)bank(run,2.3,.85,{rough:.4,dirt:.08});run=[]};
   for(let k=0;k<=n;k++){const x=mix(a[0],b[0],k/n),z=mix(a[1],b[1],k/n);if(roads.some(r=>(r.x!==120||r.z!==-120)&&Math.abs(x-r.x)<r.w+1&&Math.abs(z-r.z)<r.d+1)||obstacles.some(o=>Math.abs(x-o.x)<o.w+1.4&&Math.abs(z-o.z)<o.d+1.4))end();else run.push([x,z])}end()};
  edge([156,-144],[156,-90]);edge([133,-157.4],[146,-157.4]);edge([134,-83.4],[156,-83.4]);edge([84,-109],[84,-84]);edge([84,-131],[84,-142]);
@@ -533,17 +533,17 @@ function square(){
 function yards(){
  yards08.forEach(({x,z},id)=>{
   [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([a,b],i)=>{
-   if((i+id)%4===3)return;const X=x+a*9.7,Z=z+b*22.75;snowCar(X,Z,a*Math.PI/2+(rnd()<.4?Math.PI:0),paints[(id*3+i*2)%7],range(.35,1));solid(X,Z,4.5,1.75);
+   if((i+id)%4===3)return;const X=x+a*9.7,Z=z+b*22.75;snowCar(X,Z,a*Math.PI/2+(rnd()<.4?Math.PI:0),paints[(id*3+i*2)%7],range(.35,1));solid(X,Z,4.5,1.75,1.5,'car');
    if((i+id)%4===0)trail([X-a*2,Z-b*1.1],[x+a*4,z+b*21.7],[x+a*1.2,z+b*22.6])
   });
   const a=id%2?1:-1;
   if(id===1||id===2){
-   [0x55705f,0x5a6c80,0x7d4a38].forEach((c,i)=>shell(x+a*27.05,z-3.1+i*3.05,-a*Math.PI/2,c));solid(x+a*27.05,z-.05,5.1,9);
+   [0x55705f,0x5a6c80,0x7d4a38].forEach((c,i)=>shell(x+a*27.05,z-3.1+i*3.05,-a*Math.PI/2,c));solid(x+a*27.05,z-.05,5.1,9,2.1);
    go(x+a*25,z-5.6);heap(0,0,1.5,.9,.8);go(x+a*25,z+5.2);heap(0,0,1.6,1,1);
    laundry(x-a*27.2,z,Math.PI/2);trail([x-a*22,z-12],[x-a*26,z-6],[x-a*26.4,z+3])
   }else{
    carpetRack(x+a*27,z+3,a*-Math.PI/2);trail([x+a*24.6,z-9],[x+a*25.8,z-3],[x+a*25.9,z+2.4]);trail([x+a*25.8,z+3.6],[x+a*25,z+7],[x+a*24,z+11]);
-   go(x-a*27.1,z);heap(0,0,1.9,4.4,1.7,{flat:1.7,rough:.32,dirt:.07,n:20,m:6});solid(x-a*27.1,z,3,7)
+   go(x-a*27.1,z);heap(0,0,1.9,4.4,1.7,{flat:1.7,rough:.32,dirt:.07,n:20,m:6});solid(x-a*27.1,z,3,7,1.7,'snow')
   }
   if(id===0||id===3){snowman(x-a*13,z+a*3.4,a*.9);trail([x-a*12.4,z+a*4.6],[x-a*9.6,z+a*7.4],[x-a*3,z+a*12.6])}
   // тропинки от подъездов через двор
@@ -578,7 +578,7 @@ function streets(){
   flush()
  }
  // тупики улиц: сюда трактор сдвигает снег
- for(const [x,z] of [[0,133.4],[133.4,0],[-133.4,0]]){const a=x===0;go(x,z);heap(0,0,a?7.6:2.9,a?2.9:7.6,2.3,{flat:1.8,rough:.3,dirt:.09,n:24,m:7});solid(x,z,a?12.5:4,a?4:12.5);go(x+(a?5.5:-1),z+(a?-1:5.5));heap(0,0,2.6,2.6,1.3,{rough:.35,dirt:.08})}
+ for(const [x,z] of [[0,133.4],[133.4,0],[-133.4,0]]){const a=x===0;go(x,z);heap(0,0,a?7.6:2.9,a?2.9:7.6,2.3,{flat:1.8,rough:.3,dirt:.09,n:24,m:7});solid(x,z,a?12.5:4,a?4:12.5,2.3,'snow');go(x+(a?5.5:-1),z+(a?-1:5.5));heap(0,0,2.6,2.6,1.3,{rough:.35,dirt:.08})}
  // провода между фонарями
  const seg=[],run=(a,b)=>{const n=8;for(let i=0;i<n;i++)for(const u of [i/n,(i+1)/n])seg.push(new G.Vector3(mix(a[0],b[0],u),7.5-4*u*(1-u)*Math.hypot(b[0]-a[0],b[1]-a[1])*.018,mix(a[1],b[1],u)))};
  for(const j of [-120,0,120])for(const d of [[-90,-60],[-60,-30],[30,60],[60,90]]){run([j+10,d[0]],[j+10,d[1]]);const f=i=>Math.abs(i)===60?i+4:i;run([f(d[0]),j-10],[f(d[1]),j-10])}
@@ -593,7 +593,7 @@ function streets(){
 }
 // Котельная с полосатой трубой и теплотрасса аркой над выездом
 function boiler(){
- go(47,-167.6);solid(47,-167.6,15.2,9.2);
+ go(47,-167.6);solid(47,-167.6,15.2,9.2,6);
  block(0x8a5a48,0,2.9,0,15,5.8,9);block(0x6d757b,0,.35,0,15.2,.7,9.2);block(0x55606a,0,5.85,0,15.4,.25,9.4);
  for(let i=-3;i<=3;i++)block(0x7a4e3e,i*2.45,2.9,4.55,.36,5.6,.14);
  for(let i=0;i<5;i++)plate('boiler',-3.7+i*2.45,3.5,4.56,1.9,2.6);for(const s of [-1,1])for(const z of [-2,1.6])plate('boiler',s*7.53,3.5,z,2.2,2.6,s*Math.PI/2);
@@ -602,9 +602,9 @@ function boiler(){
  block(0x596872,4,6.8,-1.5,2.2,1.6,2.2);cap(2.2,2.2,.25,7.6,{x:4,z:-1.5,hang:.04,sag:.04});for(const x of [-3,-.8]){pole(0x7d858b,x,7.2,-1,.3,2.4,10);pole(0x7d858b,x,8.5,-1,.42,.25,10,.3)}
  light(-6.1,3.2,4.9,2,'#ffc27a');light(-6.1,.12,6.6,4,'#ff9c48',5);
  // уголь
- go(63.5,-168.5);heap(0,0,4.6,3.4,2.1,{c:0x22252b,flat:1.5,rough:.3});for(const [x,z] of [[-1.4,-1.2],[1.6,-.7],[.2,.9]])heap(x,z,1.7,1.2,.5,{y:.95});solid(63.5,-168.5,8,6);
+ go(63.5,-168.5);heap(0,0,4.6,3.4,2.1,{c:0x22252b,flat:1.5,rough:.3});for(const [x,z] of [[-1.4,-1.2],[1.6,-.7],[.2,.9]])heap(x,z,1.7,1.2,.5,{y:.95});solid(63.5,-168.5,8,6,2.1);
  // труба
- bin='boiler';go(33.6,-169.2);solid(33.6,-169.2,4.2,4.2);
+ bin='boiler';go(33.6,-169.2);solid(33.6,-169.2,4.2,4.2,37);
  block(0x6d757b,0,1.4,0,4.2,2.8,4.2);cap(4.2,4.2,.3,2.8,{hang:.05,sag:.08});
  const N=12,H=37,R=y=>1.62-.62*y/H,ring=(r,y,c,r2=0)=>sheet(20,1,(k,j)=>{const t=k/20*PI2,o=j?r2:r;return [Math.cos(t)*o,y,Math.sin(t)*o]},c,{wrap:true});
  for(let i=0;i<N;i++){const a=2.6+(H-2.6)*i/N,b=2.6+(H-2.6)*(i+1)/N;sheet(20,1,(k,j)=>{const t=k/20*PI2,y=j?b:a;return [Math.cos(t)*R(y),y,Math.sin(t)*R(y)]},i<3?0x9a8f86:i%2?0xb23227:0xe9e6df,{wrap:true,from:[0,(a+b)/2,0]})}
@@ -621,14 +621,14 @@ function boiler(){
   go((x0+x1)/2,-161.4);const l=x1-x0;
   for(const k of [-.42,.42]){pole(silver,0,y,k,.26,l,10,1,0,0,Math.PI/2);for(let t=-l/2+1;t<l/2;t+=2.6)pole(0x7d868e,t,y,k,.275,.09,10,1,0,0,Math.PI/2);cap(l,.3,.2,y+.2,{z:k,hang:.03,sag:.04,step:1.6})}};
  line(10.4,43,.95);line(-44,-10.4,.95);line(-10.4,10.4,5.9);
- solid(26.7,-161.4,32.6,1.3);solid(-27.2,-161.4,33.6,1.3);
+ solid(26.7,-161.4,32.6,1.3,1.2);solid(-27.2,-161.4,33.6,1.3,1.2);
  for(const s of [-1,1]){
   go(s*10.4,-161.4);for(const k of [-.42,.42]){pole(silver,0,3.45,k,.26,5.2,10);for(const y of [.95,5.9])put(ballGeo,silver,0,y,k,.31,.31,.31)}
-  for(const k of [-.95,.95])block(0x4b545d,-s*.55,3,k,.18,6,.18);block(0x4b545d,-s*.55,5.5,0,.2,.2,2.1);for(let y=.4;y<5;y+=1.5)bar(0x4b545d,[-s*.55,y,-.95],[-s*.55,y+1.5,.95],.07);solid(s*10.1,-161.4,1.4,2.2);heap(0,0,1.7,1.6,.6);
+  for(const k of [-.95,.95])block(0x4b545d,-s*.55,3,k,.18,6,.18);block(0x4b545d,-s*.55,5.5,0,.2,.2,2.1);for(let y=.4;y<5;y+=1.5)bar(0x4b545d,[-s*.55,y,-.95],[-s*.55,y+1.5,.95],.07);solid(s*10.1,-161.4,1.4,2.2,6);heap(0,0,1.7,1.6,.6);
   for(let x=14;x<43;x+=5){go(s*x,-161.4);block(0x6d757b,0,.35,0,.4,.72,1.5);heap(0,0,1,1.1,.3)}
  }
  go(43.2,-162.3);for(const k of [-.42,.42])pole(silver,k,.95,-.2,.26,2.2,10,1,Math.PI/2);
- go(-44.4,-161.4);block(0x8a8378,0,.75,0,1.4,1.5,2);cap(1.4,2,.3,1.5);solid(-44.4,-161.4,1.4,2)
+ go(-44.4,-161.4);block(0x8a8378,0,.75,0,1.4,1.5,2);cap(1.4,2,.3,1.5);solid(-44.4,-161.4,1.4,2,1.5)
 }
 
 // ── Лесное кольцо. За вал можно заехать и зайти, поэтому крупные предметы твёрдые: wall().
@@ -670,7 +670,7 @@ function forestStops(){
   block(0x9a968d,0,2.92,.15,7,.26,3.9,-.07);cap(7,3.9,.62,3.02,{z:.15,base:(x,z)=>3.03+z*.07,hang:.14,sag:.2,step:1.3});icicles(-3.3,3.3,2.92,2.1,22,.7);
   // лавка: одна доска цела, вторая упала; снег намело внутрь
   for(const x of [-1.5,1.1])block(0x77736c,x,.55,-.8,.22,.44,.5);block(0x7a5f44,-.2,.8,-.8,3.1,.07,.24);block(0x6f553d,.7,.5,-.3,2.6,.06,.22,.5,.3,.12);
-  wall(0,-1.3,6,.5);for(const s of [-1,1])wall(s*2.8,-.4,.3,2);
+  wall(0,-1.3,6,.5,2.9);for(const s of [-1,1])wall(s*2.8,-.4,.3,2,2.9);
   heap(-1.9,-.3,1.5,1.3,.62,{y:.2});heap(2.2,.7,1.3,1.4,.5,{y:.2});heap(0,2.1,3.7,1,.35);heap(-4.3,-.4,1.8,2,1);heap(4.4,-.6,1.6,1.8,.85);
   pole(0x7c6a5c,4.6,1.35,1.9,.05,2.8,7,1,0,0,.14);block(0x8a4b30,4.38,2.6,1.92,.6,.5,.03,0,0,.14);block(0xb8a878,4.38,2.6,1.945,.5,.4,.01,0,0,.14);
   mark(local([-7,3.2],[-3,2.6],[-.6,.9]),.62,0,.1)
@@ -687,7 +687,7 @@ function forestStops(){
   block(0x7a5145,1.5,4.2,-.5,.6,1.7,.6);cap(.6,.6,.22,5.03,{x:1.5,z:-.5,hang:.04,sag:.03,step:.5});smoke(1.5,5.1,-.5,.95,14);
   plate('door',-1.5,1.25,2.36,.95,1.95);block(0x4a3a2c,-1.5,1.25,2.3,1.15,2.1,.08);plate('hut',.9,1.55,2.42,1.15,1.05);block(0xc9c2ae,.9,1.55,2.33,1.35,1.25,.1);plate('hut',2.96,1.6,.2,.95,.95,Math.PI/2);
   light(.9,1.55,2.7,2.6,'#ffb050');light(3.2,1.6,.2,2,'#ffb050');light(1.1,.16,5,4.6,'#ff9a3e',5);light(-2.3,2.1,2.75,1.3,'#ffcf7a');block(0x2a2d32,-2.3,2.1,2.5,.14,.26,.14);
-  block(0x7a6048,-1.5,.2,2.9,1.6,.22,.9);wall(0,0,W+.4,D+.5);wall(-6.2,2.6,3,1.1,.5);
+  block(0x7a6048,-1.5,.2,2.9,1.6,.22,.9);wall(0,0,W+.4,D+.5,4);wall(-6.2,2.6,3,1.1,1.5,.5);
   // лыжи у стены
   for(const x of [2.3,2.45])block(0xa8432f,x,1.25,2.5,.08,2,.04,-.14,0,.04);for(const x of [2.2,2.62])pole(0x5b636b,x,1.05,2.62,.015,1.6,5,1,-.16);
   heap(-3.6,.8,1.6,2.6,.8);heap(3.8,-1.4,1.7,2,.9);heap(.9,3.1,1.7,.7,.4);
@@ -709,7 +709,7 @@ function forestStops(){
    for(let k=0;k<Y.length-1;k++){const a=Y[k],b=Y[k+1];legs.forEach(([x,z],j)=>{const [X,Z]=legs[(j+1)%4];bar(steel,[x*W(a),a,z*W(a)],[x*W(b),b,z*W(b)],.15);bar(steel,[x*W(a),a,z*W(a)],[X*W(b),b,Z*W(b)],.075);if(!far)bar(steel,[X*W(a),a,Z*W(a)],[x*W(b),b,z*W(b)],.075);bar(steel,[x*W(b),b,z*W(b)],[X*W(b),b,Z*W(b)],.075)})}
    const row=[];
    for(const [y,l] of [[16,3.4],[19.4,4.6],[22.6,3.2]])for(const s of [-1,1]){bar(steel,[0,y,s*.5],[0,y+.1,s*l],.12);bar(steel,[0,y+1.3,s*.5],[0,y+.1,s*l],.09);pole(0x8fb7ac,0,y-.55,s*l,.1,1.1,6);block(WHITE,0,y+.2,s*l*.6,.2,.09,l*.8);row.push(world3(0,y-1.1,s*l))}
-   rows.push(row);for(const [x,z] of legs)block(0x8f8c86,x*2.1,.2,z*2.1,.6,.6,.6);wall(0,0,4.7,4.7);heap(0,0,3,2.6,.45)
+   rows.push(row);for(const [x,z] of legs)block(0x8f8c86,x*2.1,.2,z*2.1,.6,.6,.6);wall(0,0,4.7,4.7,24);heap(0,0,3,2.6,.45)
   }
   const seg=[];for(let k=1;k<rows.length;k++)for(let j=0;j<6;j++){const c=u=>{const w=rows[k-1][j].clone().lerp(rows[k][j],u);w.y-=4*u*(1-u)*2.6;return w};for(let h=0;h<9;h++)seg.push(c(h/9),c((h+1)/9))}
   const m=new G.LineSegments(new G.BufferGeometry().setFromPoints(seg),cableMat);scene.add(m);sites.at(-1).wire=m
@@ -729,7 +729,7 @@ function forestStops(){
    // камыш у воды
    for(let c=0;c<7;c++){const k=2+Math.floor(rnd()*mid.length*.5),o=(rnd()<.5?-1:1)*2.5,p=shift(k,o);go(p[0],p[1]);for(let j=0;j<6;j++){const x=rnd()*.9,z=rnd()*.9,h=range(1,1.7);pole(0x9a8258,x,h/2,z,.012,h,4,1,range(-.12,.12),0,range(-.12,.12));if(j%2)pole(0x5b3f2a,x,h,z,.035,.2,6)}}
    // перила и бордюр
-   beside(i,s*7.9);const len=15;wall(0,0,len+.4,.4);
+   beside(i,s*7.9);const len=15;wall(0,0,len+.4,.4,1.5);
    block(0x9b9a94,0,.16,0,len,.42,.5);cap(len,.5,.16,.37,{hang:.02,sag:.04,step:1.5});
    for(let k=0;k<=8;k++){const x=-len/2+len*k/8;for(let j=0;j<4;j++)block(j%2?0xe9ece8:0xb5342a,x,.5+j*.25,0,.1,.25,.1)}
    for(const y of [.78,1.36])block(0xe9ece8,0,y,0,len,.075,.08);cap(len,.08,.11,1.4,{hang:.035,sag:.03,step:1});
@@ -748,7 +748,7 @@ function forestStops(){
    heap(0,0,n*.36,len*.55,.35,{flat:3})};
   beside(i,-22);
   inside(-9,-1,.12,()=>pile(7,6.2));inside(-3.6,-2.2,.05,()=>pile(6,6));inside(3.2,-3,-.16,()=>pile(7,6.4));
-  wall(-9,-1,3.5,6.4,.12);wall(-3.6,-2.2,3,6.2,.05);wall(3.2,-3,3.5,6.6,-.16);wall(8.6,1.6,1.9,3.4,.6);wall(11.6,-3.5,4.8,2.5);wall(-12.4,3,.3,.3);wall(-12.9,9.6,1.7,.2);
+  wall(-9,-1,3.5,6.4,3,.12);wall(-3.6,-2.2,3,6.2,3,.05);wall(3.2,-3,3.5,6.6,3,-.16);wall(8.6,1.6,1.9,3.4,2.4,.6);wall(11.6,-3.5,4.8,2.5,2.7);wall(-12.4,3,.3,.3,7.4,0,'post');wall(-12.9,9.6,1.7,.2,2);
   for(let k=0;k<9;k++)pole(0x8a6a4c,range(5,12),.12,range(-8,-3),.16,range(.5,2.4),7,1,Math.PI/2,0,rnd()*3);
   // накатанная площадка
   sheet(8,5,(a,j)=>[(a/8-.5)*25+wave(j,a)*1.1,.055+.03*wave(a*2,j*2),-6+j/5*18.4+wave(a,j*2)*.6,.86+.05*wave(a*3,j)],0xc3ccd9);
@@ -763,7 +763,7 @@ function forestStops(){
  // 6. Грузовик с аварийкой
  site('truck',702,i=>{
   openBank(i,1,8.5,.42,.05);const p=loop[i],n=curveFrame(loop,i,true),X=p.x+n.x*10.7,Z=p.z+n.z*10.7;clearing(i,13,5);
-  go(X,Z,n.yaw+.035,.04);wall(0,.08,2.56,7.7);
+  go(X,Z,n.yaw+.035,.04);wall(0,.08,2.56,7.7,3.4);
   // тот же рабочий грузовик, только другого цвета
   freight10.updateMatrixWorld(true);
   freight10.traverse(m=>{if(!m.isMesh||m.material.map)return;const c=m.material.color.getHex();L.copy(m.matrixWorld);emit(m.geometry,c===0xb83829?0x2c6a86:c===0xef8929||c===0xff9439?0xd8d3c4:c===0x324760?0x7f3b2c:c)});
@@ -777,7 +777,7 @@ function forestStops(){
  // 7. Пожарная вышка
  site('tower',812,i=>{
   clearing(i,-23,8);clearing(i-9,-14,7);clearing(i-15,-10,5);beside(i,-23,.2);
-  wall(0,.2,4.8,5.2);
+  wall(0,.2,4.8,5.2,17);
   const H=17,W=y=>2.3-1.15*y/H,c=0x6b5240,legs=[[1,1],[1,-1],[-1,-1],[-1,1]];
   for(const [a,b] of [[0,4.4],[4.4,8.6],[8.6,12.8],[12.8,H]])legs.forEach(([x,z],j)=>{const [X,Z]=legs[(j+1)%4];bar(c,[x*W(a),a,z*W(a)],[x*W(b),b,z*W(b)],.24);bar(c,[x*W(a),a,z*W(a)],[X*W(b),b,Z*W(b)],.11);bar(c,[X*W(a),a,Z*W(a)],[x*W(b),b,z*W(b)],.11);bar(c,[x*W(b),b,z*W(b)],[X*W(b),b,Z*W(b)],.15);bar(WHITE,[x*W(b),b+.12,z*W(b)],[X*W(b),b+.12,Z*W(b)],.16,.09)});
   block(c,0,H,0,3.6,.16,3.6);for(const [x,z] of legs)block(c,x*1.55,H+1.5,z*1.55,.14,3,.14);
@@ -792,7 +792,7 @@ function forestStops(){
   const ax=122,az=-352,l=Math.hypot(33.6-ax,-169-az),dx=(33.6-ax)/l,dz=(-169-az)/l;
   treeOff((x,z)=>{const t=(x-ax)*dx+(z-az)*dz,o=(x-ax)*-dz+(z-az)*dx;return t>12&&t<206&&z<-176&&o>-9-.1*t&&o<11+.13*t});
   // щиты от заносов на поляне
-  for(let k=0;k<6;k++){go(66-k*9.5,-246+k*3.2,-.33,-.1);wall(0,0,7.5,.3);for(let j=0;j<5;j++)block(0x7a6a58,0,.3+j*.27,0,7.4,.13,.05,0,0,0,.9+.1*rnd());for(const x of [-3.4,0,3.4])block(0x5d5348,x,.75,.08,.1,1.6,.1);heap(0,1.5,4.6,1.9,.8,{flat:1.6});cap(7.4,.05,.1,1.44,{hang:.03,sag:.02})}
+  for(let k=0;k<6;k++){go(66-k*9.5,-246+k*3.2,-.33,-.1);wall(0,0,7.5,.3,1.45);for(let j=0;j<5;j++)block(0x7a6a58,0,.3+j*.27,0,7.4,.13,.05,0,0,0,.9+.1*rnd());for(const x of [-3.4,0,3.4])block(0x5d5348,x,.75,.08,.1,1.6,.1);heap(0,1.5,4.6,1.9,.8,{flat:1.6});cap(7.4,.05,.1,1.44,{hang:.03,sag:.02})}
   // огни посёлка: сквозь дымку их видно раньше самих домов
   for(let k=0;k<46;k++){go(range(-105,110),pick([-143.6,-156.4,-88,-38]));light(0,range(1.4,3)+(oz>-100?range(0,10):0),0,range(.5,.9),pick(['#ffb259','#ffc67d','#ff9f45','#e8efff']),4)}
   for(const x of [-86,-56,-30,10,30,64,90]){go(x,-130);light(0,7.2,0,1.5,'#ffa552',4)}
@@ -811,15 +811,15 @@ function forestStops(){
   }
   block(0x1a222b,3.2,1.55,1.24,.74,1.9,.06);for(const z of [-.8,.8])pole(0xb9b39f,4.18,1.02,z,.15,.05,10,1,0,0,Math.PI/2);
   cap(8,2.2,.52,2.95,{hang:.04,sag:.16,step:1.2});
-  wall(0,0,8.4,2.6);
+  wall(0,0,8.4,2.6,3);
   heap(0,0,5.4,2.5,1.1,{flat:3,n:24,m:7});heap(-3.4,1.5,2.4,1.5,1.35);heap(4.6,-.5,1.6,2.2,1.5);heap(3.4,2,1.5,1,.7,{y:.2})
  });
  // Развилка у посёлка: указатель и стела
  site('gate',1163,()=>{
-  beside(1138,9.6,.5);wall(0,-.08,3,.2);for(const x of [-1.4,1.4])pole(0x8d949a,x,1.7,-.08,.06,3.6,8);plate('route',0,2.75,.03,3.7,1.95);block(0x7c848b,0,2.75,-.02,3.74,1.98,.05);cap(3.74,.08,.18,3.74,{hang:.04,sag:.03});heap(0,0,2.4,1.2,.5);
+  beside(1138,9.6,.5);wall(0,-.08,3,.2,3.7);for(const x of [-1.4,1.4])pole(0x8d949a,x,1.7,-.08,.06,3.6,8);plate('route',0,2.75,.03,3.7,1.95);block(0x7c848b,0,2.75,-.02,3.74,1.98,.05);cap(3.74,.08,.18,3.74,{hang:.04,sag:.03});heap(0,0,2.4,1.2,.5);
   for(const p of snowPatches){const P=p.g.attributes.position;for(let k=0;k<P.count;k++){const x=P.getX(k),z=P.getZ(k);if(x>7.6&&x<18&&z>-272&&z<-250)P.setY(k,mix(P.getY(k),Math.min(P.getY(k),.05),1-ease(Math.abs(z+262),4,9)))}}
   treeOff((x,z)=>Math.hypot(x-11,z+264)<9);
-  go(10.8,-262,-.25+Math.PI,-.05);wall(0,0,4.6,1.5);
+  go(10.8,-262,-.25+Math.PI,-.05);wall(0,0,4.6,1.5,4.6);
   block(0x8f8c86,0,.2,0,4.6,.6,1.5);cap(4.6,1.5,.2,.5,{hang:.04,sag:.1,step:1.2});
   // наклонный пилон и табличка
   for(const f of [1,-1])sheet(1,1,(a,j)=>[-1.9+(a?.55:0)+(j?.25:0),j?4.6:.3,f*.2],0xb8b4aa,{from:[-1.5,2,-f*9]});

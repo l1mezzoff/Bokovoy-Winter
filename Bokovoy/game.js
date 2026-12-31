@@ -74,7 +74,7 @@ function mcCar(c,bare){
   }
   wheels.push({wheel,mount,a,radius33:y})
  }
- const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.98,7.8,1);shade.rotation.x=-pi/2;
+ const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.98,7.8,1);shade.rotation.x=-pi/2;root.userData.shade=shade;
  const lights=c.lightsOn??true;
  return {root,body,wheels,tail:ms.tail,hood,lid,bay:group(body),halos:[],driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,
   wing,jacks,aero:0,wingMode:0,angle:.31+.025*(+c.wing||0),effects:groundLights(root,2.2,c),headlights:lights,lift:+lights}
@@ -250,7 +250,7 @@ function take44(n){
  // A transient driver profile keeps tuning, ownership and the garage save untouched.
  save={...n.original,index:1,cars:n.original.cars.slice()};save.cars[1]=n.spec;
  auto=n.target;n.personal.driver.visible=false;
- Object.assign(state,{x,z,yaw:auto.root.rotation.y,v:0,side:0,steer:0,spin:0});carPhysics.reset(state);
+ Object.assign(state,{x,z,yaw:auto.root.rotation.y,v:0,side:0,steer:0,spin:0});calm03();
  held={};walking=false;motor=true;cranking=0;manual=false;gear=1;view=0;look=0;hoodOpen=false;chain=0;settle46();
  const drop=loop[310];spots[5]=[drop.x,drop.z,'Точка передачи'];lastUI=0;
  notice('Замок открыт  ·  Вези Chaser по лесному кольцу')
@@ -265,7 +265,7 @@ function finish44(n,paid){
  }
  release49();night44=null;jobActive=false;job=1;spots[5]=n.previous;
  save=n.original;auto=n.personal;disposeCar(n.target);
- Object.assign(state,n.parked);carPhysics.reset(state);walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
+ Object.assign(state,n.parked);calm03();walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
  walking=true;manual=n.manual;chosen=n.chosen;held={};view=0;motor=false;cranking=0;chain=0;
  settle46();lastUI=0;
  notice(paid?'Тихий рейс  ·  +25 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
@@ -676,7 +676,11 @@ treeShade.material.onBeforeCompile=s=>{
 treeShade.frustumCulled=false;treeShade.count=0;scene.add(treeShade);
 let trees=[],forestGrid=new Map(),hardGrid=new Map();
 const keyAt=(x,z)=>Math.floor(x/32)*1000+Math.floor(z/32);
-// Твёрдая точка: ствол дерева или столб.
+// Всё твёрдое помнит, что это: kind — tree, post, wall, snow или car, top — высота над дорогой, id — постоянный номер.
+// Номера идут по порядку создания, поэтому у всех игроков одинаковые: новое твёрдое добавлять после прежнего и у всех сразу.
+let firmCount=0;
+const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
+// Твёрдая точка: ствол дерева или столб. r — радиус на высоте бампера.
 function hard46(a){
  for(let dx of [-1,1])for(let dz of [-1,1]){
   let b=keyAt(a.x+dx*3,a.z+dz*3);if(!hardGrid.has(b))hardGrid.set(b,new Set());hardGrid.get(b).add(a)
@@ -685,7 +689,8 @@ function hard46(a){
 function pine(x,z,height,type=Math.floor(rand()*8),solid=true){
  let a={x,z,height,type,turn:rand()*6.28,size:.8+rand()*.35},id=keyAt(x,z);
  trees.push(a);if(!forestGrid.has(id))forestGrid.set(id,[]);forestGrid.get(id).push(a);
- if(solid)hard46(a)
+ // Ствол толще у высоких. Измерено по моделям сосен: 13–18 см у пятнадцатиметровой.
+ if(solid)hard46(Object.assign(firm(a,'tree',height),{r:(type===5?.175:type>5?.127:.148)*a.size*height/15}))
 }
 function hitsTree(x,z,r){
  let nearby=hardGrid.get(keyAt(x,z));if(!nearby)return false;
@@ -700,13 +705,15 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  if(economy){treeStep.value.set(13,18,17,25);treeEnd.value.set(128,156)}else{treeStep.value.set(30,40,42,58);treeEnd.value.set(205,262)}
  // Запас в метр: камера успевает немного проехать, пока списки не пересчитаны.
  const step=treeStep.value,last=treeEnd.value.y,full=(step.y+1)**2,lite=(step.x-1)**2,flat=(step.w+1)**2,card=(step.z-1)**2;
+ // Дерево вплотную к камере закрыло бы весь кадр. Из салона его видно всегда: в него можно упереться капотом.
+ const close=active&&!walking&&view===1?.4:5;
  let cells=Math.ceil(last/32);for(let a=-cells;a<=cells;a++)for(let b=-cells;b<=cells;b++){
  let cell=forestGrid.get(base+a*1000+b);if(!cell)continue;
  // Клетка леса целиком вне кадра: деревья в ней не проверяем. Ближние нужны и за кадром, от них падают тени.
  if(Math.max(Math.abs(a),Math.abs(b))>2){ball.center.set((Math.floor(x/32)+a+.5)*32,9,(Math.floor(z/32)+b+.5)*32);ball.radius=29;if(!viewFrustum.intersectsSphere(ball))continue}
  for(let t of cell){
  let dx=x-t.x,dz=z-t.z,d=dx*dx+dz*dz,h=t.height;
- if(d>last*last||d<5)continue;
+ if(d>last*last||d<close)continue;
  ball.center.set(t.x,h*.5,t.z);ball.radius=h*.62;
  if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550||dx*air.dir.x+dz*air.dir.z>11))continue;
  if(d<9100&&treeShade.count<620){
@@ -726,7 +733,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  treeShade.instanceMatrix.needsUpdate=true;for(let m of distant){m.visible=m.count>0;m.renderOrder=8;if(m.visible)m.instanceMatrix.needsUpdate=true}
 }
 const world=group(scene),obstacles=[],roads=[],spots=[[0,0,'Гаражи'],[120,-120,'Площадь'],[-120,-120,'Магазин'],[120,120,'Лесопилка'],[-120,120,'Заправка']];
-const solid=(x,z,w,d)=>obstacles.push({x,z,w:w/2,d:d/2});
+const solid=(x,z,w,d,top=3,kind='wall')=>obstacles.push(firm({x,z,w:w/2,d:d/2,hw:w/2,hl:d/2},kind,top));
 // Snowpack • 5 m tiles at 64 samples per side, 80 m GPU window around the car.
 // R compaction, G displaced snow, B polish from sliding tyres. Keep recently driven tiles when crossing the window.
 // Текстура замкнута в кольцо: плитка всегда лежит на своём месте, а в видеокарту уходят только изменившиеся плитки.
@@ -826,6 +833,7 @@ function pressSnow(time){
  for(let i=1;i<=n;i++){
   const t=i/n,s=Math.sin(mix(last.yaw,yaw,t)),c=Math.cos(mix(last.yaw,yaw,t));
   for(let w of truckMode?tires10:auto.wheels){
+   if(w.air)continue;
    const p=w.mount.position;
    packSnow(mix(last.x,x,t)+c*p.x+s*p.z,mix(last.z,z,t)+c*p.z-s*p.x,load,time,rub[w.a<0?0:1])
   }
@@ -1186,7 +1194,7 @@ function warning(root,turn){
  shape(root,new T.PlaneGeometry(1.17,1.17),air.lit(new T.MeshBasicMaterial({map:plate,alphaTest:.55,side:T.DoubleSide}),2.5),0,2.72,.05,1,1,1)
 }
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
- let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d);hard46({x:p.x+n.x*6.79,z:p.z+n.z*6.79,post:true})
+ let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d);hard46(firm({x:p.x+n.x*6.79,z:p.z+n.z*6.79,r:.06,post:true},'post',2.8))
 }
 const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
 let sections=[];
@@ -1194,7 +1202,7 @@ for(let pts of [loop,access]){
  let poles=[],side=pts===loop?1:-1;
  for(let i=pts===loop?23:14;i<pts.length;i+=23){
  let p=pts[i],n=curveFrame(pts,i,pts===loop),x=p.x+n.x*side*8.15,z=p.z+n.z*side*8.15;if(projectRoad(x,z).dist<7.7)continue;
- let g=group(verge,x,0,z);g.rotation.y=n.yaw;hard46({x,z,post:true});
+ let g=group(verge,x,0,z);g.rotation.y=n.yaw;hard46(firm({x,z,r:.11,post:true},'post',9));
  box(g,0x47454a,0,4.52,0,.2,9.04,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
  let row=[];for(let t of [-1.52,-.65,.65,1.52]){
  tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push(V(x+n.x*t,8.81,z+n.z*t))}
@@ -1210,7 +1218,7 @@ for(let pts of [loop,access]){
  box(g,0xdedede,0,.58,0,.106,1.15,.095);box(g,0x1a232a,0,1.02,0,.111,.197,.101);box(g,k>0?red:cream,0,1.017,.055,.07,.092,.008)
  }}
 scene.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(sections),cableMat));bake(verge);
-function lamp(x,z){box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);bulbs12.push(glow(world,x,7.1,z,4,0xffb05e));solid(x,z,.3,.3)}
+function lamp(x,z){box(world,0x415067,x,3.8,z,.16,7.6,.16);box(world,black,x,7.6,z,.74,.16,.74);box(world,cream,x,7.35,z,.49,.42,.49);bulbs12.push(glow(world,x,7.1,z,4,0xffb05e));solid(x,z,.3,.3,7.6,'post')}
 // Berezovka • dimensions in metres. Bake static trim, batch repeated facade panels.
 const stores10=[];
 const shopGlass36=new T.MeshBasicMaterial({transparent:true,opacity:.43,depthWrite:false,side:T.DoubleSide,map:tex(512,256,(c,w,h)=>{
@@ -1265,7 +1273,7 @@ function lightPool36(x,z,w,d){
 }
 function store10(x,z,w,d,h,side,name,col,accent){
  const front=z+side*d/2,Z=q=>front+side*q,ang=side>0?0:pi,wood=0xb0784c,iron=0x293848;
- function block(c,X,Y,q,W,H,D,hit=false){box(world,q<-.23&&Y<3.6?retail36(c):c,x+X,Y,Z(q),W,H,D);if(hit)solid(x+X,Z(q),W,D)}
+ function block(c,X,Y,q,W,H,D,hit=false){box(world,q<-.23&&Y<3.6?retail36(c):c,x+X,Y,Z(q),W,H,D);if(hit)solid(x+X,Z(q),W,D,h)}
  block(0xbab5a5,0,.135,-d/2,w,.26,d);
  block(0xece3cf,0,3.54,-d/2,w,.16,d);
  block(col,0,1.88,-d+.12,w,3.76,.24,true);
@@ -1275,7 +1283,7 @@ function store10(x,z,w,d,h,side,name,col,accent){
   block(col,s*(w/2-.12),1.87,-d/2,.24,3.74,d,true);
   box(world,col,x+s*(w/2+.012),1.87,Z(-d/2),.024,3.74,d);
   const cx=s*(w/4+.48),span=w/2-.96;
-  solid(x+cx,Z(-.105),span,.21);
+  solid(x+cx,Z(-.105),span,.21,h);
   block(iron,cx,.27,-.105,span,.54,.24);
   block(iron,cx,2.745,-.105,span,.32,.24);
   block(iron,s*(w/2-.106),1.58,0,.235,2.51,.27);
@@ -1291,7 +1299,7 @@ function store10(x,z,w,d,h,side,name,col,accent){
    block(iron,sx,2.21,-1.45,span*.44,.091,.5);
    block(cream,sx,2.164,-1.25,span*.42,.023,.052);
    for(const a of [-1,1])block(iron,sx+a*span*.217,1.36,-1.29,.061,1.81,.1);
-   solid(x+sx,Z(-1.47),span*.44,.51)
+   solid(x+sx,Z(-1.47),span*.44,.51,2.3)
   }
   for(let l=0;l<4;l++){
    let bx=s*(1.72+(span-1.35)*l/3);
@@ -1487,7 +1495,7 @@ function building(x,z,w,d,n,col,store='',face=1,cabin=false){
  const accent=store?shopColors[shopfronts08.length%6]:[0x476073,0x824e42,0x31615b][buildings08.length%3];
  buildings08.push({x,z,w,d,n,h,store});if(store)shopfronts08.push(store);
  if(store)return store10(x,z,w,d,h,face,store,col,accent);
- solid(x,z,w,d);
+ solid(x,z,w,d,h);
  soft08(x,z,w*1.72,d*2.35);
  for(let v of [-1,1]){
   const X=x+v*w*.33;
@@ -1601,7 +1609,7 @@ function pile08(x,z,w,d,h){
  }
 }
 function bench08(x,z,s){
- solid(x,z,2.35,.61);
+ solid(x,z,2.35,.61,1.15);
  soft08(x,z,4.9,1.98);pile08(x,z+s*.48,1.36,.42,.29);
  for(let k of [-1,1])box(world,0x394551,x+k*.87,.32,z,.11,.64,.5);
  for(let j=0;j<3;j++)box(world,0x926547,x,.565,z+(j-1)*.177,2.34,.075,.153);
@@ -1641,15 +1649,15 @@ function yard08(x,z,id){
   // Fenced rink with an entry at each end.
   box(world,0xb3cad7,x,.03,z,19,.14,11);
   for(let s of [-1,1]){
-   box(world,0xe3e6e9,x,.56,z+s*5.5,19,1.06,.14);solid(x,z+s*5.5,19,.14);
+   box(world,0xe3e6e9,x,.56,z+s*5.5,19,1.06,.14);solid(x,z+s*5.5,19,.14,1.1);
    box(world,0x9f3934,x,1.116,z+s*5.5,19.1,.105,.17);
    box(world,0x245592,x,.24,z+s*5.5,19.1,.24,.17);
    for(let k of [-1,1]){
-    box(world,0xe3e6e9,x+s*9.5,.57,z+k*3.4,.15,1.04,4.23);solid(x+s*9.5,z+k*3.4,.15,4.23);
+    box(world,0xe3e6e9,x+s*9.5,.57,z+k*3.4,.15,1.04,4.23);solid(x+s*9.5,z+k*3.4,.15,4.23,1.1);
     box(world,0x9f3934,x+s*9.5,1.11,z+k*3.4,.18,.1,4.23);
     box(world,0xbc4432,x+s*7, .69,z+k*.95,.075,1.21,.075)
    }
-   box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97);solid(x+s*7,z,.14,1.95)
+   box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97);solid(x+s*7,z,.14,1.95,1.3)
   }
   box(world,0xac5e60,x,.109,z,.1,.01,10.96)
  }else{
@@ -1662,14 +1670,14 @@ function yard08(x,z,id){
    for(let v of [-1,1])box(world,st,x+u+v*.39,1.91,z,.029,2.48,.029);
    box(world,c,x+u,.695,z,.91,.086,.4)
   }
-  solid(x-4,z,5.5,2.5);
+  solid(x-4,z,5.5,2.5,3.15);
   for(let k of [-1,1]){
    box(world,st,x+3+k*.64,1.2,z,.088,2.4,.088);
    beam(world,c,V(x+3+k*.6,2.28,z),V(x+3+k*.6,.41,z+3.46),.107,.22)
   }
   beam(world,0xafbdc6,V(x+3,2.18,z),V(x+3,.31,z+3.46),1.16,.11);
   for(let j=1;j<=7;j++)box(world,0xca8b3e,x+3,.306*j,z,1.3,.09,.19);
-  solid(x+3,z+1.68,1.35,3.8)
+  solid(x+3,z+1.68,1.35,3.8,2.4)
  }
 }
 const markets08=['ПЕКАРНЯ','АВТОЗАПЧАСТИ','АПТЕКА','СЕВЕР • МАРКЕТ','КОФЕЙНЯ','ШИНОМОНТАЖ','ЦВЕТЫ','ГАСТРОНОМ'];
@@ -1751,7 +1759,7 @@ floorArt.wrapS=floorArt.wrapT=T.RepeatWrapping;floorArt.repeat.set(2,1.63);floor
 let floorMesh=shape(bayRoom,new T.PlaneGeometry(18.14,14.18),new T.MeshLambertMaterial({map:floorArt}),-2,.016,30.4,1,1,1);floorMesh.rotation.x=-pi/2;
 function bayBox(c,...a){return box(bayRoom,c,...a)}
 function wall(x,z,w,d){
- solid(x,z,w,d);
+ solid(x,z,w,d,4.8);
  bayBox(0xb4bab6,x,2.4,z,w,4.8,d);bayBox(0x285161,x,.844,z,w+.021,1.688,d+.021);
  bayBox(straw,x,1.712,z,w+.032,.068,d+.032);bayBox(slate,x,.128,z,w+.038,.25,d+.038)
 }
@@ -1767,7 +1775,7 @@ bayBox(slate,-2,4.324,23.43,18.06,1.07,.31);bayBox(baySteel,-2,4.92,30.4,18.78,.
 bayBox(snow,-2,5.15,30.4,18.78,.24,14.84);bayBox(0x353d52,-2,4.776,30.4,18,.07,14);
 sign(bayRoom,'БОКОВОЙ    /    07',-1.95,4.318,23.15,5.1,.85,'#182630','#fff3db',pi);
 for(let x of [-14,10]){
- solid(x,28,5.91,9);bayBox(brick,x,2.1,28,5.98,4.2,9);
+ solid(x,28,5.91,9,4.2);bayBox(brick,x,2.1,28,5.98,4.2,9);
  bayBox(baySteel,x,1.86,23.45,5.48,3.72,.14);bayBox(snow,x,4.3,28,6,.22,9.3);
  for(let i=0;i<13;i++)bayBox(0x51616d,x,.22+i*.262,23.36,5.42,.037,.03)
 }
@@ -1805,7 +1813,7 @@ castSoft(bayRoom,garageCarX,.026,garageZ,4.5,8.4,.85);
 
 for(let [x,z,r] of [[-5.31,35.87,0],[1.68,35.87,0],[5.68,30.21,pi/2]]){
  let g=group(bayRoom,x,0,z);
- if(r)solid(x,z,.92,9.12);else solid(x,z,6.52,.88);
+ if(r)solid(x,z,.92,9.12,2.5);else solid(x,z,6.52,.88,2.5);
  for(let xx of [-3.23,-1.62,0,1.62,3.23]){box(g,coral,xx,1.255,0,.063,2.51,.75);
  box(g,0x151f28,xx,.092,0,.121,.18,.79)}
  for(let y of [.22,.77,1.32,1.87,2.421]){
@@ -1894,7 +1902,7 @@ function look50(){
 
 function poolBay(){bayRoom.updateMatrixWorld(true);bayRoom.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})}
 for(let [x,z,name] of spots.slice(1)){for(let j=0;j<10;j++){let a=j*.628;let X=x+Math.sin(a)*6,Z=z+Math.cos(a)*6;tube(world,0xef562b,X,.34,Z,.32,.72,cone);tube(world,snow,X,.33,Z,.19,.12)}}
-pine(120,-120,17);solid(120,-120,3,3);
+pine(120,-120,17);solid(120,-120,3,3,17,'tree');
 for(let j=0;j<36;j++){let a=j*2.4,r=4-j*.1;box(world,j%2?red:cream,120+Math.sin(a)*r,2+j*.37,-120+Math.cos(a)*r,.32,.32,.32)}
 for(let i of [-1,1]){
 for(let j of [-85,-50,50,85]){
@@ -2092,7 +2100,7 @@ function irisCar(c,bare){
   const donor=shopWheels(c);wheels=donor.wheels;rimcol=donor.rimcol;
   for(let w of wheels){root.add(w.mount);w.mount.position.x=Math.sign(w.mount.position.x)*.78}
  }
- const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.94,transparent:true,depthWrite:false}),0,.043,0,3.8,8,1);shade.rotation.x=-pi/2;
+ const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.94,transparent:true,depthWrite:false}),0,.043,0,3.8,8,1);shade.rotation.x=-pi/2;root.userData.shade=shade;
  joints.wing.visible=!!c.wing;
  if(c.wing===1){joints.wing.scale.y=.35;joints.wing.position.y=.534}
  if(c.wing===2){joints.wing.scale.y=.68;joints.wing.position.y=.26}
@@ -2289,7 +2297,7 @@ function flatCar(c,bare){
   for(let [parent,n] of [[wheel,17],[mount,18]]){const half=group(parent);half.scale.x=-s*width;flatAdd(half,'wheel'+n,rows(n),ms)}
   wheels.push({wheel,mount,a,radius33:.3283})
  }
- const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.9,8,1);shade.rotation.x=-pi/2;
+ const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.9,8,1);shade.rotation.x=-pi/2;root.userData.shade=shade;
  const lights=c.lightsOn??true;
  return {root,body,wheels,tail,lamp:ms.lamp,hood,lid,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,2.17,c),headlights:lights,lift:+lights}
 }
@@ -2519,7 +2527,7 @@ function sedanCar(i,c,bare){
   for(let [parent,n] of [[wheel,17],[mount,18]])if(pick(n).length){const half=group(parent);half.scale.x=-s;sedanAdd(half,i,'wheel'+n,pick(n),ms)}
   wheels.push({wheel,mount,a,radius33:spec.radius})
  }
- const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.8,8,1);shade.rotation.x=-pi/2;
+ const shade=shape(root,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowTex,color:0x060b16,opacity:.95,transparent:true,depthWrite:false}),0,.043,0,3.8,8,1);shade.rotation.x=-pi/2;root.userData.shade=shade;
  const lights=c.lightsOn??(i!==0);
  return {root,body,wheels,tail,lamp:ms.lamp,hood,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,Math.max(-spec.ends[0],spec.ends[1])-.06,c),headlights:lights,lift:+lights}
 }
@@ -2578,7 +2586,7 @@ function illuminate(o){
 }
 let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},view=0,walking=false,active=false,held={},msgTime=0,chain=0,grace=0,bank=0,job=1;
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
-const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;carPhysics.reset(state);document.exitPointerLock?.()};
+const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=0;calm03();document.exitPointerLock?.()};
 function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
 function disposeCar(obj){obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
@@ -2724,7 +2732,7 @@ for(let b of roads){let x=clamp(a.x,b.x-b.w+3,b.x+b.w-3),z=clamp(a.z,b.z-b.d+3,b
 let near=projectRoad(a.x,a.z,true);if(near.dist<best){
  p={x:near.x,z:near.z,yaw:near.yaw+(Math.cos(near.yaw-a.yaw)<0?pi:0)}
 }
-last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});carPhysics.reset(a);walking=false;chain=0}
+last=null;snowH=snowRoll=snowPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
  if(n<0&&state.v>1||n>0&&state.v<-1)return notice('Сначала остановись');
@@ -3943,7 +3951,7 @@ for(let j=0;j<4;j++){
  box(panelShelf06,slate,rackX06+.5,y-.029,30.06,.04,.097,8.19);
  if(j)box(panelShelf06,stripLight,rackX06+.44,y-.045,30.06,.03,.02,8.1)
 }
-solid(rackX06,30.06,1.033,8.22);
+solid(rackX06,30.06,1.033,8.22,2.5);
 roadSign(panelShelf06,rackX06+.53,2.76,30.06,2.9,.5,pi/2,(g,w,h)=>plaque(g,'КУЗОВ / ОПТИКА',0,0,w,h));
 bake(panelShelf06);poolMeshes(panelShelf06);
 function shelve(list){
@@ -4308,7 +4316,7 @@ const desk=group(scene);
 const deskNear=()=>walking&&Math.hypot(walk.x-deskX,walk.z-deskZ)<1.72&&((walk.x-deskX)*Math.sin(heading)+(walk.z-deskZ)*Math.cos(heading)>.21);
 {
  const d=group(desk,deskX,0,deskZ);
- solid(deskX,deskZ,1.36,.74);
+ solid(deskX,deskZ,1.36,.74,1);
  castSoft(d,0,.026,0,2.7,1.98,.93);
  for(let x of [-.54,.54])for(let z of [-.279,.279]){
   tube(d,rubber,x,.09,z,.065,.044).rotation.z=pi/2;
@@ -4735,9 +4743,16 @@ function drive(dt){
  if(held.KeyW||held.ArrowUp)hoodOpen=false;
  const a=state,speed=Math.abs(a.v);
  const street=isShopPoint(a.x,a.z)||projectRoad(a.x,a.z).dist<5.64||roads.some(r=>Math.abs(a.x-r.x)<r.w&&Math.abs(a.z-r.z)<r.d);
- const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);
- scoreDrift(dt,a,speed,street,hit);
+ // Пока машину ведёт удар, шины и мотор её не толкают.
+ if(moves.run){moveCar(dt,a,0);coast(dt,a)}
+ else{const turn=carForces(dt,a,street),hit=moveCar(dt,a,turn);scoreDrift(dt,a,speed,street,hit)}
  if(!truckMode)roll33(auto,0,0,0,a.steer*rideCar().lock,[dt*a.wF,dt*a.wR])
+}
+// Машину ведёт удар: колёса на снегу катятся с ней, в воздухе крутятся по инерции, мотор остаётся на холостых.
+function coast(dt,a){
+ const k=1-Math.exp(-dt*(moves.pose.down>1?14:.8)),v=moves.pose.down>1?a.v:0;a.wF=mix(a.wF,v,k);a.wR=mix(a.wR,v,k);
+ rpm=a.ride.rpm=mix(rpm,motor?rideCar().idle:0,1-Math.exp(-dt*3));a.ride.ax=a.ride.ay=0;
+ snowH=mix(snowH,isShopPoint(a.x,a.z)?0:world03.wheelH(a.x,a.z),1-Math.exp(-dt*5)) // за ней идёт камера
 }
 // Числа модели для текущей машины. Пересчитываются, когда меняется машина, тюнинг или регулировка.
 let rideNow={};
@@ -4754,30 +4769,77 @@ function carForces(dt,a,street){
 }
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
- const i=truckMode?carImpact.TRUCK:save.index;
- if(hull.i!==i||hull.m!==a.mass)hull={i,m:a.mass,o:carImpact.body(i,a.mass,a.inertia)};
- const {hard,snow}=carImpact.move(a,dt,hull.o,solidsNear(a),edge43,rivals43(a)),now=performance.now(),speed=Math.max(hard,snow*.5);
+ // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
+ const fell=moves.lying,{hard,snow,lost,hits}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now(),speed=Math.max(hard,snow*.5);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
- if(hard>3.5){if(chain>5)gameHud.lost();chain=0}
+ if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
+ if(moves.lying&&!fell)notice('R  ·  Вернуться на дорогу');
  return hard>.6
 }
-let hull={},touchAt=-1e4;
+let touchAt=-1e4;
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
 // Всё твёрдое рядом с машиной в виде, который понимает carImpact.move(). Состав тот же, что в collision().
-function solidsNear(a){
- const out=[],R=4.7;
- for(const b of obstacles)if(Math.abs(a.x-b.x)<b.w+R&&Math.abs(a.z-b.z)<b.d+R)out.push({x:b.x,z:b.z,hw:b.w,hl:b.d});
- for(const b of village.walls)if(Math.abs(a.x-b.x)<b.reach+R&&Math.abs(a.z-b.z)<b.reach+R)out.push(b);
- if(Math.abs(a.x-mcX)<14&&Math.abs(a.z-mcZ)<12){out.push({x:mcX,z:mcZ,hw:1.76,hl:1.12});if(!hasCar06(mcID))out.push({x:mcX-4,z:mcZ,hw:.98,hl:2.27})}
- for(const b of stores10)if(Math.abs(a.x-b.x)<R+2&&Math.abs(a.z-b.front)<R+2){
-  const q=b.door.rotation.y;out.push({x:b.x-.89+.89*Math.cos(q),z:b.front-.89*Math.sin(q),hw:.89,hl:.06,yaw:q})
+// Номера меньше нуля — у того, что ездит, открывается или может пропасть.
+function solidsNear(x,z,R=4.7){
+ const out=[];
+ for(const b of obstacles)if(Math.abs(x-b.x)<b.w+R&&Math.abs(z-b.z)<b.d+R)out.push(b);
+ for(const b of village.walls)if(Math.abs(x-b.x)<b.reach+R&&Math.abs(z-b.z)<b.reach+R)out.push(b);
+ if(Math.abs(x-mcX)<14&&Math.abs(z-mcZ)<12){out.push({id:-1,kind:'wall',top:2.5,x:mcX,z:mcZ,hw:1.76,hl:1.12});if(!hasCar06(mcID))out.push({id:-2,kind:'car',top:1.2,x:mcX-4,z:mcZ,hw:.98,hl:2.27})}
+ stores10.forEach((b,i)=>{if(Math.abs(x-b.x)<R+2&&Math.abs(z-b.front)<R+2){
+  const q=b.door.rotation.y;out.push({id:-10-i,kind:'wall',top:2.2,x:b.x-.89+.89*Math.cos(q),z:b.front-.89*Math.sin(q),hw:.89,hl:.06,yaw:q})
+ }});
+ if(isShopPoint(x,z)){const p=parked05.position;out.push({id:-3,kind:'car',top:1.4,x:p.x,z:p.z,hw:.926,hl:2.3})}
+ // hard46() кладёт ствол во все квадраты в трёх метрах от него, поэтому хватает углов.
+ const seen=new Set(),k=Math.max(0,R-3);
+ for(const i of [-k,k])for(const j of [-k,k]){const near=hardGrid.get(keyAt(x+i,z+j));if(near)for(const t of near)if((x-t.x)**2+(z-t.z)**2<(R+t.r)**2)seen.add(t)}
+ out.push(...seen);return out
+}
+// Мир, каким его видит расчёт аварии.
+const world03=carCrash.world({
+ height:(x,z)=>isShopPoint(x,z)?0:terrain46(x,z),solids:solidsNear,rivals:rivals43,edge:edge43,
+ // Как машина стоит на снегу. done — удар кончился: снег под ней уже другой.
+ rest(a,done){if(done)settle46();return{y:snowH,pitch:snowPitch,roll:snowRoll}},
+ // Бугры наката под колесом: свежий снег мягче, колея глаже.
+ bump:(x,z,s,c)=>isShopPoint(x,z)?null:.24*(driftDepth(x,z)-.115)*(1-.5*Math.max(0,snowSample(x-s*.22,z-c*.22)))
+});
+// Повреждения помнит сама машина, а не место за рулём. Сохранение и ремонт — отдельно.
+const damages=new WeakMap(),truckDamage=carCrash.car(carImpact.TRUCK);
+function carDamage(){if(truckMode)return truckDamage;const c=cfg();if(!damages.has(c))damages.set(c,carCrash.car(save.index));return damages.get(c)}
+// Как машина движется прямо сейчас: moves.run не пуст, пока удар ведёт её сам.
+let moves=carCrash.motion();
+// Машину переставили: прошлый удар кончился, она стоит спокойно.
+function calm03(){moves=carCrash.motion();carPhysics.reset(state)}
+// Номер колеса в расчёте аварии: переднее левое, переднее правое, заднее левое, заднее правое.
+const corner=w=>(w.a<0?0:2)+(w.mount.position.x>0?1:0);
+// Показывает машину игрока так, как решил расчёт: в ударе — позу из записи, в обычной езде — качку кузова на подвеске.
+const level03=new T.Quaternion(),turn03=new T.Quaternion(),UP03=new T.Vector3(0,1,0);
+function pose03(tilt){
+ const {root,body,wheels}=auto,{pose:p,sway:s}=moves,shade=root.userData.shade,sit=auto.sit??={body:body.position.y,wheels:wheels.map(w=>w.mount.position.y),shade:shade?.position.y};
+ if(moves.run){
+  root.quaternion.set(...p.q);root.position.set(p.x,p.y,p.z);body.rotation.set(0,0,0);body.position.y=sit.body;
+  // air — колесо в воздухе, следа под ним нет.
+  wheels.forEach((w,i)=>{const k=p.comp[corner(w)];w.mount.position.y=sit.wheels[i]+k;w.air=k<-.08});
+  // Тень остаётся на снегу, пятна света под кузовом у наклонённой машины не видно.
+  if(shade){
+   level03.setFromAxisAngle(UP03,state.yaw).multiply(turn03.set(-Math.SQRT1_2,0,0,Math.SQRT1_2));turn03.copy(root.quaternion).invert();
+   shade.position.set(0,Math.max(0,world03.wheelH(p.x,p.z))+sit.shade-p.y,0).applyQuaternion(turn03);shade.quaternion.copy(level03).premultiply(turn03)
+  }
+  if(p.up<.985)auto.effects.mesh.visible=false;
+  return
  }
- if(isShopPoint(a.x,a.z)){const p=parked05.position;out.push({x:p.x,z:p.z,hw:.926,hl:2.3})}
- const seen=new Set();
- for(const k of [-2,0,2]){const near=hardGrid.get(keyAt(a.x+k*Math.sin(a.yaw),a.z+k*Math.cos(a.yaw)));if(near)for(const t of near)if((a.x-t.x)**2+(a.z-t.z)**2<R*R)seen.add(t)}
- for(const t of seen)out.push({x:t.x,z:t.z,r:.15});
- return out
+ root.rotation.x=root.rotation.z=0;
+ // Вне гаража машина остаётся на снегу и на стоянке, и в меню. Наклон считается вокруг её собственных осей.
+ const out=active&&!walking||!isShopPoint(state.x,state.z),stand=(project||truckMode)&&out;
+ if(stand){root.position.y=snowH;root.rotation.x=snowPitch}
+ body.rotation.set(s.p*tilt,0,s.r*tilt+(stand?snowRoll:0));body.position.y=sit.body+s.y*tilt;
+ wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0);w.air=false});
+ if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}
+}
+// Камера в салоне закреплена в машине и в ударе наклоняется вместе с ней.
+function hold03(){
+ turn03.copy(auto.root.quaternion).multiply(level03.setFromAxisAngle(UP03,-state.yaw));
+ cam.position.x-=state.x;cam.position.z-=state.z;cam.position.applyQuaternion(turn03).add(auto.root.position);cam.quaternion.premultiply(turn03)
 }
 // Чужие машины, о которые сейчас можно удариться. В гараже и у тех, от кого давно нет пакетов, кузова нет.
 function rivals43(a){
@@ -4925,7 +4987,7 @@ if(e.code==='KeyC')view=(view+1)%4;
 
 if(e.code==='KeyF'){
 if(walking){if(Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;carPhysics.reset(state);document.exitPointerLock?.()}else notice('Подойди к машине')}
-else if(Math.abs(state.v)<1.5){state.v=state.side=state.spin=0;carPhysics.reset(state);payDrift();outside()}else notice('Сначала остановись')}
+else if(Math.abs(state.v)<1.5&&(!moves.run||moves.lying)){state.v=state.side=state.spin=0;carPhysics.reset(state);payDrift();outside()}else notice('Сначала остановись')}
 };
 onkeyup=e=>{delete held[e.code];if(e.code==='KeyA')delete held.pickLeft;if(e.code==='KeyD')delete held.pickRight};onblur=()=>{if(active&&!editing13){if(truckMode)board10(true,'');else{board10(false);pause()}}};onmouseup=()=>{drag=false;if(pedalMouse){delete held[pedalMouse];pedalMouse=''}};
 ren.domElement.onmousedown=e=>{if(editing13)return;if(touchCab(e))return;if(active){drag=true;if(lock40()&&!document.pointerLockElement)ren.domElement.requestPointerLock?.({unadjustedMovement:true})?.catch(()=>{})}};
@@ -5570,8 +5632,7 @@ function actor13(dt){
   const size=pick(.736,.74,.842,.69,.76),dx=(cfg().right?1:-1)*pick(.36,.36,.378,.343,.352);
   man13.scale.setScalar(size);
   // Match the car's pitch and roll over the snow, including when the suspension compresses.
-  if(mc)auto.body.getWorldQuaternion(man13.quaternion);
-  else man13.rotation.set(0,overlay?0:state.yaw,0);
+  if(overlay)man13.rotation.set(0,0,0);else auto.body.getWorldQuaternion(man13.quaternion);
   man13.position.copy(auto.body.localToWorld(V(dx,pick(-.231,-.19,-.237,-.226,-.21),pick(.12,.1,.153,-.115,.07))));
   pose13(0,true);
   if(overlay)man13.position.set(cfg().right?.351:-.351,-1.34,.213);
@@ -5630,18 +5691,15 @@ if(editing13||notebook||shop)gameSound.frame(dt,now);
 if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
-if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
-const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,a.ride.roll*tilt,held.Space||held.KeyS||held.ArrowDown,dt);
-// Вне гаража машина остаётся на снегу и на стоянке, и в меню. Наклон считается вокруг её собственных осей.
-auto.root.rotation.order='YXZ';
-if((project||truckMode)&&(active&&!walking||!isShopPoint(a.x,a.z))){auto.root.position.y=snowH;auto.root.rotation.x=snowPitch;auto.body.rotation.z+=snowRoll}else auto.root.rotation.x=0;
-auto.body.rotation.x=clamp(a.ride.pitch,-.045,.045)*tilt;
+if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}if(!walking&&!truckMode)carCrash.sway(carDamage(),moves,state,Math.min(dt,.05),world03,rideCar().soft);step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
+const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,0,held.Space||held.KeyS||held.ArrowDown,dt);
+auto.root.rotation.order='YXZ';pose03(tilt);
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(moves.run&&active&&!walking&&view===1)hold03();else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
