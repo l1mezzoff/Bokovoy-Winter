@@ -3,7 +3,7 @@
 // пешеход, друг и камера. С папкой прошлой версии — node tools/check-snow.mjs папка/Bokovoy — ещё и то, что остальное
 // твёрдое и случайность не сдвинулись, а езда вне куч осталась прежней шаг в шаг.
 import {withGame} from './game.mjs';
-const was=process.argv[2],shots=process.env.SHOTS;
+const was=process.argv[2];
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(66)+' '+text);return good};
 
 // Всё, что не должно сдвинуться: твёрдое с номерами, деревья и езда мимо куч. Шаги считаются подряд, без кадров между ними.
