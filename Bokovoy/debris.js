@@ -3,7 +3,7 @@
 //   debris.add({part,m,event,body,meshes})   деталь оторвалась: event — событие расчёта, body — где кузов, meshes — её сетки
 //   debris.shatter(kind,event,body)          стекло или фара осыпались крошкой
 //   debris.frame(dt,height)                  раз в кадр; height(x,z) — на что всё падает
-//   debris.items                             обломки: {part, m — масса, кг, p, q, v, w — место, поворот, скорость и вращение в мире, box — половины размеров, still — сколько лежит, с, g — группа на экране}
+//   debris.items                             обломки: {part, m — масса, кг, p, q, v, w — место, поворот, скорость и вращение в мире, box — половины размеров, still — сколько лежит, с, bang — с какой скоростью ударился в этом кадре, м/с, g — группа на экране}
 'use strict';
 const debris=(()=>{
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,MOST=40,CHIPS=900,T=globalThis.THREE;
@@ -14,14 +14,14 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 const spin=(q,w,h)=>{const [x,y,z,s]=q,[a,b,c]=w.map(v=>v*h/2);q[0]+=a*s+b*z-c*y;q[1]+=b*s+c*x-a*z;q[2]+=c*s+a*y-b*x;q[3]-=a*x+b*y+c*z;const l=1/Math.hypot(...q);for(let i=0;i<4;i++)q[i]*=l};
 // Деталь падает на снег, катится, ложится и засыпает. Углы её коробки упираются в землю, каждый толкает и крутит.
 function fall(o,dt,height){
- if(o.still>.5)return;const n=Math.max(1,Math.ceil(dt/.006)),h=dt/n,{p,q,v,w,box}=o,I=Math.max(.004,(box[0]**2+box[1]**2+box[2]**2)*.3);
+ o.bang=0;if(o.still>.5)return;const n=Math.max(1,Math.ceil(dt/.006)),h=dt/n,{p,q,v,w,box}=o,I=Math.max(.004,(box[0]**2+box[1]**2+box[2]**2)*.3);
  for(let k=0;k<n;k++){
   v[1]-=9.8*h;for(let e=0;e<3;e++)p[e]+=v[e]*h;spin(q,w,h);
   const floor=height(p[0],p[2]);let low=0,hits=0;
   for(let c=0;c<8;c++){
    const r=turn(q,[c&1?box[0]:-box[0],c&2?box[1]:-box[1],c&4?box[2]:-box[2]]),d=floor-p[1]-r[1];if(d<=0)continue;hits++;low=Math.max(low,d);
    const u=cross(w,r).map((x,e)=>x+v[e]),push=n=>{const t=cross(r,n);return 1+(t[0]*t[0]+t[1]*t[1]+t[2]*t[2])/I},kick=(n,j)=>{const t=cross(r,n);for(let e=0;e<3;e++){v[e]+=n[e]*j;w[e]+=t[e]*j/I}};
-   let j=0;if(u[1]<0){j=-u[1]*(u[1]<-1?1.18:1)/push([0,1,0])*.6;kick([0,1,0],j)}
+   let j=0;if(u[1]<0){o.bang=Math.max(o.bang,-u[1]);j=-u[1]*(u[1]<-1?1.18:1)/push([0,1,0])*.6;kick([0,1,0],j)}
    const s=Math.hypot(u[0],u[2]);if(s>.01){const n=[-u[0]/s,0,-u[2]/s];kick(n,Math.min(s/push(n)*.5,.4*(j+9.8*h*.5)))}
   }
   if(hits){p[1]+=low*.5;const a=Math.exp(-2.6*h),b=Math.exp(-5*h);v[0]*=a;v[2]*=a;for(let e=0;e<3;e++)w[e]*=b}
@@ -45,7 +45,7 @@ function add({part,m,event:e,body,meshes}){
  // Габарит в осях кузова: по нему середина и коробка.
  const lo=[9,9,9],hi=[-9,-9,-9],list=meshes.map(o=>({...o,geometry:slim(o.geometry)}));inv.copy(body).invert();
  for(const o of list){mx.multiplyMatrices(inv,o.matrix);const P=o.geometry.attributes.position.array;for(let i=0;i<P.length;i+=3){v3.set(P[i],P[i+1],P[i+2]).applyMatrix4(mx);for(let c=0;c<3;c++){const x=v3.getComponent(c);if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x}}}
- const g=new T.Group(),mid=lo.map((v,i)=>(v+hi[i])/2),o={part,m,still:0,age:0,g,box:lo.map((v,i)=>Math.max(.015,(hi[i]-v)/2)),p:v3.set(...mid).applyMatrix4(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body)};
+ const g=new T.Group(),mid=lo.map((v,i)=>(v+hi[i])/2),o={part,m,still:0,age:0,said:0,heard:0,g,box:lo.map((v,i)=>Math.max(.015,(hi[i]-v)/2)),p:v3.set(...mid).applyMatrix4(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body)};
  mx.compose(v3.set(...o.p),q5,one).invert();
  for(const q of list){const s=new T.Mesh(q.geometry,q.material);s.name=q.name;s.castShadow=q.castShadow;s.renderOrder=q.renderOrder;s.matrixAutoUpdate=false;s.matrix.multiplyMatrices(mx,q.matrix);q.geometry.computeBoundingSphere();g.add(s)}
  g.name='debris';g.position.set(...o.p);g.quaternion.set(...o.q);scene.add(g);items.push(o);while(items.length>MOST)drop(items.shift());return o
@@ -77,7 +77,10 @@ function crumbs(dt,height){
  one.set(1,1,1);if(any)grain.instanceMatrix.needsUpdate=true
 }
 function frame(dt,height){
- for(const o of items){o.age+=dt;if(o.still>.5)continue;fall(o,dt,height);o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
+ for(const o of items){o.age+=dt;if(o.still>.5)continue;fall(o,dt,height);
+  // Слышно первые касания, потом деталь уже только катится.
+  if(o.bang>1.1&&o.age-o.said>.14){if(o.heard++<(o.m>2?4:2))crashSound.part(o.part,o.bang,o.p);o.said=o.age}
+  o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
  if(grain)crumbs(dt,height)
 }
 return{add,shatter,frame,models,items,fall,clear(){for(const o of items)drop(o);items.length=0;chips.length=0;if(grain){mx.makeScale(0,0,0);for(let i=0;i<CHIPS;i++)grain.setMatrixAt(i,mx);grain.instanceMatrix.needsUpdate=true}}}
