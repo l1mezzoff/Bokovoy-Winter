@@ -4,6 +4,9 @@
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js'),S=load('../Bokovoy/scene.js');
 const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4'],DT=1/120;
+// Ракурс ищется по кусочку за кадр, пока не вышло время. Чтобы проверка не зависела от занятости компьютера, часы свои:
+// за каждый взгляд на них проходит lag мс. 0 — быстрый компьютер, .5 — медленный: поиск не успевает к смене камеры.
+const clock=performance.now.bind(performance);let lag=0,ticks=0;performance.now=()=>ticks+=lag;
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+text)};
 
 // Обочина лесной дороги с валом справа, профиль из shoulder46() в game.js.
@@ -107,8 +110,10 @@ function judge(q,all,height=()=>0){
 }
 const pct=v=>Math.round(v*100),says=j=>'видно '+pct(j.mean)+' % кузова, хуже всего '+pct(j.least)+' %';
 const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(name,q.seen.length&&j.shots>q.seen.length*.6&&j.mean>=mean&&j.cut<=.04&&!j.buried&&j.close>2.6&&j.far<13,q.seen.length?says(j)+', '+j.close.toFixed(1)+'–'+j.far.toFixed(1)+' м':'сцены нет');return j};
+for(const [name,ms] of [['быстрый компьютер',0],['медленный компьютер',.5]]){
+lag=ms;console.log(' '+name);
 {
- const j=clearShot('одно дерево',film(0,into(90),{solids:TREE}),TREE);ok('  место удара видно почти всё время',j.wound>.85,pct(j.wound)+' %');ok('камера меняется через треть секунды',j.from>=.28&&j.from<=.45,j.from.toFixed(2)+' с')
+ const j=clearShot('одно дерево',film(0,into(90),{solids:TREE}),TREE);ok('  место удара видно почти всё время',j.wound>.85,pct(j.wound)+' %');ok('камера меняется через треть секунды',j.from>=.28&&j.from<=(lag?.7:.45),j.from.toFixed(2)+' с')
 }
 {
  // Посаженное вплотную: второй ствол, дом сразу за деревом, забор и фонарь рядом.
@@ -156,10 +161,11 @@ const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(
  const stands=film(0,into(90),{solids:[...TREE,...row]}),moved=stands.seen.findLast(q=>q.view).view.eye;
  ok('столбы в ракурсе — камера встаёт в другое место',Math.hypot(moved[0]-eye[0],moved[2]-eye[2])>1.5,Math.hypot(moved[0]-eye[0],moved[2]-eye[2]).toFixed(1)+' м');clearShot('  и машину они не закрывают',stands,[...TREE,...row])
 }
+}
 {
  // Сколько считается выбор ракурса: не больше трёх миллисекунд за кадр, и к третьей доле секунды он готов.
  let seed=3;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,wood=[...TREE];for(let i=0,n=2;i<600&&n<160;i++){const x=(rnd()-.5)*60,z=-40+rnd()*56;if((Math.abs(x)>2||z<-9.2)&&wood.every(o=>Math.hypot(o.x-x,o.z-z)>1.9))wood.push(trunk(n++,x,z))}
- const at=[0,1,2].map(()=>judge(film(0,into(90),{solids:wood}),wood).from).sort((a,b)=>a-b)[0];ok('в густом лесу ракурс готов вовремя',at<=.62,at.toFixed(2)+' с')
+ performance.now=clock;const at=[0,1,2].map(()=>judge(film(0,into(90),{solids:wood}),wood).from).sort((a,b)=>a-b)[0];ok('в густом лесу ракурс готов вовремя',at<=.62,at.toFixed(2)+' с')
 }
 {
  // Друг въезжает в разбитую машину посреди сцены: запись начинается заново, а камера не скачет.

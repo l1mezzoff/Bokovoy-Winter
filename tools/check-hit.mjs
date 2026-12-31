@@ -1,5 +1,6 @@
 // Удар в настоящей игре, в скрытом окне: node tools/check-hit.mjs. Занимает около минуты, нужны Edge и Windows.
 // Сам расчёт проверяет check-crash.mjs. Здесь — что игра отдаёт ему всё твёрдое и показывает то, что он посчитал.
+// «Сцена аварии» выключена: смотрим на сам удар обычной камерой. Со сценой — check-scene.mjs и check-keys.mjs.
 import {withGame} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
 
@@ -25,7 +26,7 @@ const record=sec=>new Promise(done=>{
 });
 
 let first;
-await withGame({w:960,h:540},async game=>{
+await withGame({w:960,h:540,storage:{bokScene:'0'}},async game=>{
  console.log('Твёрдое');
  const all=await game.run(solids),count={};for(const o of all)count[o.kind]=(count[o.kind]||0)+1;first=all;
  ok('у всего есть вид, высота, размер и свой номер',all.every(o=>o.id>0&&o.top>.2&&(o.r>.03||o.hw>.03)&&/^(tree|post|wall|snow|car)$/.test(o.kind))&&new Set(all.map(o=>o.id)).size===all.length,Object.entries(count).map(([k,n])=>k+' '+n).join(', '));

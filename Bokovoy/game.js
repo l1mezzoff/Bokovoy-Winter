@@ -5041,7 +5041,7 @@ function live05(sec,real){
 }
 // Камера сцены: место и угол уже выбраны.
 function shoot05(dt,t){
- const {eye,at,fov,roll}=scene05.view(dt,t,cam.aspect);
+ const {eye,at,fov,roll}=scene05.view(dt,t);
  cam.position.set(...eye);cam.lookAt(...at);cam.rotateZ(roll);cam.fov=fov;gap05.value[0].set(...eye,1);gap05.value[1].set(...at,3)
 }
 // Сцену пропустили. Один — остаток аварии проходит сразу, без звука. С друзьями машина докатывается сама у всех на глазах.
@@ -5374,7 +5374,7 @@ else if(view===1){if(auto.iris)irisPose(a,r,dt);else driverPose(a,r,dt)}
 else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view===0?7.04:11,view===0?2.09:7,dt);
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
-if(truckMode&&!scene05.shot){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
+if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
 cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt*scene05.rate)
 }
 let route=$('map').getContext('2d'),forestMap=new Path2D();

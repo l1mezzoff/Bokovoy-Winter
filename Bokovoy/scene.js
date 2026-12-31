@@ -133,6 +133,8 @@ function make({solids,trees=()=>[],ground}){
   const face=atan2(nx,nz),chase=atan2(s.eye[0]-first.x,s.eye[2]-first.z),ahead=atan2(first.v[0],first.v[2]);
   // Шесть мигов сцены по часам игрока: замедление учтено.
   const pts=[],ride=[];{const start=max(CUT,s.real),when=[start,.2,.4,.6,.8,1].map((k,i)=>i?max(k*s.long,start):k);let t=s.run.tau,real=s.real;for(let k=0,n=0;k<6;real+=DT,n++){while(k<6&&real>=when[k]-1e-6){pts.push({...near(t),t,real:when[k]-start});k++}if(real>=start&&n%8===0)ride.push({t,real:real-start});t+=DT*rate(t)}}
+  // Какую долю машины видно из P, когда она стоит как o.
+  const whole=([X,Y,Z],{M,p},t)=>{let see=0,sum=0;for(const [l,w] of body){const e=mul(M,l);sum+=w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2],t))see+=w}return see/sum};
   const list=wounds(),body=[[[0,.15,0],1],[[0,.1,-1],.5],[[0,.1,1],.5],[[0,0,-1.9],.7],[[0,0,1.9],.6],[mark||[0,.6,0],mark?1.8:.6]];
   let best=null;
   // Обычные ракурсы, потом шире, выше и сзади, в последнюю очередь сверху: например, в тупике между домами.
@@ -148,7 +150,7 @@ function make({solids,trees=()=>[],ground}){
       const x=X-p[0],y=Y-p[1],z=Z-p[2];if(hypot(x,z)<(s.flip?4.8:h>5?2.6:3.1)){bad=true;break}
       if(i)quarter+=hypot(M[2],M[8])*abs(sin(2*(atan2(x,z)-atan2(M[2],M[8]))))/5;
       belly+=max(0,-(M[1]*x+M[4]*y+M[7]*z)/hypot(x,y,z))/6;hurt+=seen(P,o,list,o.t)/6;if(i%2)leaf+=needles(X,Y,Z,p[0],p[1]+.3,p[2])/3;
-      for(const [l,w] of body){const e=mul(M,l);sum+=W*w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2],o.t))see+=W*w}
+      sum+=W;see+=W*whole(P,o,o.t);
       // Хуже уже найденного: дальше можно не считать.
       if(best&&i===2&&see/sum<.4&&best.see>.7)bad=true
      }
@@ -159,19 +161,22 @@ function make({solids,trees=()=>[],ground}){
      let score=see*see*3.2+hurt*(s.flip?2.4:3.4)-(s.flip?0:max(0,.6-hurt)*5+max(0,.6-front)*2.5)-belly*2.6+Math.exp(-(((off-.95)/.42)**2))*(s.flip?1.15:.3)+quarter*.9+cos(q-s.sun)*.3+cos(q-chase)*.22+(h<1?.12:h<1.5?.2:0)+(d>6&&d<9?.12:0)-max(0,.88-see)*6-leaf*.3;
      if(best&&score<=best.score)continue;
      // Между шестью мигами машина могла пройти за стволом, а камера — задеть его.
-     let lost=0;for(let k=0;k<ride.length;k++){const {t,real}=ride[k],{p}=near(t),[X,Y,Z]=spot(c,t,real);lost+=open(X,Y,Z)?+hidden(X,Y,Z,p[0],p[1]+.1,p[2],t):4}
-     score-=6*lost/ride.length;if(!best||score>best.score)best={...c,score,see,hurt}
+     let lost=0;for(const {t,real} of ride){const P=spot(c,t,real);lost+=open(...P)?1-whole(P,near(t),t):9}
+     score-=8*lost/ride.length;if(!best||score>best.score)best={...c,score,see:min(see,1-lost/ride.length),hurt}
     }
    }
    if(best&&best.see>.85)break
   }
   best||={q:chase,d:7,h:2.6,turn:0,push:0,keep:.8,see:0,hurt:0};
-  // Медленный облёт в сторону смятого и лёгкий наезд. Если там что-то мешает — в другую сторону или стоять на месте.
-  const to=sign(round(face-best.q))||1;let top=-1;
-  for(const k of [to,-to,to*.5,-to*.5]){
-   const c={...best,turn:k*.13,push:.3};yield;
-   if(ride.filter((_,k)=>k%3===0).concat({t:end.t,real:s.long-CUT}).some(({t,real})=>{const [X,Y,Z]=spot(c,t,real),{p}=near(t);return!open(X,Y,Z)||hidden(X,Y,Z,p[0],max(p[1]+.1,.6),p[2],t)||mark&&best.hurt>.5&&seen([X,Y,Z],near(t),list,t)<best.hurt*.6}))continue;
-   const P=spot(c,end.t,s.long),v=abs(sin(2*(atan2(P[0]-end.p[0],P[2]-end.p[2])-atan2(end.M[2],end.M[8]))))+(k===to?.15:0)+abs(k)*.5+seen(P,end,list,end.t)*3;if(v>top){top=v;best.turn=c.turn;best.push=c.push}
+  // Медленный облёт в сторону смятого и лёгкий наезд. Если он прячет машину — в другую сторону или стоять на месте.
+  const to=sign(round(face-best.q))||1;let top=-1,still=0;
+  for(const k of [0,to,-to,to*.5,-to*.5]){
+   const c={...best,turn:k*.13,push:k?.3:0};yield;
+   // Камеру — по всему пути, машину и смятое — через раз.
+   if(ride.some(({t,real})=>!open(...spot(c,t,real))))continue;
+   let see=0,n=0;for(let i=0;i<ride.length;i+=3){const {t,real}=ride[i];see+=whole(spot(c,t,real),near(t),t);n++;yield}
+   see/=n;if(!k)still=see;else if(see<still-.03)continue;
+   const P=spot(c,end.t,s.long),v=see*8+abs(sin(2*(atan2(P[0]-end.p[0],P[2]-end.p[2])-atan2(end.M[2],end.M[8]))))+(k===to?.15:0)+abs(k)*.5+seen(P,end,list,end.t)*3;if(v>top){top=v;best.turn=c.turn;best.push=c.push}
   }
   return{...best,t0:0,look:null,fov:0,lean:!s.flip&&list[0]?[list[0].p[0]*.22,0,list[0].p[2]*.22]:null}
  }

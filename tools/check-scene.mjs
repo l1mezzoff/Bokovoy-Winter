@@ -20,16 +20,20 @@ const tools=()=>{
   const all=count(),off=[];for(const o of scene.children)if(o!==auto.root&&!o.isLight&&o.visible){o.visible=false;off.push(o)}const own=count();
   for(const o of off)o.visible=true;for(const [m,k] of mine)m.material=k;return own?{part:all/own,size:own/W/H}:{part:0,size:0}
  };
+ // Секунды — по часам игры: кадр у неё не длиннее .06 с, поэтому на занятом компьютере всё в ней идёт медленнее.
  // Записывает каждый кадр, пока не кончится сцена и ещё more секунд, но не дольше sec. shots — на каких секундах сцены снять кадр.
  window.record=(sec,{more=.4,shots=[],look=true}={})=>new Promise(done=>{
-  const log=[],pics=[],from=performance.now();let start=0,end=0,n=0;
-  window.after=now=>{
+  const log=[],pics=[];let from=0,last=0,start=0,end=0,n=0,hit=0;
+  window.after=ms=>{
+   const now=from+=last?Math.min(60,ms-last):1;last=ms;
    if(scene05.on&&!start)start=now;if(start&&!scene05.on&&!end)end=now;
    const q={t:start?(now-start)/1000:-1,on:scene05.on,shot:!!scene05.shot,rate:scene05.rate,stage:moves.stage,run:!!moves.run,x:state.x,z:state.z,kmh:Math.hypot(state.v,state.side)*3.6,eye:cam.position.toArray(),far:Math.hypot(cam.position.x-state.x,cam.position.z-state.z),hud:+getComputedStyle(document.querySelector('#hud')).opacity};
    if(look&&q.shot&&n++%7===0)Object.assign(q,visible());
-   if(shots.length&&start&&q.t>=shots[0]){shots.shift();pics.push(ren.domElement.toDataURL('image/jpeg',.9))}
+   // Без сцены снимаем с мига удара.
+   if(!hit&&(start||Object.values(carDamage().zones).some(Boolean)))hit=now;
+   if(shots.length&&hit&&(now-hit)/1000>=shots[0]){shots.shift();pics.push(ren.domElement.toDataURL('image/jpeg',.9))}
    log.push(q);
-   if(now-from>sec*1000||end&&now-end>more*1000){window.after=null;done({log,pics,zones:{...carDamage().zones},long:start?((end||now)-start)/1000:0,ended:!!end})}
+   if(now>sec*1000||end&&now-end>more*1000){window.after=null;done({log,pics,zones:{...carDamage().zones},long:start?((end||now)-start)/1000:0,ended:!!end})}
   }
  });
  // Поставить машину боком: path — куда едет, slip — на сколько градусов развёрнута от пути.
