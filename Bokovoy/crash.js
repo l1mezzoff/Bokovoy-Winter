@@ -25,6 +25,8 @@
 // Ломкое (столбик, знак) не останавливает: в hits есть broke — скорость, на которой оно не устояло, а speed — только
 // потерянная, м/с. У такого твёрдого есть breaks(скорость, масса) → {lost, turn} или null, если устояло, см. fragile.js.
 // Убирать сбитое из мира — дело того, кто зовёт move(), и сразу: на следующем шаге расчёт увидит его снова.
+// row — имя ряда (пролёты одного забора, покрышки одной кучи): за один удар он отнимает скорость один раз.
+// vx, vz — твёрдое сейчас едет: оно не стена, машина только толкает его, и важна скорость относительно него.
 // c.zones — ступени, которые накопились в десяти зонах: шесть частей кузова и четыре колеса.
 //
 // Кто дополняет:
@@ -131,7 +133,7 @@ function hit(c,h){
 // Всё, что расчёт знает о мире. Одного мира хватает любому числу машин.
 //   height(x,z)   высота снега и дороги, м
 //   solids(x,z,r) твёрдое ближе r метров: {x,z,r} или {x,z,hw,hl,yaw}, у каждого kind, top — высота, id — постоянный номер,
-//                 у ломкого ещё breaks()
+//                 у ломкого ещё breaks(), row и vx, vz
 //   rivals(a)     чужие машины из carImpact.track(), edge(x,z) — край карты, см. carImpact.rim()
 //   rest(a,done)  {y,pitch,roll}, как плоская машина стоит на снегу; done — удар кончился, встать сразу
 //   bump(x,z,s,c) ход колеса по неровностям, м; null — ровный пол
@@ -157,6 +159,8 @@ function world({height=()=>0,solids=()=>[],rivals=()=>[],edge=null,rest=null,bum
 // Недостающее у препятствия: у дерева и столба хватает радиуса, у коробки — половин размеров.
 const firm=o=>{if(o.c===undefined){o.yaw=o.yaw||0;o.c=Math.cos(o.yaw);o.s=Math.sin(o.yaw);o.top??=3;o.kind??=o.r?'post':'wall'}return o};
 const same=(a,b)=>a===b||a.id!==undefined&&a.id===b.id;
+// Ряд уже заплатил за этот удар: paid — когда какой ряд сбивали, t — сейчас, с. Соседи сбитого в этот миг уже не держат.
+const again=(paid,o,t)=>t-paid[o.row]<.3;
 // Закрыта ли точка другим препятствием: стык двух домов — не угол, цепляться за него нельзя.
 const covered=(list,o)=>(x,z)=>list.some(b=>{if(b.r||same(b,o))return false;const X=x-b.x,Z=z-b.z;return Math.abs(X*b.c-Z*b.s)<b.hw&&Math.abs(X*b.s+Z*b.c)<b.hl});
 
@@ -212,8 +216,10 @@ function contacts(s,B,W,M,out){
    }
    if(ax>.4||az>.4||ax>.02&&az>.02)continue;
    // Сверху на препятствие опираемся, только если пришли сверху.
-   const ay=y-o.top,g=ay>-.1&&ax<0&&az<0?ay:Math.max(ax,az);if(g>.4)continue;
-   const e=g===ay?0:g===ax?Math.sign(lx):Math.sign(lz),n=!e?[0,1,0]:g===ax?[e*o.c,0,-e*o.s]:[e*o.s,0,e*o.c];
+   // Изнутри выталкиваем туда, где центр машины. Ближняя грань тонкой стойки может оказаться дальней: нос прошёл за середину.
+   const cx=px-o.x,cz=pz-o.z,Lx=cx*o.c-cz*o.s,Lz=cx*o.s+cz*o.c,ex=ax<0&&Math.abs(Lx)>o.hw?Math.sign(Lx):Math.sign(lx),ez=az<0&&Math.abs(Lz)>o.hl?Math.sign(Lz):Math.sign(lz),bx=lx*ex-o.hw,bz=lz*ez-o.hl;
+   const ay=y-o.top,g=ay>-.1&&ax<0&&az<0?ay:Math.max(bx,bz);if(g>.4)continue;
+   const e=g===ay?0:g===bx?ex:ez,n=!e?[0,1,0]:g===bx?[e*o.c,0,-e*o.s]:[e*o.s,0,e*o.c];
    if(e&&covered(s.near,o)(x+n[0]*(.05-g),z+n[2]*(.05-g)))continue;
    out.push({r,n,gap:g,mu:.4,id:1e3+id,o,w:p.w})
   }
@@ -230,7 +236,19 @@ function contacts(s,B,W,M,out){
  }
  // Смятый металл уже пропустил препятствие внутрь на свою глубину.
  for(const c of out)if(c.o){const d=dentOf(s,c.o,tmul(M,c.r));if(d){c.raw=c.gap;c.gap+=(d.done?d.a:d.back?d.x:0)*Math.max(0,dot(tmul(M,c.n),d.n));c.dent=d}}
+ if(M[4]>.7)unclamp(s,B,M,out);
  return out
+}
+// Узкое препятствие (лавка, стеллаж) зашло в угол кузова: одни касания толкают машину вперёд, другие назад, и она застревает.
+// Остаются только те, что ведут к ближайшему выходу.
+function unclamp(s,B,M,out){
+ let done=null;
+ for(let i=out.length;i--;){
+  const a=out[i],o=a.o;if(!o||o.r||a.gap>-.01||o===done)continue;
+  if(!out.some(b=>b.o===o&&b.gap<-.01&&a.n[0]*b.n[0]+a.n[2]*b.n[2]<-.25))continue;
+  done=o;const h=impact.boxBox({x:s.p[0]-M[1]*B.h,z:s.p[2]-M[7]*B.h,yaw:Math.atan2(M[2],M[8]),hw:B.hw,hl:B.hl,off:B.off},o,covered(s.near,o));
+  if(h)for(let k=out.length;k--;){const c=out[k];if(c.o===o&&Math.abs(c.n[1])<.7&&c.n[0]*h.x+c.n[2]*h.z<.2){out.splice(k,1);if(k<i)i--}}
+ }
 }
 function slope(f,x,z){const e=.2,a=(f(x-e,z)-f(x+e,z))/(2*e),b=(f(x,z-e)-f(x,z+e))/(2*e),l=1/Math.sqrt(1+a*a+b*b);return[a*l,l,b*l]}
 // Смятое место у точки l (оси кузова) от препятствия o. face — только то, что начато с грани коробки.
@@ -250,7 +268,8 @@ function behind(s,o,l){
  return null
 }
 function ball(s,M,B,x,y,z,r,out,id,o){
- const l=tmul(M,[x-s.p[0],y-s.p[1],z-s.p[2]]),tall=o.top>2.2;let bn=null,bg=.4,ba;
+ // Высокое и то, над чем машина не поднялась, выходит из кузова только вбок.
+ const l=tmul(M,[x-s.p[0],y-s.p[1],z-s.p[2]]),tall=o.top>2.2||M[4]>.7&&o.top>s.p[1]+.3;let bn=null,bg=.4,ba;
  for(const b of B.boxes){
   const e=b.e,g=[l[0]-b.c[0],l[1]-b.c[1],l[2]-b.c[2]],q=g.map((v,k)=>clamp(v,-e[k],e[k])),D=hyp(q[0]-g[0],q[1]-g[1],q[2]-g[2]);
   if(D>1e-6){
@@ -328,11 +347,13 @@ function step(s,B,W){
  const weak=s.broke.size;
  for(const c of cs){
   const o=c.o;if(!o?.breaks||s.broke.has(o.id))continue;
-  const V=-dot(vel(c),c.n),q=V>0&&c.gap<V*dt+.005&&o.breaks(V,B.m);if(!q)continue;
+  const V=-dot(vel(c),c.n)+(o.vx||0)*c.n[0]+(o.vz||0)*c.n[2],rest=again(s.paid??={},o,s.t),q=V>0&&c.gap<V*dt+.005&&o.breaks(V,B.m,rest);if(!q)continue;
+  if(rest)q.lost=0;else if(o.row)s.paid[o.row]=s.t;
   const l=tmul(M,c.r),a=spinBy(M,B,cross(c.r,c.n.map(e=>e*q.lost*B.m)));for(let e=0;e<3;e++){v[e]+=c.n[e]*q.lost;w[e]+=a[e]*q.turn}
   s.broke.add(o.id);s.hits.push({t:s.t,id:o.id,kind:o.kind,p:[l[0],l[1]+B.h,l[2]],dir:tmul(M,c.n),r:o.r||.3,panel:-1,speed:q.lost,broke:V,time:dt})
  }
- if(s.broke.size>weak){s.near=s.near.filter(o=>!s.broke.has(o.id));for(let k=cs.length;k--;)if(cs[k].o&&s.broke.has(cs[k].o.id))cs.splice(k,1)}
+ if(s.broke.size>weak)s.near=s.near.filter(o=>!s.broke.has(o.id));
+ for(let k=cs.length;k--;){const o=cs[k].o;if(o&&(s.broke.has(o.id)||o.vx!==undefined))cs.splice(k,1)}
  const up=[M[1],M[4],M[7]],fwd=[M[2],M[5],M[8]],aside=[M[0],M[3],M[6]];let down=0;
  // Колёса на пружинах. Вдоль колесо катится, поперёк держит.
  for(let i=0;i<4;i++){
@@ -502,7 +523,7 @@ function sample(r,t,o=posed()){
 // Движение машины между шагами, в сохранение не идёт. run — запись удара, пока она играет, pose — поза из неё;
 // lying — запись кончилась, а машина не на колёсах; sway — качка кузова; nest — препятствия, которые остались
 // в смятом месте: {o, n — куда из него выезжать, k — глубина}; talk — недавние касания, чтобы не считать их дважды.
-const motion=()=>({run:null,pose:posed(),lying:false,sway:{y:0,p:0,r:0,vy:0,vp:0,vr:0,z:[0,0,0,0],u:[0,0,0,0],x:1e9,zz:0},nest:[],talk:[],t:0,x:0,z:0,hull:{}});
+const motion=()=>({run:null,pose:posed(),lying:false,sway:{y:0,p:0,r:0,vy:0,vp:0,vr:0,z:[0,0,0,0],u:[0,0,0,0],x:1e9,zz:0},nest:[],talk:[],paid:{},t:0,x:0,z:0,hull:{}});
 // Как машина стоит на снегу: по высоте под колёсами.
 function rest(B,a,W,done){
  if(W.rest)return W.rest(a,done);
@@ -540,13 +561,16 @@ function tell(c,m,a,t){
 }
 // Ломкое, которое на этой скорости не устоит, — толчок, а не стена. Возвращает удары по нему.
 function smash(c,m,a,dt,list){
- const {im,ii}=m.hull.o,hits=[];
- for(const o of list){
+ const {im,ii}=m.hull.o,hits=[],queue=[...list];let held=[];
+ for(const o of queue){
   if(!o.breaks)continue;
-  const s=Math.sin(a.yaw),k=Math.cos(a.yaw),vx=k*a.side-s*a.v,vz=-k*a.v-s*a.side,at=f=>touch(box(c.i,a,a.x+vx*dt*f,a.z+vz*dt*f,a.yaw+a.spin*dt*f),o);let h=at(1);if(!h)continue;
+  const s=Math.sin(a.yaw),k=Math.cos(a.yaw),vx=k*a.side-s*a.v,vz=-k*a.v-s*a.side,free=o.r?null:covered(list,o),at=f=>touch(box(c.i,a,a.x+vx*dt*f,a.z+vz*dt*f,a.yaw+a.spin*dt*f),o,free);let h=at(1);if(!h)continue;
   // За шаг быстрая машина накрывает тонкий столбик целиком: ищем миг, когда она его коснулась, иначе удар в лоб покажется боковым.
   for(let i=0,lo=0,hi=1;i<6;i++){const f=(lo+hi)/2,q=at(f);if(q){h=q;hi=f}else lo=f}
-  const X=h.P[0].x-a.x,Z=h.P[0].z-a.z,v=-(vx+a.spin*Z)*h.x-(vz-a.spin*X)*h.z,q=v>0&&o.breaks(v,1/im);if(!q)continue;
+  // Длинное задето целым краем машины: толчок приходится на середину этого края, а не на его угол.
+  let X=0,Z=0,w=0;for(const p of h.P){const e=p.p+.002;X+=p.x*e;Z+=p.z*e;w+=e}X=X/w-a.x;Z=Z/w-a.z;
+  const v=-(vx-(o.vx||0)+a.spin*Z)*h.x-(vz-(o.vz||0)-a.spin*X)*h.z,rest=again(m.paid,o,m.t),q=(v>0||rest)&&o.breaks(Math.max(0,v),1/im,rest);if(!q){held.push(o);continue}
+  if(rest)q.lost=0;else if(o.row){m.paid[o.row]=m.t;queue.push(...held.filter(b=>b.row===o.row));held=held.filter(b=>b.row!==o.row)}
   const x=vx+h.x*q.lost,z=vz+h.z*q.lost;a.v=-s*x-k*z;a.side=k*x-s*z;a.spin+=(Z*h.x-X*h.z)*q.lost*ii/im*q.turn;
   const e={t:m.t,id:o.id,kind:o.kind,p:[X*k-Z*s,Math.min(.5,o.top*.6),X*s+Z*k],dir:[h.x*k-h.z*s,0,h.x*s+h.z*k],r:o.r||.3,panel:-1,speed:q.lost,broke:v,time:dt};
   hits.push({...e,...hit(c,e)})
@@ -569,7 +593,7 @@ function move(c,m,a,dt,W){
   list=list.map(o=>{const q=m.nest.find(q=>same(q.o,o));return q?shifted(o,q.n,q.k):o})
  }
  if(m.hull.i!==i||m.hull.m!==a.mass)m.hull={i,m:a.mass,o:impact.body(i,a.mass,a.inertia)};
- const weak=smash(c,m,a,dt,list),broke=weak.map(h=>h.id);if(broke.length)list=list.filter(o=>!broke.includes(o.id));
+ const weak=smash(c,m,a,dt,list),broke=weak.map(h=>h.id);list=list.filter(o=>!broke.includes(o.id)&&o.vx===undefined&&!(o.breaks&&again(m.paid,o,m.t)));
  const t=ahead(i,a,dt,list,rivals);
  if(B&&t&&!t.car&&t.o.top>.6&&t.speed>2.8&&(t.speed>hyp(a.v,a.side)*.55||t.speed*3.6>=STEPS[3])){
   const r=begin(i,m,a,W,broke);extend(r,4);

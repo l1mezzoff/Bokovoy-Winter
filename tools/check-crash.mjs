@@ -224,4 +224,12 @@ console.log('\nУглы домов, тонкие стены и лавки');
  }
  ok('350 ударов: насквозь не проходит',!through&&!broken,through+' застряли, '+broken+' сломалось');ok('350 ударов: энергия не растёт',energy<=.06,'поднималась на '+(energy*100).toFixed(1)+' %')
 }
+{
+ // Узкое посреди пути: стеллаж магазина и низкая лавка. Машина стоит на колёсах, а не висит, зажатая с двух сторон.
+ let n=0,held=0;const at=[];
+ for(const o of [{hw:1.3,hl:.255,top:2.3},{hw:1.175,hl:.305,top:1.15},{hw:.52,hl:4.1,top:2.5}])for(const i of cars7)for(const kmh of [45,90,103,107])for(const off of [-.7,-.45,.3,.55]){
+  const r=ram(i,{kmh,off,sec:2.6,z:o.hl-2.5,solids:[{x:0,z:-6,yaw:0,kind:'wall',id:1,...o}]});n++;if(r.m.run||r.m.lying){held++;at.push(NAMES[i]+' '+kmh)}
+ }
+ ok('узкое препятствие: '+n+' ударов, машина не застревает',held<=n*.01,held+' застряли '+at.slice(0,4).join(', '))
+}
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exitCode=bad?1:0;

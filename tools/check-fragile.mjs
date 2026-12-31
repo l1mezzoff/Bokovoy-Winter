@@ -15,7 +15,7 @@ function town(more=[]){
  const w=F.world({
   number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
-  near,height:()=>w.snow||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
+  park:o=>list.push(o),near,height:()=>w.snow||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  return Object.assign(w,{list,near})
 }
@@ -136,5 +136,26 @@ console.log('\nКто сбит, когда вернётся');
  const [p,q]=[town(),town()].map(w=>{const o=w.add('marker',{x:0,z:-6,r:.06,top:1.15});w.start();return{w,o}}),rec=p.w.knock(h(101),{...a,x:.4,side:3},50,B);q.w.put(JSON.parse(JSON.stringify(rec)));
  const S=shape('marker',p.o),at=(o,t)=>JSON.stringify(F.pose(o.o,o.w.down.get(101),t,S,()=>0));
  ok('у друга по записи лежит так же',[0,.2,.7,5].every(t=>at(p,t)===at(q,t))&&!q.w.list.length)
+}
+
+// ---------- Заборы, лавки, поленницы, снеговики ----------
+// Вид: название, твёрдое и потеря на 30, 60 и 90 км/ч из таблицы исследования, для машины 1300 кг.
+const YARD={fence:['забор',{hw:1.6,hl:.1,top:1.1},[3,4,5]]};
+// Забор вдоль x: пролёты по 3,2 м, один ряд. at — где он стоит, z.
+const paling=(n=5,at=-6,kind='fence')=>{const w=town();for(let k=0;k<n;k++)w.add(kind,{x:(k-(n-1)/2)*3.2,z:at,hw:1.6,hl:.1,top:1.1,row:'забор 1'});w.start();return w};
+console.log('\nЗабор');
+{
+ // Где бы машина ни въехала: в середину пролёта, в столб между двумя, прямо или наискось.
+ const all=[];for(const i of cars.slice(0,7))for(const kmh of [30,60,90,130])for(const off of [-1.6,-1.1,-.4,0,.8,1.6])for(const slip of [0,.35,-.7])all.push({i,kmh,off,slip,r:ride(paling(),i,{kmh,off,slip,sec:100/kmh})});
+ // Поперёк дороги машина длиннее пролёта: тогда падает и третий.
+ const n=all.filter(q=>q.slip>=0).map(q=>q.r.w.down.size),wide=all.filter(q=>q.slip<0).map(q=>q.r.w.down.size),share=k=>Math.round(n.filter(v=>v===k).length/n.length*100)+' %';
+ ok('удар носом роняет один-два пролёта из пяти, боком до трёх',n.filter(k=>k>2).length<=n.length*.05&&Math.max(...n,...wide)<=3,'один '+share(1)+', два '+share(2)+', три '+share(3));
+ ok('машина проходит в дыру насквозь, аварии нет',all.every(({r})=>r.a.z<-9&&!r.run&&r.hard===0));
+ ok('на месте упавших твёрдого нет, остальные стоят',all.every(({r})=>r.w.list.length===5-r.w.down.size&&[...r.w.down.keys()].every(id=>!r.w.list.some(o=>o.id===id))))
+}
+console.log('\nСколько отнимает двор');
+for(const [kind,[name,o,want]] of Object.entries(YARD)){
+ const got=[30,60,90].map(kmh=>cars.slice(0,7).flatMap(i=>[0,.6,1.6].map(off=>{const w=kind==='fence'?paling():(w=>(w.add(kind,{x:0,z:-6,...o}),w.start(),w))(town());return ride(w,i,{kmh,off:Math.min(off,(o.hw||o.r)+.5)}).gone*I.bodies[i].m/1300})));
+ ok(name+': потеря как в таблице',got.every((q,k)=>q.every(v=>v>want[k]*.75&&v<want[k]*1.25)),got.map((q,k)=>want[k]+' → '+f(Math.min(...q))+'–'+f(Math.max(...q))).join(', '))
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0);
