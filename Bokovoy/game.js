@@ -388,7 +388,7 @@ function mcNear(){return walking&&!jobActive&&Math.hypot(walk.x-mcX,walk.z-mcZ-1
 function mcFrame(){
  const pos=walking?walk:state,d=Math.hypot(pos.x-mcX,pos.z-mcZ);
  if(!mcBooth&&d<118)mcMerchant();
- if(mcBooth){mcBooth.visible=d<120;mcDemo.root.visible=d<73&&!hasCar06(mcID)}
+ if(mcBooth){mcBooth.visible=d<(economy?120:230);mcDemo.root.visible=d<(economy?73:150)&&!hasCar06(mcID)}
  if(!active||!mcNear()){mcConfirm=0;return}
  $('hint').textContent=hasCar06(mcID)?'720S куплен  ·  N → Авто в гараже':mcConfirm>performance.now()?'E ещё раз  ·  Купить за 5 000 000 ₽ и вернуться в бокс 02':'E  ·  Лесной торговец  /  McLaren 720S  ·  5 000 000 ₽'
 }
@@ -517,8 +517,7 @@ for(let i of g.index.array)a.i.push(i+offset);kill.push(m)});
 kill.forEach(m=>m.removeFromParent());for(let [material,a] of data){let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(a.n,3));g.setIndex(a.i);p.add(new T.Mesh(g,material))}}
 // The close tree meshes have explicit trunks and boughs, with creased, drooping needle fans.
 const art=new T.TextureLoader();
-function treeMap(file){let t=art.load(file);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t}
-const boughMap=treeMap('bough.png'),pineMap=treeMap('taiga.png');
+const boughMap=art.load('bough.png',()=>far.shootTrees(species.map(g=>[g[0],g[1]]),boughMap));boughMap.colorSpace=T.SRGBColorSpace;boughMap.anisotropy=4;
 const twigMat=new T.MeshBasicMaterial({map:boughMap,vertexColors:true,side:T.DoubleSide,alphaTest:.39,alphaToCoverage:true});
 const barkMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
 function buffer(){return {p:[],uv:[],rgb:[],idx:[]}}
@@ -540,6 +539,7 @@ function bark(b,a,end,r,s,shade,n=5,ice=false){
  b.p.push(...(k?end:a).clone().addScaledVector(offset,k?s:r).toArray());b.uv.push(0,0);b.rgb.push(C*.89,C*.97,C*1.07)}
  let f=start+2*j;if(j<n)b.idx.push(f,f+1,f+2,f+1,f+3,f+2)
  }}
+// lite — то же дерево из тех же случайных чисел, но ветки проще: вдали его не отличить от полного.
 function makeTree(type,lite=false){
  let wood=buffer(),tips=buffer(),size=15,birch=type>5,pine=type===5;
  let radius=birch?.133:pine?.184:.155;
@@ -547,7 +547,7 @@ function makeTree(type,lite=false){
  let from=j*.75,to=from+.75;bark(wood,V(0,from,0),V(0,to,0),radius*(1-from/16),radius*(1-to/16),birch?(rand()>.21?.414:.105):.029,7)}
  if(birch){
  function fork(o,v,r,depth){
- let end=o.clone().add(v);bark(wood,o,end,r,r*.44,depth===3?.091:.036,depth>1?4:3,true);
+ let end=o.clone().add(v);bark(wood,o,end,r,r*.44,depth===3?.091:.036,lite&&!depth?2:depth>1?4:3,true);
  if(depth===0&&!lite&&v.y>.1){
  let twig=v.clone().multiplyScalar(.64);twig.y+=.1;
  bark(wood,end,end.clone().add(twig),.005,.0015,.049,3);
@@ -557,9 +557,9 @@ function makeTree(type,lite=false){
  if(depth>0)for(let k=0;k<3;k++){
  let w=v.clone().multiplyScalar(.62).add(V(rand()-.5,rand()-.38,rand()-.5).multiplyScalar(v.length()*.78));fork(o.clone().lerp(end,.5+.25*k),w,r*.54,depth-1)}
  }
- for(let j=0;j<29;j+=lite?2:1){
+ for(let j=0;j<29;j++){
  let a=j*2.39,y=3.1+j*.39,r=(1+rand()*1.1)*(1-(y/16)**3);
- fork(V(0,y,0),V(Math.cos(a)*r,r*(.3+rand()*.65),Math.sin(a)*r),.045*r,lite?1:3)}
+ fork(V(0,y,0),V(Math.cos(a)*r,r*(.3+rand()*.65),Math.sin(a)*r),.045*r,3)}
  }else{
  function fan(o,ang,L,dip,W,tilt,light,parts){
  let base=tips.p.length/3,dx=Math.sin(ang),dz=Math.cos(ang);
@@ -573,10 +573,10 @@ function makeTree(type,lite=false){
  tips.rgb.push(.81*c,.969*c,1.04*c);
  if(k&&edge>-1){let l=base+3*k+edge;tips.idx.push(l-3,l,l-2,l-2,l,l+1)}
  }}}
- let rows=lite?(pine?7:11):pine?12:19,low=pine?6.6:1.72+rand()*1.93,spread=[2.6,3.55,3.88,4.2,3.22,3.6][type];
+ let rows=pine?12:19,low=pine?6.6:1.72+rand()*1.93,spread=[2.6,3.55,3.88,4.2,3.22,3.6][type];
  for(let j=0;j<rows;j++){
  let t=j/rows,y=mix(14.98,low,t);
- let count=lite?5:4+Math.floor(rand()*3);
+ let count=4+Math.floor(rand()*3);
  for(let k=0;k<count;k++){
  let a=j*2.4+(k+rand()*.24)*pi*2/count,L=(.31+spread*Math.pow(t,.68))*(.62+rand()*.46),dip=pine?rand()*.33-.12:.14+.25*rand(),W=.31*L+.08;
  let o=V(0,y-.31*rand(),0),dir=V(Math.sin(a),0,Math.cos(a));
@@ -584,11 +584,11 @@ function makeTree(type,lite=false){
  let Q=o.clone().addScaledVector(dir,.93*L);Q.y-=L*.93*(dip+.028);
  if(!lite){bark(wood,o,P,.019+L*.01,.017,.03,4,true);bark(wood,P,Q,.017,.005,.038,3,true)}else bark(wood,o,Q,.032,.006,.04,3);
  let light=(.83+rand()*.52)*(1.17-t*.33)*(.86+.24*Math.cos(a+1.11));
- if(!lite&&L>1.03&&(j+k)%3!==0){
+ if(L>1.03&&(j+k)%3!==0){
   // Low snow pillows follow the droop of the upper branch surface.
-  const base=wood.p.length/3,across=V(dir.z,0,-dir.x);
-  for(let m=0;m<=5;m++){
-   const u=m/5,f=.19+.652*u,span=Math.sin(pi*u),q=.72+.27*Math.sin(11*a+4*m);
+  const base=wood.p.length/3,across=V(dir.z,0,-dir.x),parts=lite?2:5;
+  for(let m=0;m<=parts;m++){
+   const u=m/parts,f=.19+.652*u,span=Math.sin(pi*u),q=.72+.27*Math.sin(11*a+4*m);
    for(let v=-1;v<=1;v++){
     const p=o.clone().addScaledVector(dir,f*L).addScaledVector(across,v*W*.39*span*q);
     p.y+=.023-L*f*(dip+.39*(1-f))+span*(v===0?.139*q:-.067);
@@ -606,9 +606,10 @@ function makeTree(type,lite=false){
   }
   bark(wood,o.clone().add(V(0,.026,0)),P.clone().add(V(0,.028,0)),.038,.023,.47,4,true)
  }
- fan(o,a,L,dip,W*(lite?1.32:1),rand()*.62-.31,light,lite?2:4);if(lite)continue;
+ fan(o,a,L,dip,W*(lite?1.15:1),rand()*.62-.31,light,lite?2:4);
  for(let s of [-1,1]){
  let start=o.clone().lerp(P,.42);let sub=a+s*(.36+rand()*.33);
+ if(lite){fan(start,sub,L*.65,dip+.21,W*.8,s*.86,.8*light,1);continue}
  let end=start.clone().add(V(Math.sin(sub)*L*.5,-L*(dip+.23)*.57,Math.cos(sub)*L*.5));
  bark(wood,start,end,.016,.005,.035,3);
  fan(start,sub,L*.65,dip+.21,W*.72,s*.86,.8*light,2)}
@@ -616,33 +617,39 @@ function makeTree(type,lite=false){
  }
  return [geometry(wood),birch?null:geometry(tips)]
 }
-const species=Array.from({length:8},(_,i)=>makeTree(i));
+const speciesSeed=[],species=Array.from({length:8},(_,i)=>{speciesSeed.push(seed);return makeTree(i)});
 const treeGroups=species.map(([wood,fan])=>[wood,fan].map((g,j)=>{
  if(!g)return null;
  let m=new T.InstancedMesh(g,j?twigMat:barkMat,180);m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);return m
 }));
 let oldSeed=seed;
-const midTrees=species.map((_,i)=>makeTree(i,true).map((g,j)=>{
- if(!g)return null;let m=new T.InstancedMesh(g,j?twigMat:barkMat,300);m.frustumCulled=false;m.count=0;scene.add(m);return m
+const midMats=[barkMat.clone(),twigMat.clone()];
+const midTrees=species.map((_,i)=>(seed=speciesSeed[i],makeTree(i,true)).map((g,j)=>{
+ if(!g)return null;let m=new T.InstancedMesh(g,midMats[j],300);m.frustumCulled=false;m.count=0;scene.add(m);return m
 }));seed=oldSeed;
 const allTrees=treeGroups.concat(midTrees);
 for(let group of treeGroups)for(let m of group)if(m)m.castShadow=true;
 let farPlane=new T.PlaneGeometry(1,1);farPlane.translate(0,.5,0);
-let farMat=new T.MeshBasicMaterial({map:pineMap,alphaTest:.28,alphaToCoverage:true});
+// Прозрачность только решает, какие точки рисовать. На холст она не пишется, иначе сквозь деревья видна страница.
+let farMat=new T.MeshBasicMaterial({map:far.atlas.texture,alphaTest:.28,alphaToCoverage:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.ZeroFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});
 const distant=species.map((_,i)=>{
  let g=farPlane.clone(),uv=g.attributes.uv;
- for(let n=0;n<4;n++)uv.setXY(n,(i%4+uv.getX(n)*.994+.003)/4,(1-Math.floor(i/4)+uv.getY(n)*.994+.003)/2);
- let m=new T.InstancedMesh(g,farMat,800);m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);return m
+ for(let n=0;n<4;n++)uv.setX(n,(i+uv.getX(n))/8);
+ let m=new T.InstancedMesh(g,farMat,1400);m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);return m
 });
-// Cross-fade mesh trees into the atlas over a band. Complementary screen-door masks avoid transparent sorting.
-const treeFade={value:64},resizeScale=V();
-for(let m of [barkMat,twigMat,farMat]){
- const far=m===farMat;
- m.customProgramCacheKey=()=>far?'atlas':'near';
+// Дерево переходит из полной модели в лёгкую, потом в картинку, потом тает в воздухе. Каждый переход длинный и идёт точками:
+// у соседних уровней точки дополняют друг друга, прозрачность и сортировка не нужны.
+// x…y — полная в лёгкую, z…w — лёгкая в картинку, treeEnd — где картинка исчезает. Расстояния в метрах.
+const treeStep={value:new T.Vector4()},treeEnd={value:new T.Vector2()},resizeScale=V();
+for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]])for(let m of list){
+ m.customProgramCacheKey=()=>'tree '+k;
  m.onBeforeCompile=shader=>{
-  shader.uniforms.treeEdge=treeFade;
-  shader.vertexShader='uniform vec4 airG[16];uniform float treeEdge; varying float treeWeight;varying vec3 treeLight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-  ${far?'treeLight=airG[5].rgb*.95+airG[6].rgb*.8;':`
+  Object.assign(shader.uniforms,{treeStep,treeEnd});
+  // Тонкие ветки на картинке закрывают лишь часть точки. Со сглаживанием так и рисуем, в Bokovoy-Fast его нет, там порог.
+  // Без centroid цвет на краю тонкой ветки считается уже за ней, и вдали берёзы сыплют белыми искрами.
+  const color=k==='far'?'':'centroid varying vec3 vColor;';
+  shader.vertexShader='uniform vec4 airG[16],treeStep;uniform vec2 treeEnd;varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.vertexShader.replace('#include <color_pars_vertex>',color).replace('#include <begin_vertex>',`#include <begin_vertex>
+  ${k==='far'?far.treeVertex:`
   vec3 branch11=mat3(instanceMatrix)*position;
   float side11=dot(branch11.xz,normalize(airG[2].xz));
   float lit11=smoothstep(-1.6,2.4,side11);
@@ -650,14 +657,22 @@ for(let m of [barkMat,twigMat,farMat]){
   treeLight=(airG[5].rgb*mix(vec3(.75,.87,1.),vec3(.95),lit11)+airG[6].rgb*2.25*lit11)*(.83+.31*frost11);
   vColor.rgb+=vec3(.035,.027,.014)*frost11*lit11;
   `}
-  treeWeight=smoothstep(treeEdge-9.,treeEdge+8.,distance(instanceMatrix[3].xz,cameraPosition.xz));`);
-  shader.fragmentShader='varying float treeWeight;varying vec3 treeLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=treeLight;\n#include <opaque_fragment>').replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+  float away=distance(instanceMatrix[3].xz,cameraPosition.xz);
+  treeWeight=vec2(${k==='near'?'0.':k==='mid'?'smoothstep(treeStep.z,treeStep.w,away)':'1.-smoothstep(treeEnd.x,treeEnd.y,away)'},${k==='far'?'smoothstep(treeStep.z,treeStep.w,away)':'smoothstep(treeStep.x,treeStep.y,away)'});`);
+  shader.fragmentShader='varying vec2 treeWeight;'+(k==='far'?'varying vec3 view;varying vec2 side':'centroid varying vec3 treeLight')+';\n'+shader.fragmentShader.replace('#include <color_pars_fragment>',color).replace('#include <opaque_fragment>','outgoingLight*=treeLight;\n#include <opaque_fragment>').replace('#include <alphatest_fragment>',`${k==='far'&&!window.fastMode?'if(diffuseColor.a<.08)discard;':'#include <alphatest_fragment>'}
   float pixel=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-  if(${far?'pixel>=treeWeight':'pixel<treeWeight'}) discard;`)
+  if(${k==='near'?'pixel<treeWeight.y':k==='mid'?'pixel>=treeWeight.y||pixel<treeWeight.x':'pixel>=treeWeight.x*treeWeight.y'}) discard;`);
+  if(k==='far')shader.fragmentShader='#undef OPAQUE\n'+shader.fragmentShader.replace('#include <map_fragment>',far.treeFragment)
  }
 }
 const shadowPlane=new T.PlaneGeometry(1,1);shadowPlane.rotateX(-pi/2);
 const treeShade=new T.InstancedMesh(shadowPlane,new T.MeshBasicMaterial({map:glowTex,transparent:true,opacity:.61,color:0x1d2534,depthWrite:false}),620);
+// Пятна под деревьями вдали тоже сходят на нет, а не обрываются.
+treeShade.material.customProgramCacheKey=()=>'treeShade';
+treeShade.material.onBeforeCompile=s=>{
+ s.vertexShader='varying float near46;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnear46=1.-smoothstep(60.,94.,distance(instanceMatrix[3].xz,cameraPosition.xz));');
+ s.fragmentShader='varying float near46;\n'+s.fragmentShader.replace('#include <alphatest_fragment>','diffuseColor.a*=near46;')
+};
 treeShade.frustumCulled=false;treeShade.count=0;scene.add(treeShade);
 let trees=[],forestGrid=new Map(),hardGrid=new Map();
 const keyAt=(x,z)=>Math.floor(x/32)*1000+Math.floor(z/32);
@@ -681,56 +696,69 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  const x=cam.position.x,z=cam.position.z,base=keyAt(x,z);
  cam.updateMatrixWorld();viewFrustum.setFromProjectionMatrix(tempM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  for(let group of allTrees)for(let m of group)if(m)m.count=0;
- for(let m of distant)m.count=0;treeShade.count=0;treeFade.value=economy?56:102;
- let cells=economy?5:7;for(let a=-cells;a<=cells;a++)for(let b=-cells;b<=cells;b++){
+ for(let m of distant)m.count=0;treeShade.count=0;
+ if(economy){treeStep.value.set(13,18,17,25);treeEnd.value.set(128,156)}else{treeStep.value.set(30,40,42,58);treeEnd.value.set(205,262)}
+ // Запас в метр: камера успевает немного проехать, пока списки не пересчитаны.
+ const step=treeStep.value,last=treeEnd.value.y,full=(step.y+1)**2,lite=(step.x-1)**2,flat=(step.w+1)**2,card=(step.z-1)**2;
+ let cells=Math.ceil(last/32);for(let a=-cells;a<=cells;a++)for(let b=-cells;b<=cells;b++){
  let cell=forestGrid.get(base+a*1000+b);if(!cell)continue;
+ // Клетка леса целиком вне кадра: деревья в ней не проверяем. Ближние нужны и за кадром, от них падают тени.
+ if(Math.max(Math.abs(a),Math.abs(b))>2){ball.center.set((Math.floor(x/32)+a+.5)*32,9,(Math.floor(z/32)+b+.5)*32);ball.radius=29;if(!viewFrustum.intersectsSphere(ball))continue}
  for(let t of cell){
  let dx=x-t.x,dz=z-t.z,d=dx*dx+dz*dz,h=t.height;
- if(d>(economy?24500:44900)||d<5)continue;
+ if(d>last*last||d<5)continue;
  ball.center.set(t.x,h*.5,t.z);ball.radius=h*.62;
  if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550||dx*air.dir.x+dz*air.dir.z>11))continue;
- let radius=treeFade.value+8;
  if(d<9100&&treeShade.count<620){
  tempM.makeScale(h*.675,1,h*.675);tempM.setPosition(t.x,-.032,t.z);
  treeShade.setMatrixAt(treeShade.count++,tempM)
  }
- if(d<radius*radius){
+ if(d<flat){
  tempM.makeRotationY(t.turn);tempM.scale(resizeScale.set(t.size*h/15,h/15,t.size*h/15));tempM.setPosition(t.x,-.14,t.z);
- for(let m of (d<(economy?400:1590)?treeGroups:midTrees)[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,tempM)
- }if(d>(treeFade.value-9)**2){
- let m=distant[t.type];if(m.count>=800)continue;
- tempM.makeRotationY(Math.atan2(dx,dz));tempM.scale(resizeScale.set(t.size*h*.62,h,1));tempM.setPosition(t.x,-.19,t.z);m.setMatrixAt(m.count++,tempM)
+ if(d<full)for(let m of treeGroups[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,tempM);
+ if(d>lite)for(let m of midTrees[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,tempM)
+ }if(d>card){
+ let m=distant[t.type];if(m.count>=m.instanceMatrix.count)continue;
+ const to=Math.atan2(dx,dz),turn=(to-t.turn)/(2*pi);
+ tempM.makeRotationY(to);tempM.scale(resizeScale.set(t.size*h*far.tree.wide,h*far.tree.tall,1+turn-Math.floor(turn)));tempM.setPosition(t.x,-.14-h*far.tree.low,t.z);m.setMatrixAt(m.count++,tempM)
  }}}
  for(let group of allTrees)for(let m of group)if(m){m.visible=m.count>0;if(m.visible)m.instanceMatrix.needsUpdate=true}
  treeShade.instanceMatrix.needsUpdate=true;for(let m of distant){m.visible=m.count>0;m.renderOrder=8;if(m.visible)m.instanceMatrix.needsUpdate=true}
 }
 const world=group(scene),obstacles=[],roads=[],spots=[[0,0,'Гаражи'],[120,-120,'Площадь'],[-120,-120,'Магазин'],[120,120,'Лесопилка'],[-120,120,'Заправка']];
 const solid=(x,z,w,d)=>obstacles.push({x,z,w:w/2,d:d/2});
-// Snowpack • 5 m tiles at 64 samples per side, 40 m GPU window.
+// Snowpack • 5 m tiles at 64 samples per side, 80 m GPU window around the car.
 // R compaction, G displaced snow, B polish from sliding tyres. Keep recently driven tiles when crossing the window.
-const snowPatches=[],origin=new T.Vector2(-320,-420),snowData=new Uint8Array(512*512*4);
-const relief=new T.DataTexture(snowData,512,512,T.RGBAFormat);
-relief.minFilter=relief.magFilter=T.LinearFilter;relief.needsUpdate=true;
+// Текстура замкнута в кольцо: плитка всегда лежит на своём месте, а в видеокарту уходят только изменившиеся плитки.
+const snowPatches=[],relief=new T.DataTexture(new Uint8Array(1024*1024*4),1024,1024,T.RGBAFormat),snowDirty=new Set();
+const snowTile=new T.DataTexture(new Uint8Array(64*64*4),64,64,T.RGBAFormat),snowSpot=new T.Vector2();
+let snowA=NaN,snowB=NaN; // первая плитка окна по x и z
+relief.minFilter=relief.magFilter=T.LinearFilter;relief.wrapS=relief.wrapT=T.RepeatWrapping;relief.needsUpdate=true;
+function flushSnow(){
+ for(const id of snowDirty){
+  const a=Math.round(id/65536),b=id-a*65536,d=snowTiles.get(id),to=snowTile.image.data;
+  if(a<snowA||a>=snowA+16||b<snowB||b>=snowB+16)continue;
+  if(d)for(let i=0,k=0;i<4096;i++,k+=4){to[k]=d[i*2];to[k+1]=d[i*2+1];to[k+2]=d.shine[i]}else to.fill(0);
+  ren.copyTextureToTexture(snowSpot.set((a&15)*64,(b&15)*64),snowTile,relief)
+ }
+ snowDirty.clear()
+}
 const snowTiles=new Map(),snowStep=12.8;
 const snowLife13=300000;
 let nextSnow13=0,snowRush=0; // snowRush — на сколько мс погода состарила следы
 function thaw13(time){
  if(time<nextSnow13)return;
  nextSnow13=time+250;time+=snowRush;
- let dirty=false;
  for(const [id,d] of snowTiles){
   if(time<d.next)continue;
-  const a=Math.round(id/65536),b=id-a*65536,x=(a-origin.x/5)*64,z=(b-origin.y/5)*64,here=x>=0&&x<512&&z>=0&&z<512;
-  d.next=Infinity;
+  d.next=Infinity;snowDirty.add(id);
   for(let i=0;i<4096;i++){
    const end=d.until[i];if(!end)continue;
    if(time<end){d.next=Math.min(end,d.next);continue}
-   d.until[i]=0;d[i*2]=d[i*2+1]=d.shine[i]=0;
-   if(here){const k=((z+(i>>6))*512+x+(i&63))*4;snowData[k]=snowData[k+1]=snowData[k+2]=0;dirty=true}
+   d.until[i]=0;d[i*2]=d[i*2+1]=d.shine[i]=0
   }
   if(d.next===Infinity)snowTiles.delete(id)
  }
- if(dirty)relief.needsUpdate=true
 }
 let last=null,stampTime=-1,snowFresh=0,snowRoll=0,snowPitch=0,snowH=0;
 function tileAt(x,z,make){
@@ -751,16 +779,9 @@ function shineSample(x,z){
  return a?a.shine[(v&63)*64+(u&63)]/255:0
 }
 function shiftSnow(x,z){
- origin.set(Math.floor(x/5)*5-20,Math.floor(z/5)*5-20);snowData.fill(0);
- for(let [id,d] of snowTiles){
-  let a=Math.round(id/65536),b=id-a*65536,u=(a-origin.x/5)*64,v=(b-origin.y/5)*64;
-  if(u<0||u>=512||v<0||v>=512)continue;
-  for(let j=0;j<64;j++){
-   let k=((v+j)*512+u)*4;
-   for(let i=0;i<64;i++,k+=4){snowData[k]=d[j*128+i*2];snowData[k+1]=d[j*128+i*2+1];snowData[k+2]=d.shine[j*64+i]}
-  }
- }
- relief.needsUpdate=true
+ const A=Math.round(x/5)-8,B=Math.round(z/5)-8;
+ for(let a=A;a<A+16;a++)for(let b=B;b<B+16;b++)if(!(a>=snowA&&a<snowA+16&&b>=snowB&&b<snowB+16))snowDirty.add(a*65536+b);
+ snowA=A;snowB=B
 }
 // Same world-space drifts as the displacement shader. Depth in metres.
 function driftDepth(x,z){
@@ -775,16 +796,14 @@ function packSnow(x,z,load,time=performance.now(),rub=0){
   let r=Math.sqrt((X-u)**2+(Z-v)**2)/snowStep;if(r>.275)continue;
   const tile=tileAt(u,v,true),idx=((v&63)*64+(u&63))*2;
   let p=tile[idx],bank=tile[idx+1];if(r>=.184&&p>=30)continue;
-  tile.until[idx>>1]=end;tile.next=Math.min(tile.next,end);
+  tile.until[idx>>1]=end;tile.next=Math.min(tile.next,end);snowDirty.add((u>>6)*65536+(v>>6));
   if(r<.184){
    const f=Math.min(1,(.184-r)*12);
    tile[idx]=Math.max(Math.round(255*f),p);
    tile[idx+1]=Math.round(bank*(1-f));
    // Случайное округление: малое трение тоже копится.
    if(rub)tile.shine[idx>>1]=Math.min(255,tile.shine[idx>>1]+rub*f+Math.random())
-  }else if(p<30)tile[idx+1]=Math.max(bank,Math.round(166*Math.max(0,1-Math.abs(r-.217)*14)));
-  let k=((v-origin.y*snowStep)*512+u-origin.x*snowStep)*4;
-  snowData[k]=tile[idx];snowData[k+1]=tile[idx+1];snowData[k+2]=tile.shine[idx>>1]
+  }else if(p<30)tile[idx+1]=Math.max(bank,Math.round(166*Math.max(0,1-Math.abs(r-.217)*14)))
  }
 }
 // Насколько пятно контакта скользит по снегу, м/с: колесо буксует, заблокировано или едет боком.
@@ -793,7 +812,7 @@ let rubbed=[0,0],rubTime=0;
 function pressSnow(time){
  if(!active||walking||!project&&!truckMode)return;
  let {x,z,yaw,side,v}=state;
- if(Math.abs(x-origin.x-20)>10||Math.abs(z-origin.y-20)>10)shiftSnow(x,z);
+ if(!(Math.abs(x/5-snowA-8)<1&&Math.abs(z/5-snowB-8)<1))shiftSnow(x,z);
  if(isShopPoint(x,z)){last=null;return}
  let len=last?Math.hypot(last.x-x,last.z-z)+1.5*Math.abs(yaw-last.yaw):Infinity;
  const car=rideCar(),dt=clamp(time-rubTime,0,60)/1000;rubTime=time;
@@ -811,7 +830,7 @@ function pressSnow(time){
    packSnow(mix(last.x,x,t)+c*p.x+s*p.z,mix(last.z,z,t)+c*p.z-s*p.x,load,time,rub[w.a<0?0:1])
   }
  }
- last={x,z,yaw};relief.needsUpdate=true
+ last={x,z,yaw}
 }
 // Снег под колёсами: возвращает сцепление и сопротивление каждой оси для carPhysics.step и качает кузов на колее.
 function snowForces(a,dt,street){
@@ -850,6 +869,7 @@ function snowForces(a,dt,street){
 function settle46(){snowRoll=snowPitch=snowH=0;if(!isShopPoint(state.x,state.z))snowForces(state,9,projectRoad(state.x,state.z).dist<5.64)}
 
 // Split the ribbon into small replaceable chunks. Only close triangles are subdivided.
+// Частая сетка держит следы и мелкие бугры у машины, средняя — сами бугры до 64 м, где они сходят на нет.
 function tiledRoad(data,N,mat){
  const chunk=8;
  for(let r=0;r<data.p.length/3/N-1;r+=chunk){
@@ -858,11 +878,11 @@ function tiledRoad(data,N,mat){
  for(let y=1;y<=rows;y++)for(let x=1;x<N;x++){let k=y*N+x;d.idx.push(k-N-1,k-N,k,k,k-1,k-N-1)}
  let g=geometry(d);g.deleteAttribute('color');g.setAttribute('normal',new T.Float32BufferAttribute(data.n.slice(o*3,(o+(rows+1)*N)*3),3));let m=new T.Mesh(g,mat);m.renderOrder=12;
  scene.add(m);let mid=g.boundingSphere.center;
- snowPatches.push({m,g,rows,N,mid,detail:null})
+ snowPatches.push({m,g,rows,N,mid,detail:null,wide:null})
  }}
 const subdivisionCache=new Map();
-function fineRoad({g,N,rows}){
- const n=economy?15:24,div=economy?34:58,cols=N+4*(div-1)+2*(div-1),lines=rows*n+1;
+function fineRoad({g,N,rows},n,div){
+ const cols=N+4*(div-1)+2*(div-1),lines=rows*n+1;
  let mesh=new T.BufferGeometry(),used=lines*cols,ps=new Float32Array(used*3),ns=new Float32Array(used*3),uv=new Float32Array(used*2);
  let key=cols*10000+lines,idx=subdivisionCache.get(key);
  if(!idx){
@@ -891,34 +911,33 @@ let patchFrame=0;
 function updatePatches(now){
  if(now-patchFrame<74)return;patchFrame=now;for(let m of townSurfaces){
  const a=m.userData.road,d=m.position.distanceToSquared(cam.position);
- m.visible=state.z>-365&&d<49000;
+ m.visible=state.z>(economy?-365:-430)&&d<(economy?49000:72000);
  if(!a)continue;
- if(d<820&&m.geometry===a.g){
-  const step=economy?.11:.071;
+ // 2 — рядом, 1 — до конца бугров, 0 — вдали. Назад уровень меняется с запасом, чтобы не дёргался.
+ const level=d<(a.level===2?1190:820)?2:!economy&&d<(a.level?7200:5800)?1:0;
+ if(level===(a.level||0))continue;
+ a.level=level;if(m.geometry!==a.g)m.geometry.dispose();
+ if(level){
+  const step=level===1?.4:economy?.11:.071;
   m.geometry=new T.PlaneGeometry(a.w,a.d,Math.ceil(a.w/step),Math.ceil(a.d/step));m.geometry.rotateX(-pi/2);townUV(m,m.geometry)
- }else if(d>1190&&m.geometry!==a.g){m.geometry.dispose();m.geometry=a.g}
+ }else m.geometry=a.g
 }
  for(let p of snowPatches){
  let d=(p.mid.x-state.x)**2+(p.mid.z-state.z)**2;
- p.m.visible=d<(economy?28500:46900);if(d<640){
- if(!p.detail)p.detail=fineRoad(p);
- p.m.geometry=p.detail
- }else if(d>925&&p.detail){p.m.geometry=p.g;p.detail.dispose();p.detail=null}
+ p.m.visible=d<(economy?28500:72000);
+ if(d<640)p.detail??=economy?fineRoad(p,15,34):fineRoad(p,24,58);else if(d>925&&p.detail){p.detail.dispose();p.detail=null}
+ if(d<5800&&!economy)p.wide??=fineRoad(p,4,10);else if(d>7200&&p.wide){p.wide.dispose();p.wide=null}
+ p.m.geometry=p.detail||p.wide||p.g
  }}
 function ground(x,z,w,d,c,y){box(world,c,x,y-.06,z,w,.12,d)}
 const noiseBytes=new Uint8Array(512*512*4);for(let i=0;i<noiseBytes.length;i++)noiseBytes[i]=rand()*256;
 const grain=new T.DataTexture(noiseBytes,512,512,T.RGBAFormat);
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-const snowU={airG:{value:air.G},...air.ground,gem:weather.U.gem,blow:weather.U.blow,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},gridMin:{value:origin},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)},crest:{value:5}};
+const snowU={airG:{value:air.G},...far.U,...air.ground,gem:weather.U.gem,blow:weather.U.blow,day:day12,sunMap:{value:null},shadowMx:{value:sun.shadow.matrix},detailed:{value:0},underTint:{value:new T.Color(0)},pressed:{value:relief},t:{value:grain},loc:{value:new T.Vector4()},braking:{value:0},beam:{value:1},headTint:{value:new T.Color(0xffefd0)},crest:{value:5}};
 const roadMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:snowU,vertexShader:`
 
 uniform vec4 loc; uniform sampler2D pressed;
-uniform vec2 gridMin;
-float wheel(vec2 xz){
- vec2 p=(xz-gridMin)/40.;
- vec2 f=abs(p-.5);
- return texture2D(pressed,clamp(p,.0,1.)).r*(1.-smoothstep(.42,.50,max(f.x,f.y)));
-}
+float wheel(vec2 xz){return texture2D(pressed,xz/80.).r;}
 varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 void main(){
  vec4 world=modelMatrix*vec4(position,1.);plain=world.xyz;smoothN=normal;
@@ -929,11 +948,11 @@ void main(){
  float h=clamp((a-.08)*.53,0.,1.);
  float cover=.097+.012*sin(q.x*1.72+q.y*.43)+.009*cos(q.y*2.7-q.x*.81)+.126*h*h*(3.-2.*h);
  if(world.y<-.08)soft=0.;if(q.x> -11.2 && q.x<7.2 && q.y>22.45 && q.y<37.8)soft=0.;
- float high=1.-smoothstep(10.,16.,distance(q,loc.xy));world.y+=soft*mix(.105,cover,high);
- if(max(abs(world.x-gridMin.x-20.),abs(world.z-gridMin.y-20.))<20.){float d=wheel(world.xz);
+ // Бугры вырастают на длинном отрезке, где они ещё с пиксель высотой. Колея глубже, ей нужна частая сетка.
+ float away=distance(q,loc.xy),high=1.-smoothstep(11.,18.,away);world.y+=soft*mix(.105,cover,1.-smoothstep(24.,64.,away));
+ if(away<18.){float d=wheel(world.xz);
  float mound=wheel(world.xz+vec2(.129,.0))+wheel(world.xz-vec2(.129,.0))+wheel(world.xz+vec2(.0,.129))+wheel(world.xz-vec2(.0,.129));
- vec2 st=(world.xz-gridMin)/40.;
- float ridge=texture2D(pressed,st).g*(1.-smoothstep(.42,.50,max(abs(st.x-.5),abs(st.y-.5))));
+ float ridge=texture2D(pressed,world.xz/80.).g;
  float busy=clamp(.36*(mound-1.6),0.,1.);
  d=smoothstep(.015,.87,.82*d+.045*mound);
  float bankDepth=clamp(world.y-.012,0.,.65);
@@ -946,12 +965,7 @@ uniform sampler2D t;
 uniform vec4 loc;
 
 uniform sampler2D pressed;
-uniform vec2 gridMin;
-float wheel(vec2 xz){
- vec2 p=(xz-gridMin)/40.;
- vec2 f=abs(p-.5);
- return texture2D(pressed,clamp(p,.0,1.)).r*(1.-smoothstep(.42,.50,max(f.x,f.y)));
-}
+float wheel(vec2 xz){return texture2D(pressed,xz/80.).r;}
 uniform float day,tail;uniform vec3 lit,dim;uniform sampler2D sunMap;
 uniform mat4 shadowMx;
 uniform float detailed;
@@ -967,6 +981,7 @@ float shadow11(vec3 p){
  }
  return v*(1.-smoothstep(.39,.496,edge))/9.;
 }
+`+far.shadeGLSL+`
 uniform vec3 underTint;uniform float crest;
 varying vec3 worldPos,plain,smoothN;varying vec2 lane;varying float depth;
 float n(vec2 p){return texture2D(t,p/512.).r-.5;}
@@ -998,22 +1013,22 @@ void main(){
  col+=vec3(.102,.118,.123)*icy*smoothstep(.04,.53,macro+seam*.33)*smoothstep(1.,9.,depth);
  vec2 d=p-loc.xy;
  float lat=dot(d,vec2(loc.w,-loc.z)),lng=dot(d,loc.zw),gloss=0.;
- if(max(abs(p.x-gridMin.x-20.),abs(p.y-gridMin.y-20.))<20.){float pressedDepth=smoothstep(.015,.87,wheel(p));
- float slope=wheel(p+vec2(.061,.053))-wheel(p-vec2(.061,.053));
- vec3 normal=cross(dFdx(worldPos),dFdy(worldPos)); normal*=inversesqrt(max(1.e-13,dot(normal,normal)));
- normal*=sign(normal.y);
- vec2 st=(p-gridMin)/40.;
- gloss=texture2D(pressed,st).b*(1.-smoothstep(.42,.5,max(abs(st.x-.5),abs(st.y-.5))));
- float berm=texture2D(pressed,st).g*(1.-smoothstep(.42,.5,max(abs(st.x-.5),abs(st.y-.5))));
- col+=vec3(.86,.95,1.)*(dot(normal.xz,vec2(.17,.13))+.08*berm+.066*smoothstep(.077,.16,worldPos.y)*(1.-pressedDepth)+slope*.086-pressedDepth*(.116+.032*fine));}
+ // Следы видны до 34 м от машины и к краю тают.
+ float tread=1.-smoothstep(25.,34.,length(d)),pressedDepth=0.,slope=0.,berm=0.;
+ if(tread>0.){
+  vec3 st=texture2D(pressed,p/80.).rgb*tread;
+  pressedDepth=smoothstep(.015,.87,st.r);berm=st.g;gloss=st.b;
+  slope=(wheel(p+vec2(.061,.053))-wheel(p-vec2(.061,.053)))*tread;
+ }
  vec3 eye=normalize(cameraPosition-worldPos);
  vec3 light=airG[2].xyz;
- float shade=shadow11(worldPos)*airG[2].w*airG[13].w;
+ float shade=max(shadow11(worldPos),shadeFar(worldPos))*airG[2].w*airG[13].w;
  vec3 bankNormal=normalize(cross(dFdx(worldPos),dFdy(worldPos)));
  bankNormal*=sign(bankNormal.y);
  // Плоскую грань ленты меняем на плавную нормаль, мелкий рельеф снега остаётся.
  vec3 facet=normalize(cross(dFdx(plain),dFdy(plain)));
  bankNormal=normalize(bankNormal-facet*sign(facet.y)+normalize(smoothN));
+ col+=vec3(.86,.95,1.)*(dot(bankNormal.xz,vec2(.17,.13))+.08*berm+.066*smoothstep(.077,.16,worldPos.y)*(1.-pressedDepth)+slope*.086-pressedDepth*(.116+.032*fine));
  float relief11=dot(bankNormal,light)-light.y;
  col+=edge*(relief11*.152-.054+.036*macro+.018*fine);
  // Накат: отполированный колёсами снег темнее и блестит.
@@ -1368,12 +1383,13 @@ function hitsDoor10(x,z,r){
  })
 }
 function doorTick10(dt){
+ const wider=economy?1:2.6;
  for(const obj of signs36){
   const pos=obj.position;
-  obj.visible=(pos.x-cam.position.x)**2+(pos.z-cam.position.z)**2<obj.userData.distance36
+  obj.visible=(pos.x-cam.position.x)**2+(pos.z-cam.position.z)**2<obj.userData.distance36*wider
  }
  for(let b of stores10){
-  b.door.visible=Math.hypot(cam.position.x-b.x,cam.position.z-b.front)<86;
+  b.door.visible=Math.hypot(cam.position.x-b.x,cam.position.z-b.front)<(economy?86:150);
   const t=clamp(b.t+(b.open?1:-1)*dt*2.1,0,1);
   if(t===b.t)continue;
   const old=b.door.rotation.y;b.door.rotation.y=b.side*1.57*t*t*(3-2*t);
@@ -4996,7 +5012,7 @@ else{let garageCam=isShopPoint(a.x,a.z),D=garageCam?4.97:room04(a.x,a.z,q,view==
 cam.position.set(a.x+Math.sin(q)*D,garageCam?2.01:view===0?2.09:7,a.z+Math.cos(q)*D);cam.lookAt(a.x-Math.sin(q)*(garageCam?.5:3),garageCam?.495:.875,a.z-Math.cos(q)*(garageCam?.5:3));cam.fov=(garageCam?66:view===0?48:61)+Math.min(13,Math.abs(a.v)*.32)}
 }
 if(truckMode){let q=r+look+(held.KeyX?pi:0),dist=view===2?16:12;cam.position.set(a.x+Math.sin(q)*dist,view===2?10:5.74,a.z+Math.cos(q)*dist);cam.lookAt(a.x-4*Math.sin(q),1.69,a.z-4*Math.cos(q));cam.fov=57}
-cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<392&&cam.position.z>-395;drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
+cam.updateProjectionMatrix();sky.position.copy(cam.position);world.visible=Math.abs(cam.position.x)<(economy?392:430)&&cam.position.z>(economy?-395:-430);drawTrees(t);pressSnow(t*1000);updatePatches(t*1000);winterFX(t,dt)
 }
 let route=$('map').getContext('2d'),forestMap=new Path2D();
 for(let pts of [loop,access]){
@@ -5604,7 +5620,7 @@ function actor13(dt){
 }
 function animate(now){
 framesShown++;if(now-lastFPS>750){fps=Math.round(framesShown*1000/(now-lastFPS));lastFPS=now;framesShown=0}
-let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);
+let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);flushSnow();
 if(editing13||notebook||shop)gameSound.frame(dt,now);
 if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
@@ -5618,7 +5634,7 @@ auto.body.rotation.x=clamp(a.ride.pitch,-.045,.045)*tilt;
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
-air.aim(center11.x,center11.z);ren.shadowMap.enabled=!economy;
+air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
