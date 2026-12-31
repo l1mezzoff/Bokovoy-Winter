@@ -1,4 +1,4 @@
-// Удар в настоящей игре, в скрытом окне: node tools/check-hit.mjs. Занимает меньше минуты, нужны Edge и Windows.
+// Удар в настоящей игре, в скрытом окне: node tools/check-hit.mjs. Занимает около минуты, нужны Edge и Windows.
 // Сам расчёт проверяет check-crash.mjs. Здесь — что игра отдаёт ему всё твёрдое и показывает то, что он посчитал.
 import {withGame} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
@@ -85,6 +85,17 @@ await withGame({w:960,h:540},async game=>{
    await game.run(()=>{view=0})
   }
   ok('в салоне камера клюёт вместе с машиной',seen.every(a=>Math.abs(a)>5),seen.map(a=>a.toFixed(0)+'°').join(', '))
+ }
+ {
+  await game.seat(0,{x:tree.x,z:tree.z+6,yaw:0,speed:25});await game.wait(.35);const was=await game.run(()=>!!moves.run);await game.press('KeyH');await game.wait(.4);
+  const at=await game.run(()=>({run:!!moves.run,tilt:Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z),bay:inBay()}));
+  ok('в гараж посреди удара: машина стоит ровно',was&&!at.run&&at.bay&&at.tilt<.05,'наклон '+at.tilt.toFixed(3))
+ }
+ {
+  // Грузовик бьётся по-прежнему, без записи: его очередь позже.
+  await game.seat('truck',{x:tree.x,z:tree.z+14,yaw:0,speed:14});await game.wait(3);
+  const at=await game.run(t=>({truck:truckMode,v:Math.hypot(state.v,state.side),far:Math.hypot(state.x-t.x,state.z-t.z),fine:Number.isFinite(state.x+state.z+state.yaw)}),tree);
+  ok('грузовик в дерево: остановился, не насквозь',at.truck&&at.fine&&at.v<4&&at.far>1.5,at.far.toFixed(1)+' м до дерева, '+(at.v*3.6).toFixed(0)+' км/ч')
  }
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
 });
