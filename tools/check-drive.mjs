@@ -29,11 +29,11 @@ function ride(p,s,keys,T,o={}){
 }
 // Настоящий снег с колеёй и накатом.
 const snowCode=src.slice(src.indexOf('const snowPatches=[]'),src.indexOf('// Split the ribbon into small'));
-function snowWorld(i,p,s){
+function snowWorld(i,p,s,high=0){
  const z=i===TRUCK?[-2.49,1.72,2.84]:i===4?[-1.2225,1.2225]:[-1.237,1.237],x=i===TRUCK?1.066:.738;
  const wheels=z.flatMap(z=>[-1,1].map(q=>({a:z<0?-1:i===TRUCK?.5:1,mount:{position:{x:q*x,y:.33,z}}})));
  const stub={Vector2:class{constructor(x,y){this.set(x,y)}set(x,y){this.x=x;this.y=y}},DataTexture:class{}};
- return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,terrain46=()=>0;${snowCode}
+ return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,terrain46=()=>${high};${snowCode}
  return{ground:(s,dt,road=true)=>snowForces(s,dt,road),press:pressSnow}`)(stub,D,i===TRUCK,wheels,p,s)
 }
 
@@ -102,6 +102,15 @@ for(const i of [...CARS,TRUCK]){
   check('бросок сцепления: пробуксовка без и с ним, м/с',plain.toFixed(1)+' и '+dump.toFixed(1),dump>plain)
  }
  s=start();ride(p,s,'W',8,{ground:s=>({f:D.deep(s.v),r:D.deep(s.v),yaw:0})});check('целина: вязнет, но едет, км/ч',kmh(s).toFixed(0),kmh(s)>12&&kmh(s)<75)
+}
+
+// Сугроб 0,3 м: первый проезд вязнет сильнее, чем езда по готовой колее, и не зависит от частоты кадров.
+console.log('\nСугроб и колея');
+{
+ const p=make(1),way=(fps)=>{const s=start(),snow=snowWorld(1,p,s,.3),out=[];let clock=0;for(let k=0;k<2;k++){D.reset(Object.assign(s,{x:0,z:0,yaw:0,v:10,side:0,spin:0}));snow.press(clock+=1000);ride(p,s,'',1.5,{fps,ground:(s,dt)=>snow.ground(s,dt,false),press:snow.press,from:clock});clock+=1500;out.push(10-s.v)}return out};
+ const rows=[30,60,144].map(way),[fresh,track]=rows[1],spread=Math.max(...rows.map(r=>r[0]))-Math.min(...rows.map(r=>r[0]));
+ check('накатом с 36 км/ч за 1,5 с теряет: целина, колея, м/с',fresh.toFixed(2)+' и '+track.toFixed(2),fresh>track*1.25);
+ check('30–144 кадра/с: разница на целине, м/с',spread.toFixed(2),spread<.25)
 }
 
 // Шипы: газ и руль не срывают зад, ручник срывает, отпустил — сцепление вернулось.

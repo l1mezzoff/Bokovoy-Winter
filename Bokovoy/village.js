@@ -381,7 +381,7 @@ function treeOff(test){
  for(const [k,a] of forestGrid)forestGrid.set(k,a.filter(t=>!test(t.x,t.z)));
  trees=trees.filter(t=>!test(t.x,t.z));
  // В лес можно заехать: вырубленное дерево не должно оставаться твёрдым.
- for(const set of hardGrid.values())for(const t of set)if(test(t.x,t.z))set.delete(t)
+ for(const set of hardGrid.values())for(const t of set)if(!t.post&&test(t.x,t.z))set.delete(t)
 }
 // Стена w×d в точке (x,z) текущего кадра. О неё ударяются машина и пешеход.
 const walls=[];

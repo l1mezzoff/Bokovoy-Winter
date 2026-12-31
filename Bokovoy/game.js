@@ -7,7 +7,7 @@ const mcWing='Активное антикрыло',mcSteer='Рулевой мо�
 const mcShell=mcKeys.filter(k=>!/[ ](F|B)$/.test(k));
 function mcMaterials(c){
  const std=(color,metalness=.1,roughness=.53,envMapIntensity=.64,extra={})=>new T.MeshStandardMaterial({color,metalness,roughness,envMap:ibl,envMapIntensity,side:T.DoubleSide,...extra});
- const ms={paint:std(c.color,.57,.215,.91),rubber:std(0x17181c,0,.84),rim:std(c.rimPaint||0x999ca2,.78,.26),carbon:std(0x252731,.52,.33),
+ const ms={paint:std(c.color,.57,.215,.91),rubber:std(0x17181c,0,.84),rim:std(c.rimPaint||0x999ca2,.78,.26),satin:std(0x999ca2,.78,.26),carbon:std(0x252731,.52,.33),
   glass:std(0x445661,.23,.09,.52,{transparent:true,opacity:.36,depthWrite:false}),silver:std(0xb7bdca,.73,.32),leather:std(0x272730),
   dark:std(0x080a0c),trim:std(0x181b1e),orange:std(0xe85a05),red:std(0xbf2214),blue:std(0x31639b),steel:std(0x676972,.65,.38),
   chrome:std(0xededf2,.92,.16),optic:std(0x475465,.63,.1),lens:lit(0xfff8ec),tail:lit(0xe32b2c),white:lit(0xeef4ff)};
@@ -18,8 +18,10 @@ function mcAdd(parent,names,ms){
  const key=names.join('|');
  if(!mcCache.has(key)){
   const byMaterial=new Map();
-  for(const [name,mat,n,encoded] of mclarenPack){
+  for(const [name,kind,n,encoded] of mclarenPack){
    if(!names.includes(name))continue;
+   // Краска дисков нужна только дискам, у остальных деталей этот металл своего цвета.
+   const mat=kind==='rim'&&!name.startsWith('Диск колеса')?'satin':kind;
    const raw=atob(encoded),b=new Uint8Array(raw.length);
    for(let j=0;j<b.length;j++)b[j]=raw.charCodeAt(j);
    if(!byMaterial.has(mat))byMaterial.set(mat,[]);
@@ -48,8 +50,8 @@ function mcCorner(a,s){
 }
 function mcCar(c,bare){
  const root=group(scene),body=group(root,0,.024-.006*c.lower,0),driver=group(body,c.right?.343:-.343,0,0),wheels=[];
- if(bare){root.removeFromParent();return {root,body,panels:[],driver,wheels}}
  const ms=mcMaterials(c),jacks=[];
+ if(bare){root.removeFromParent();return {root,body,panels:[],paint:ms.paint,rimcol:ms.rim,driver,wheels}}
  mcAdd(body,mcShell.filter(k=>![mcWing,mcSteer,'Капот',mcLid].includes(k)),ms);
  const wheelSide=group(body);wheelSide.scale.x=c.right?-1:1;mcAdd(wheelSide,[mcSteer],ms);
  function hinge(name,y,z){const axis=group(body,0,y,z);mcAdd(group(axis,0,-y,-z),[name],ms);return axis}
@@ -207,8 +209,8 @@ const mcX=-290,mcZ=-410;
 let mcBooth,mcDemo,mcConfirm=0;
 function mcBlocked(x,z,r){
  if(Math.abs(x-mcX)>7||Math.abs(z-mcZ)>6)return null;
- return Math.abs(x-mcX)<1.76+r&&Math.abs(z-mcZ)<1.12+r||
-  !hasCar06(mcID)&&Math.abs(x-mcX+4)<1.14+r&&Math.abs(z-mcZ)<2.33+r
+ return (Math.abs(x-mcX)<1.76+r&&Math.abs(z-mcZ)<1.12+r||
+  !hasCar06(mcID)&&Math.abs(x-mcX+4)<1.14+r&&Math.abs(z-mcZ)<2.33+r)||null
 }
 // Скрытый заказ. До разговора ни диспетчер, ни карта о нём не знают.
 let night44=null;
@@ -249,7 +251,7 @@ function take44(n){
  save={...n.original,index:1,cars:n.original.cars.slice()};save.cars[1]=n.spec;
  auto=n.target;n.personal.driver.visible=false;
  Object.assign(state,{x,z,yaw:auto.root.rotation.y,v:0,side:0,steer:0,spin:0});carPhysics.reset(state);
- held={};walking=false;motor=true;cranking=0;manual=false;gear=1;view=0;look=0;hoodOpen=false;chain=0;
+ held={};walking=false;motor=true;cranking=0;manual=false;gear=1;view=0;look=0;hoodOpen=false;chain=0;settle46();
  const drop=loop[310];spots[5]=[drop.x,drop.z,'Точка передачи'];lastUI=0;
  notice('Замок открыт  ·  Вези Chaser по лесному кольцу')
 }
@@ -265,7 +267,7 @@ function finish44(n,paid){
  save=n.original;auto=n.personal;disposeCar(n.target);
  Object.assign(state,n.parked);carPhysics.reset(state);walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
  walking=true;manual=n.manual;chosen=n.chosen;held={};view=0;motor=false;cranking=0;chain=0;
- snowRoll=snowPitch=snowH=0;lastUI=0;
+ settle46();lastUI=0;
  notice(paid?'Тихий рейс  ·  +100 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
 }
 const arrows44=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
@@ -617,11 +619,16 @@ const treeShade=new T.InstancedMesh(shadowPlane,new T.MeshBasicMaterial({map:glo
 treeShade.frustumCulled=false;treeShade.count=0;scene.add(treeShade);
 let trees=[],forestGrid=new Map(),hardGrid=new Map();
 const keyAt=(x,z)=>Math.floor(x/32)*1000+Math.floor(z/32);
+// Твёрдая точка: ствол дерева или столб.
+function hard46(a){
+ for(let dx of [-1,1])for(let dz of [-1,1]){
+  let b=keyAt(a.x+dx*3,a.z+dz*3);if(!hardGrid.has(b))hardGrid.set(b,new Set());hardGrid.get(b).add(a)
+ }
+}
 function pine(x,z,height,type=Math.floor(rand()*8),solid=true){
  let a={x,z,height,type,turn:rand()*6.28,size:.8+rand()*.35},id=keyAt(x,z);
  trees.push(a);if(!forestGrid.has(id))forestGrid.set(id,[]);forestGrid.get(id).push(a);
- if(solid){for(let dx of [-1,1])for(let dz of [-1,1]){
- let b=keyAt(x+dx*3,z+dz*3);if(!hardGrid.has(b))hardGrid.set(b,new Set());hardGrid.get(b).add(a)}}
+ if(solid)hard46(a)
 }
 function hitsTree(x,z,r){
  let nearby=hardGrid.get(keyAt(x,z));if(!nearby)return false;
@@ -770,13 +777,14 @@ function snowForces(a,dt,street){
  let loose=0,powder=0,packed=0,lr=0,fb=0,h=0,asym=0;const axles=[[0,0,0],[0,0,0]];
  for(let wheel of truckMode?tires10:auto.wheels){
   const p=wheel.mount.position,x=a.x+p.x*c+p.z*s,z=a.z+p.z*c-p.x*s;
-  const lead=.22*dir,pack=wet?snowSample(x-s*lead,z-c*lead):0;
+  const lead=.22*dir,track=snowSample(x-s*lead,z-c*lead),pack=wet?track:0;
   let thick=driftDepth(x-s*lead,z-c*lead);
   let layer=wet?thick*(1-Math.max(0,pack))+.04*Math.max(0,-pack):0;
   // Powder resists the leading tread, then yields beneath the tyre.
   const sink=clamp((layer-.105)/.111,0,1);
   // На валу и в сугробе колесо стоит на его склоне и продавливает его. По готовой колее снега под колесом меньше.
-  const ground=terrain46(x,z),ridge=Math.max(0,ground),oldTrack=clamp(snowSample(x,z),0,1),fresh=ridge*(1-oldTrack);
+  // Колею ищем впереди колеса: под ним самим снег уже примят этой же машиной.
+  const ground=terrain46(x,z),ridge=Math.max(0,ground),oldTrack=clamp(track,0,1),fresh=ridge*(1-oldTrack);
   powder+=fresh;packed+=oldTrack;
   const height=ground-ridge*(.28+.18*oldTrack)+(wet?.012+.011*layer/.22-.012*sink:.012);
   loose+=layer+fresh*.4;lr+=Math.sign(p.x)*height;fb+=wheel.a*height;h+=height;asym+=Math.sign(p.x)*layer;
@@ -795,6 +803,9 @@ function snowForces(a,dt,street){
  f.drag+=heap;r.drag+=heap;
  return{f,r,yaw:-clamp(asym*1.2,-.25,.25)*dir}
 }
+
+// Сразу поставить машину на снег там, где она стоит.
+function settle46(){snowRoll=snowPitch=snowH=0;if(!isShopPoint(state.x,state.z))snowForces(state,9,projectRoad(state.x,state.z).dist<5.64)}
 
 // Split the ribbon into small replaceable chunks. Only close triangles are subdivided.
 function tiledRoad(data,N,mat){
@@ -1118,7 +1129,7 @@ function warning(root,turn){
  shape(root,new T.PlaneGeometry(1.17,1.17),air.lit(new T.MeshBasicMaterial({map:plate,alphaTest:.55,side:T.DoubleSide}),2.5),0,2.72,.05,1,1,1)
 }
 for(let [i,d] of [[14,1],[57,-1],[112,1],[276,-1],[464,1],[720,1],[915,-1]]){
- let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d)
+ let p=loop[i],n=curveFrame(loop,i,true),g=group(verge,p.x+n.x*6.79,0,p.z+n.z*6.79);g.rotation.y=n.yaw-.22;warning(g,d);hard46({x:p.x+n.x*6.79,z:p.z+n.z*6.79,post:true})
 }
 const cableMat=air.lit(new T.LineBasicMaterial({color:0x272731,transparent:true,opacity:.8}));
 let sections=[];
@@ -1126,7 +1137,7 @@ for(let pts of [loop,access]){
  let poles=[],side=pts===loop?1:-1;
  for(let i=pts===loop?23:14;i<pts.length;i+=23){
  let p=pts[i],n=curveFrame(pts,i,pts===loop),x=p.x+n.x*side*8.15,z=p.z+n.z*side*8.15;if(projectRoad(x,z).dist<7.7)continue;
- let g=group(verge,x,0,z);g.rotation.y=n.yaw;
+ let g=group(verge,x,0,z);g.rotation.y=n.yaw;hard46({x,z,post:true});
  box(g,0x47454a,0,4.52,0,.2,9.04,.2);box(g,0x38323a,0,8.54,0,3.54,.15,.13);box(g,snow,0,8.637,0,3.5,.052,.13);
  let row=[];for(let t of [-1.52,-.65,.65,1.52]){
  tube(g,0x1d2129,t,8.72,0,.077,.27);tube(g,snow,t,8.86,0,.085,.043);row.push(V(x+n.x*t,8.81,z+n.z*t))}
@@ -4358,8 +4369,10 @@ function updateOrder05(){
 }
 function select05(value){choice05=value;preview05();updateOrder05()}
 function category05(key){
+ // У McLaren своё антикрыло, другие спойлеры на него не ставятся.
+ const own=save.index===mcID;if(own&&key==='wing')key='color';
  browse05=key;let kind=styles05[key],c=cfg();
- for(let b of $('categories').children)b.classList.toggle('picked',b.dataset.kind===key);
+ for(let b of $('categories').children){b.classList.toggle('picked',b.dataset.kind===key);b.hidden=own&&b.dataset.kind==='wing'}
  if(key==='cars')return vehicles06();
  let html;
  if(kind.options){
@@ -4462,7 +4475,7 @@ function restoreFinish05(){
  if(!inHand05||inHand05.index!==save.index)return;
  let c=cfg();
  if(inHand05.key==='color'){auto.paint.color.set(c.color);bare05.paint.color.set(c.color)}
- if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[save.index===2?0x856244:save.index===flatSix?0xcfd4d8:0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
+ if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[save.index===mcID?0x999ca2:save.index===2?0x856244:save.index===flatSix?0xcfd4d8:0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
 }
 function putAway05(){
  restoreFinish05();inHand05=null;applying05=false;package05.visible=false;fitTime05=0
@@ -4612,7 +4625,7 @@ if(!p&&guests.size>=7)return;
 if(!p||key!==p.key&&now-p.built>450){
 const ride=p&&p.i===i?p.ride:carImpact.track(i);drop(id);p={i,ride,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p)}
 p.ride.put({x,z,yaw,v,side,spin},now-age,live===1,now);
-if(i===mcID)p.auto.wingMode=aero;
+if(p.auto.jacks)p.auto.wingMode=aero;
 p.auto.headlights=!!lights;Object.assign(p,{n,at:now-age,data,steer,drift,last:now});return true
 }
 function link(c,owner){
@@ -5429,14 +5442,16 @@ if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(anima
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
 if(active&&jobs10.hidden){if(walking){const x13=walk.x,z13=walk.z;foot(dt);speed13=mix(speed13,Math.hypot(walk.x-x13,walk.z-z13)>.0001?1:0,1-Math.exp(-dt*17));tickInstall(dt)}else{let steps=Math.max(1,Math.ceil(dt*120));for(let i=0;i<steps;i++)drive(dt/steps)}step10(dt);msgTime-=dt;if(msgTime<0)$('notice').textContent=''}
 const a=state,tilt=active&&!walking?view===1&&!truckMode?.4:1:0;display(auto,a.x,a.z,a.yaw,a.steer*rideCar().lock,a.ride.roll*tilt,held.Space||held.KeyS||held.ArrowDown,dt);
-if(active&&(project||truckMode)&&!walking){auto.root.position.y=snowH;auto.root.rotation.x=snowPitch;auto.body.rotation.z+=snowRoll}else auto.root.rotation.x=0;
+// Вне гаража машина остаётся на снегу и на стоянке, и в меню. Наклон считается вокруг её собственных осей.
+auto.root.rotation.order='YXZ';
+if((project||truckMode)&&(active&&!walking||!isShopPoint(a.x,a.z))){auto.root.position.y=snowH;auto.root.rotation.x=snowPitch;auto.body.rotation.z+=snowRoll}else auto.root.rotation.x=0;
 auto.body.rotation.x=clamp(a.ride.pitch,-.045,.045)*tilt;
 let opened=active&&hoodUp();
 auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));if(auto.lid)auto.lid.rotation.x=-.86*auto.hood.rotation.x;auto.bay.visible=!project&&auto.hood.rotation.x>.035;
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);if(active)cam.position.y+=walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);camera(dt,now/1000);cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
