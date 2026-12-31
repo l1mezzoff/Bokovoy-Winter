@@ -682,7 +682,7 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,'post',o.top),stand:hard46,take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+ number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
 });
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
@@ -690,6 +690,11 @@ function unfirm(o){
  for(const list of [obstacles,village.walls]){const i=list.indexOf(o);if(i>=0){list.splice(i,1);back.push(()=>list.push(o))}}
  for(const set of hardGrid.values())if(set.delete(o))back.push(()=>set.add(o));
  return()=>back.forEach(put=>put())
+}
+// Ставит в мир новое твёрдое: столбик, а длинное — ровно или под углом yaw.
+function stand23(o){
+ if(o.r)return hard46(o);
+ if(o.yaw)village.walls.push(Object.assign(o,{reach:Math.hypot(o.hw,o.hl)}));else obstacles.push(Object.assign(o,{w:o.hw,d:o.hl}))
 }
 // Твёрдая точка: ствол дерева или столб. r — радиус на высоте бампера.
 function hard46(a){
@@ -1622,10 +1627,26 @@ function pile08(x,z,w,d,h){
 function bench08(x,z,s){
  solid(x,z,2.35,.61,1.15);
  soft08(x,z,4.9,1.98);pile08(x,z+s*.48,1.36,.42,.29);
- for(let k of [-1,1])box(world,0x394551,x+k*.87,.32,z,.11,.64,.5);
- for(let j=0;j<3;j++)box(world,0x926547,x,.565,z+(j-1)*.177,2.34,.075,.153);
- for(let j=0;j<2;j++)box(world,0x87563a,x,.817+.197*j,z+s*.257,2.35,.164,.08);
- box(world,snow,x,1.136,z+s*.257,2.38,.084,.12);box(world,snow,x,.64,z,2.37,.078,.54)
+ fragile20.add('bench',obstacles.at(-1),()=>{
+  const bit=fragile20.piece;
+  for(let k of [-1,1])bit(()=>box(world,0x394551,x+k*.87,.32,z,.11,.64,.5));
+  for(let j=0;j<3;j++)bit(()=>box(world,0x926547,x,.565,z+(j-1)*.177,2.34,.075,.153));
+  for(let j=0;j<2;j++)bit(()=>box(world,0x87563a,x,.817+.197*j,z+s*.257,2.35,.164,.08));
+  bit(()=>box(world,snow,x,1.136,z+s*.257,2.38,.084,.12));bit(()=>box(world,snow,x,.64,z,2.37,.078,.54))
+ })
+}
+// Борт катка от удара падает секциями по четыре метра, каждая — из трёх щитов. На щиты village кладёт потом снег: {x,z,w,d,bits}.
+const rinks23=[];
+function board23(x,z,w,d){
+ solid(x,z,w,d,1.1);const whole=obstacles.at(-1),along=w>d,l=along?w:d,n=Math.round(l/4),bits=[];
+ for(let i=0;i<n;i++){
+  const m=-l/2+(i+.5)*l/n,o=n>1?{x:x+m,z,hw:l/n/2,hl:d/2,top:1.1,kind:'wall',whole,row:'борт '+whole.id}:whole;
+  fragile20.add('board',o,()=>{for(let k=0;k<3;k++)bits.push(fragile20.piece(()=>{
+   const s=l/n/3,c=m+(k-1)*s,put=(color,y,h,t,more=0)=>{const a=c-s/2-(i+k?0:more),b=c+s/2+(i*3+k<n*3-1?0:more);along?box(world,color,x+(a+b)/2,y,z,b-a,h,t):box(world,color,x,y,z+(a+b)/2,t,h,b-a)};
+   if(along){put(0xe3e6e9,.56,1.06,.14);put(0x9f3934,1.116,.105,.17,.05);put(0x245592,.24,.24,.17,.05)}else{put(0xe3e6e9,.57,1.04,.15);put(0x9f3934,1.11,.1,.18)}
+  }))})
+ }
+ rinks23.push({x,z,w,d,bits})
 }
 function yard08(x,z,id){
  yards08.push({x,z});
@@ -1660,15 +1681,13 @@ function yard08(x,z,id){
   // Fenced rink with an entry at each end.
   box(world,0xb3cad7,x,.03,z,19,.14,11);
   for(let s of [-1,1]){
-   box(world,0xe3e6e9,x,.56,z+s*5.5,19,1.06,.14);solid(x,z+s*5.5,19,.14,1.1);
-   box(world,0x9f3934,x,1.116,z+s*5.5,19.1,.105,.17);
-   box(world,0x245592,x,.24,z+s*5.5,19.1,.24,.17);
-   for(let k of [-1,1]){
-    box(world,0xe3e6e9,x+s*9.5,.57,z+k*3.4,.15,1.04,4.23);solid(x+s*9.5,z+k*3.4,.15,4.23,1.1);
-    box(world,0x9f3934,x+s*9.5,1.11,z+k*3.4,.18,.1,4.23);
-    box(world,0xbc4432,x+s*7, .69,z+k*.95,.075,1.21,.075)
-   }
-   box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97);solid(x+s*7,z,.14,1.95,1.3)
+   board23(x,z+s*5.5,19,.14);
+   for(let k of [-1,1])board23(x+s*9.5,z+k*3.4,.15,4.23);
+   solid(x+s*7,z,.14,1.95,1.3);
+   fragile20.add('board',obstacles.at(-1),()=>{
+    for(let k of [-1,1])fragile20.piece(()=>box(world,0xbc4432,x+s*7, .69,z+k*.95,.075,1.21,.075));
+    fragile20.piece(()=>box(world,0xbc4432,x+s*7,1.29,z,.078,.076,1.97))
+   })
   }
   box(world,0xac5e60,x,.109,z,.1,.01,10.96)
  }else{

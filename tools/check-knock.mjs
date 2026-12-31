@@ -1,4 +1,4 @@
-// Ломкий мир в настоящей игре, в скрытом окне: node tools/check-knock.mjs. Занимает около минуты, нужны Edge и Windows.
+// Ломкий мир в настоящей игре, в скрытом окне: node tools/check-knock.mjs. Занимает полторы-две минуты, нужны Edge и Windows.
 // Сам расчёт — кто сбит, куда упал и сколько это отняло — проверяет check-fragile.mjs. Здесь — что игра его слушается:
 // сбитое исчезает из твёрдого и с карты, лежит на снегу, возвращается на то же место, а у другого игрока номера те же.
 import {withGame} from './game.mjs';
@@ -36,6 +36,23 @@ const run=(id,sec)=>new Promise(done=>{
  const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
  requestAnimationFrame(step)
 });
+// Заборы и дворы. Предмет с ровным подъездом в восемь метров и пустотой за ним. tilt — стоит наискось: щит от заносов.
+const way=(kind,tilt)=>{
+ let best=null;
+ for(const o of fragile20.items.values()){
+  if(o.kind!==kind||fragile20.down.has(o.solid.id)||!!o.solid.yaw!==!!tilt&&kind==='fence')continue;const own=q=>q===o.solid||o.solid.row&&q.row===o.solid.row;
+  for(let k=0;k<16;k++){
+   const yaw=k*Math.PI/8,s=Math.sin(yaw),c=Math.cos(yaw);let past=0;
+   for(let d=9;d>=-14;d-=.7){const X=o.x+s*d,Z=o.z+c*d;if(solidsNear(X,Z,1.4).some(q=>!own(q))||isShopPoint(X,Z)||Math.abs(terrain46(X,Z)-terrain46(o.x,o.z))>(tilt?1.2:.35)){if(d>1.5)past=-1;break}past=-d}
+   // Длинное бьём поперёк.
+   if(o.solid.hw&&past>0){const n=o.solid.hw>o.solid.hl?0:Math.PI/2;past*=Math.abs(Math.cos(yaw-(o.solid.yaw||0)-n))>.9?1:.3}
+   if(past>(best?.past||0))best={id:o.solid.id,x:o.x+s*8,z:o.z+c*8,yaw,past}
+  }
+ }
+ return best
+};
+// Части предмета: на какой высоте над снегом нижняя точка каждой.
+const parts=id=>{const v=V();return fragile20.items.get(id).bits.filter(b=>!b.gone).map(b=>{let low=1e9;for(const {mesh,from,count} of b.pieces)for(let i=from;i<from+count;i++){v.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld);low=Math.min(low,v.y-village.surface(v.x,v.z))}return low})};
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 
 let first,record,lies;
@@ -43,7 +60,7 @@ await withGame({w:960,h:540},async game=>{
  await game.run('mskHour=()=>12');
  console.log('Предметы');
  first=await game.run(list);const n={};for(const o of first)n[o[1]]=(n[o[1]]||0)+1;
- ok('есть все виды, у каждого предмета есть картинка',['marker','cone','bin','tyre','sign'].every(k=>n[k]>0)&&first.every(o=>o[4]>0),JSON.stringify(n));
+ ok('есть все виды, у каждого предмета есть картинка',['marker','cone','bin','tyre','sign','fence','board','bench','logs','snowman','rack'].every(k=>n[k]>0)&&first.every(o=>o[4]>0),JSON.stringify(n));
  ok('номера свои у каждого, все предметы твёрдые',await game.run(()=>[...fragile20.items].every(([id,o])=>o.solid.id===id&&id>0&&solidsNear(o.x,o.z).includes(o.solid))));
 
  // Прослушка: сколько скорости отнял удар по расчёту, который ведёт саму игру.
@@ -65,6 +82,37 @@ await withGame({w:960,h:540},async game=>{
   knocked.push({...to,was:was.at,end})
  }
  record=knocked[0]?.end.down;lies=knocked[0]?.end.at;
+
+ // Потери — из таблицы исследования для 1300 кг, машина в этой проверке весит больше.
+ const mass=await game.run(()=>carImpact.bodies[0].m/1300);
+ for(const [kind,name,kmh,want,tilt] of [['fence','Забор',60,4],['fence','Щит от заносов',60,4,true],['board','Борт катка',60,5],['bench','Лавка',60,5],['snowman','Снеговик',60,7],['logs','Поленница',60,21],['rack','Сушилка или стойка для ковров',60,3]]){
+  console.log('\n'+name+' на '+kmh+' км/ч');
+  const to=await game.run(way,kind,tilt);if(!ok('нашёлся подъезд',!!to))continue;
+  const was=await game.run(look,to.id),row=()=>game.run(id=>{const r=fragile20.items.get(id).solid.row;return [...fragile20.items.values()].filter(o=>r&&o.solid.row===r&&fragile20.down.has(o.solid.id)).length},to.id);
+  await game.run(()=>{took.length=0});await game.seat(0,{x:to.x,z:to.z,yaw:to.yaw,speed:kmh/3.6});
+  const r=await game.run(run,to.id,.9),now=await game.run(look,to.id),hits=await game.run(()=>took),lost=hits.reduce((s,t)=>s+t[1],0),at=await game.where(),gone=(to.x-at.x)*Math.sin(to.yaw)+(to.z-at.z)*Math.cos(to.yaw);
+  ok('отнимает как в таблице',!!hits.length&&Math.abs(lost*mass-want)<want*.25,(lost*mass).toFixed(1)+' км/ч для 1300 кг, в таблице '+want+(hits.length>1?', задето '+hits.length:''));
+  if(to.past>5)ok('машина проехала насквозь, аварии нет',gone>9.5&&r.log.every(q=>!q.run),'на '+(gone-8).toFixed(1)+' м за него');
+  ok('на его месте ничего твёрдого',was.firm&&!now.firm&&!now.map&&!now.blocks);
+  if(kind==='fence'){const n=await row();ok('упал один-два пролёта, а не весь участок',n===1||n===2,n+'')}
+  await game.wait(1.8);const end=await game.run(look,to.id);
+  if(kind==='rack')ok('согнулась и под снег не ушла',end.down?.bend>.5&&end.low>-.12,(end.down?.bend*57.3).toFixed(0)+'°, низ '+(end.low*100).toFixed(1)+' см от снега');
+  else{const low=await game.run(parts,to.id);ok('части лежат на снегу',low.length>2&&low.every(y=>y>-.12&&y<.15),low.length+' частей, от '+(Math.min(...low)*100).toFixed(1)+' до '+(Math.max(...low)*100).toFixed(1)+' см')}
+  knocked.push({...to,was:was.at,end})
+ }
+ console.log('\nЛавка на 25 км/ч');
+ {
+  const to=await game.run(way,'bench'),was=await game.run(look,to.id);await game.seat(0,{x:to.x,z:to.z,yaw:to.yaw,speed:25/3.6});await game.run(run,to.id,1.5);await game.run(()=>{state.v=state.side=state.spin=0});await game.wait(2);
+  const now=await game.run(look,to.id),q=await game.run(id=>{const s=fragile20.items.get(id).spot;return s&&{far:Math.hypot(s.x-fragile20.items.get(id).x,s.z-fragile20.items.get(id).z),firm:solidsNear(s.x,s.z).includes(s),blocks:collision(s.x,s.z,.3),still:s.vx===undefined}},to.id);
+  ok('сдвинулась целой, на старом месте пусто',!!q&&q.far>.5&&was.firm&&!now.firm,q?.far.toFixed(1)+' м');ok('на новом месте твёрдая для машины и пешехода',q?.firm&&q.blocks&&q.still);
+  ok('картинка там же',Math.abs(now.away-q?.far)<.4&&Math.abs(now.low)<.15,(now.low*100).toFixed(1)+' см от снега');knocked.push({...to,was:was.at,end:now})
+ }
+ console.log('\nПокрышки у гаража на 60 км/ч');
+ {
+  const o=await game.run(()=>{const o=[...fragile20.items.values()].find(o=>o.kind==='tyre');for(let k=0;k<32;k++){const yaw=k*Math.PI/16,s=Math.sin(yaw),c=Math.cos(yaw);let free=true;for(let d=1.5;d<=8;d+=.7)if(solidsNear(o.x+s*d,o.z+c*d,1.3).some(b=>!b.breaks))free=false;if(free)return{x:o.x+s*6,z:o.z+c*6,yaw}}});
+  await game.run(()=>{took.length=0});await game.seat(0,{...o,speed:60/3.6});await game.run(run,0,1);const t=await game.run(()=>took),lost=t.reduce((s,q)=>s+q[1],0);
+  ok('вся куча отнимает до 1 км/ч, а не каждая покрышка',t.length>3&&lost<=1,t.length+' сбито, '+lost.toFixed(2)+' км/ч')
+ }
 
  console.log('\nВозврат');
  {

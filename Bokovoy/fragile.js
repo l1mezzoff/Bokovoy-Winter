@@ -36,6 +36,8 @@ const {boxBox,boxRound}=typeof module==='object'?require('./impact.js'):carImpac
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,hyp=Math.hypot,G=9.81;
 // Сбитое лежит столько, мс, и встаёт на место, когда туда никто не смотрит. Перезапуск игры чинит всё: записи не сохраняются.
 const LIFE=300000;
+// Быстрее этого, м/с, лавку, прижатую к стене, ломает.
+const CRUSH=3.5;
 // loss — [удар, км/ч; потеря, км/ч] для машины 1300 кг, между строками плавно, тяжёлая теряет меньше. turn — какая доля разворота
 // от удара сбоку достаётся машине: лёгкое её почти не крутит. from — медленнее этого, км/ч, предмет стоит как стена.
 // bend — медленнее этого, км/ч, гнётся и остаётся на месте, быстрее срезается. far — как далеко отлетает, hop — как высоко
@@ -123,9 +125,11 @@ function glide(r,t){
  const T=r.way?2*r.way/r.v:0,k=T?clamp(1-t/T,0,1):0,e=1-k*k,dx=Math.cos(r.dir),dz=Math.sin(r.dir);
  return{x:r.x+dx*r.way*e,z:r.z+dz*r.way*e,yaw:r.yaw+r.turn*e,vx:dx*r.v*k,vz:dz*r.v*k,done:k===0}
 }
-// Поза предмета целиком, если его середина переехала в {x,z,yaw}. Стоит на снегу нижней точкой, soon — доля от прежней высоты.
+// Поза предмета целиком, если его середина переехала в {x,z,yaw}. Стоит на снегу нижней точкой: серединой или обоими концами,
+// смотря что выше. soon — доля от прежней высоты.
 function stood(o,at,ground,soon=1){
- const q=around(0,1,0,at.yaw-(o.solid.yaw||0)),m=grid(q),[cx,cy,cz]=o.shape.c,X=cx-o.x,Z=cz-o.z,y=ground(at.x,at.z)+lift(o.shape.pts,q);
+ const q=around(0,1,0,at.yaw-(o.solid.yaw||0)),m=grid(q),[cx,cy,cz]=o.shape.c,X=cx-o.x,Z=cz-o.z,{hw=0,hl=0}=o.solid,far=.8*Math.max(hw,hl),a=at.yaw+(hw<hl?Math.PI/2:0),ex=Math.cos(a)*far,ez=-Math.sin(a)*far;
+ const y=Math.max(ground(at.x,at.z),(ground(at.x+ex,at.z+ez)+ground(at.x-ex,at.z-ez))/2)+lift(o.shape.pts,q);
  return{p:[at.x+m[0]*X+m[2]*Z,cy+(y-cy)*soon,at.z+m[6]*X+m[8]*Z],q}
 }
 // На какой угол можно согнуть, чтобы верх не ушёл под снег.
@@ -262,6 +266,8 @@ function world({number,stand,take,near,height,seen,moved,park}){
   // Новая часть предмета, который строится сейчас: рисовать её через more(часть,()=>{…}), от удара она полетит сама. То, что
   // нарисовано без частей, остаётся стоять. gone — от удара пропадает: снежный ком, внутри которого спрятаны комья поменьше.
   bit(gone=false){const o=part?.of||part;if(!o)return null;const b={of:o,pieces:[],gone};(o.bits??=[]).push(b);return b},
+  // То же одной строкой: нарисовать отдельную часть. Возвращает её, чтобы потом положить на неё снег.
+  piece(draw,gone){const b=w.bit(gone);w.more(b,draw);return b},
   // Сетка mesh вливается в большую с вершины from: её куски переезжают. store — где большая сетка копит свои.
   merge(store,from,mesh){const {part,pieces}=mesh.userData;if(part)note(store,from,mesh.geometry.attributes.position.count,part);else for(const q of pieces||[])note(store,from+q.from,q.count,q.item)},
   start(roots=[]){
@@ -269,7 +275,7 @@ function world({number,stand,take,near,height,seen,moved,park}){
    // Прежнее твёрдое, которое теперь стоит по частям: участок забора из пролётов.
    for(const old of new Set(all.map(o=>o.solid.whole)))if(old)take(old);
    for(const o of all){
-    const {solid}=o;if(!solid.id){number(solid);stand(solid)}solid.breaks=(v,m,rest)=>o.jam?null:yields(o.kind,v,m,rest||o.spot?.vx!==undefined||loose(o));items.set(solid.id,o);
+    const {solid}=o;if(!solid.id){number(solid);stand(solid)}solid.breaks=(v,m,rest)=>o.jam&&!(o.bits&&v>CRUSH)?null:yields(o.kind,v,m,rest||o.spot?.vx!==undefined||loose(o));items.set(solid.id,o);
     if(solid.row){if(!rows.has(solid.row))rows.set(solid.row,[]);rows.get(solid.row).push(o)}
    }
    for(const root of roots)root.traverse(mesh=>{const {part,pieces}=mesh.userData;if(part)part.pieces.push({mesh});else for(const {item,from,count} of pieces||[])item.pieces.push({mesh,from,count})});
@@ -280,9 +286,9 @@ function world({number,stand,take,near,height,seen,moved,park}){
    const r=launch(o,h,a,now,body,o.spot);o.shape??=shapeOf(o);
    if(r.turn!==undefined){
     const k=room(o,r,near),round=x=>Math.round(x*1e3)/1e3;
-    // Ехать некуда: лавку раздавило о стену, а то, что на части не разваливается, само теперь как стена.
-    if(r.way*k<.25){if(o.bits)return w.put(launch(o,{...h,broke:99},a,now,body,o.spot));o.jam=true}
-    r.way=round(r.way*k);r.turn=round(r.turn*k);r.v=round(r.v*Math.sqrt(k))
+    // Ехать некуда: быстрый удар раздавит лавку о стену, а от медленного или без частей предмет сам теперь как стена.
+    o.jam=r.way*k<.25;if(o.jam&&o.bits&&r.v>CRUSH){o.jam=false;return w.put(launch(o,{...h,broke:99},a,now,body,o.spot))}
+    r.way=round(r.way*k);r.turn=round(r.turn*k)
    }
    else if(r.bend)r.bend=KINDS[o.kind].broad?reach(o,r):r.bend;
    else if(!KINDS[o.kind].bits)r.way=path(o,r,near);

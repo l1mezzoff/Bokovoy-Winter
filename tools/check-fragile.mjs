@@ -228,6 +228,9 @@ console.log('\nЛавку сдвигает, и она остаётся твёр�
  const wall=(z,yaw=0)=>({x:0,z,hw:6,hl:.3,top:3,yaw,kind:'wall',id:7});let into=0,n=0;
  for(const z of [-7,-7.6,-8.5,-10])for(const yaw of [0,.3])for(const off of [-1,0,.8])for(const kmh of [20,35]){const {w,item}=one(kmh,{yaw:.2},[wall(z,yaw)],{off});n++;end(w);if(item.spot&&I.boxBox(item.spot,wall(z,yaw)))into++}
  ok('упирается в стену, а не проходит в неё',!into,n+' ударов, внутри '+into);
+ // Прижатую к стене медленный толчок не ломает: она держит машину. Быстрый — раздавит.
+ const press=kmh=>{const {w,item}=one(kmh,{},[wall(-6.65)],{sec:40/kmh});end(w);return{w,item}},soft=press(8),crush=press(30);
+ ok('у стены медленный толчок держит, от быстрого ломается',!!soft.item.spot&&soft.w.list.length===2&&!crush.item.spot&&crush.w.list.length===1);
  // Машина за ней едет, лавка едет впереди. Одно и то же место они не занимают.
  let deep=0;for(const kmh of [15,30,38])for(const off of [-1.4,-.5,0,1])for(const slip of [0,.8]){const w=town(),[item]=drawn(w,[['bench',{x:0,z:-6,...B}]]),c=C.car(0),m=C.motion(),W=C.world({solids:w.near}),V=kmh/3.6,a={x:off,z:-1,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0};
   for(let t=0;t<2;t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke)w.knock(h,a,t*1000,I.bodies[0]);w.frame(t*1000);if(item.spot){const q=I.boxBox({...I.bodies[0],x:a.x,z:a.z,yaw:a.yaw},item.spot);if(q)deep=Math.max(deep,...q.P.map(p=>p.p))}}}
