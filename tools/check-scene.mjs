@@ -60,6 +60,8 @@ const cases=()=>{
 
 await withGame({w:1280,h:720},async game=>{
  await game.run(tools);await game.seat(0);await game.run('mskHour=()=>12.4');const list=await game.run(cases);
+ // Сразу после запуска кузов ещё готовится мяться, см. dents.js: на снимках вмятин бы не было.
+ for(let i=0;i<40&&!await game.run('dents.ready(auto)');i++)await game.wait(.5);
  console.log('Восемь случаев');
  for(const [i,c] of list.entries()){
   const r=await game.run((c,shots)=>{put(c);return record(6,{shots})},c,DIR?[.15,.55,1,1.6,2.4,3.4]:[],{limit:40}),on=r.log.filter(q=>q.on),shot=on.filter(q=>q.shot),seen=shot.filter(q=>q.part!==undefined);
