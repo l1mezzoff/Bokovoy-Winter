@@ -497,7 +497,10 @@ function shatter(kind,e,body){
 function frame(dt){
  const from=performance.now();for(const f of forms.values())while(f.job&&performance.now()<from+1){const {done,value}=f.job.next();if(done){if(value)f.form=value;f.job=!drilled&&value?drill(value):null;drilled||=!!value}}
  W.step(dt);follows.clear();
- for(const o of items){if(o.still>.5&&o.shown)continue;o.shown=o.still>.5;o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
+ for(const o of items){if(o.still>.5&&o.shown)continue;o.shown=o.still>.5;
+  // Слышно первые касания, потом деталь уже только катится. Звуки — в noise.js.
+  if(o.bang>1.1&&o.age-o.said>.14&&typeof crashSound==='object'){if(o.heard++<(o.m>2?4:2))crashSound.part(o.part,o.bang,o.p);o.said=o.age}
+  o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
  if(!grain)return;let any=false;
  for(const o of crumbs){if(!o||!o.on&&o.shown)continue;any=true;o.shown=!o.on;if(o.lie===null&&dt)swing(o.q,o.w[0]*dt,o.w[1]*dt,o.w[2]*dt);grain.setMatrixAt(o.id,mx.compose(v3.set(...o.p),q5.set(...o.q),one.set(...o.s)))}
  one.set(1,1,1);if(any)grain.instanceMatrix.needsUpdate=true
