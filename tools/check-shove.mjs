@@ -12,17 +12,17 @@ let q=11;const rnd=(a,b)=>a+(b-a)*((q=q*16807%2147483647)/2147483647);
 function town(more=[],o={}){
  const list=[...more],near=(x,z,r)=>list.filter(o=>Math.hypot(o.x-x,o.z-z)<r+(o.r||Math.hypot(o.hw,o.hl)));let last=100;
  const w=F.world({
-  number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
+  number:o=>Object.assign(o,{kind:o.kind||'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
   park:o=>list.push(o),near,height:()=>0,mound:(x,z)=>w.mound?.(x,z)||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  Object.assign(w,{list,near});for(const p of [].concat(o))w.add('snowcar',{x:0,z:-8,hw:.9,hl:2.2,yaw:Math.PI/2,top:1.5,kind:'car',...p});w.start();return w
 }
-// Машина i едет сюда из z=0. off — сдвиг вбок, slip — угол заноса. deep — как глубоко коробки машины и предмета входят друг
+// Машина i едет сюда из z=0, c — её повреждения, новая — целая. off — сдвиг вбок, slip — угол заноса. deep — как глубоко коробки машины и предмета входят друг
 // в друга, пока машина на колёсах; into — то же для предмета и стен.
 // clock — сколько миллисекунд идёт в мире за секунду расчёта: замедление и пауза не должны развести картинку с расчётом.
-function ride(w,i,{kmh,off=0,slip=0,sec=2.5,x=0,z=0,each,rivals=()=>[],clock=1000}){
- const c=C.car(i),m=C.motion(),W=C.world({solids:w.near,rivals}),V=kmh/3.6,a={x:x+off,z,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0},item=[...w.items.values()][0];
+function ride(w,i,{kmh,off=0,slip=0,sec=2.5,x=0,z=0,each,rivals=()=>[],clock=1000,c=C.car(i)}){
+ const m=C.motion(),W=C.world({solids:w.near,rivals}),V=kmh/3.6,a={x:x+off,z,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0},item=[...w.items.values()][0];
  const out={c,m,a,w,item,hits:[],run:false,deep:0,into:0,v:[],pushed:-1,dent:0};
  for(let t=0;t<sec;t+=DT){
   const r=C.move(c,m,a,DT,W);out.run||=!!m.run;
@@ -52,17 +52,23 @@ console.log('\nМашина мнётся, а предмет не проходи�
  const by=kmh=>[0,1,2,3,4,5,6].map(i=>ride(town(),i,{kmh})),[low,mid,fast]=[30,60,90].map(by);
  ok('перёд мнётся, и тем сильнее, чем быстрее удар',[low,mid,fast].every(r=>r.every(q=>q.dent>0&&q.c.zones.front>0))&&low.every((q,i)=>q.dent<mid[i].dent&&mid[i].dent<fast[i].dent),[low,mid,fast].map(r=>f(min(r.map(q=>q.dent))*100,0)+'–'+f(max(r.map(q=>q.dent))*100,0)).join(', ')+' см');
  ok('удар длится, а не случается за один шаг',fast.every(q=>{const k=Math.round(q.pushed/DT);return q.v[k-1]-q.v[k+1]<q.lost*.6}));
+ // Уже помятый перёд жёстче, но веса у машин прежние.
+ const worn=[0,3,6].map(i=>{const c=C.car(i);return Array.from({length:7},()=>ride(town(),i,{kmh:90,sec:1,c}).lost)});
+ ok('седьмой удар подряд без ремонта отнимает как первый',worn.every(l=>l.every(v=>Math.abs(v/l[0]-1)<.15)),worn.map(l=>f(min(l),0)+'–'+f(max(l),0)).join(', ')+' км/ч');
  const slow=[3,6].map(kmh=>ride(town([],{z:-6}),0,{kmh,sec:20/kmh}));ok('на парковочной скорости стоит как стена',slow.every(q=>!q.item.spot&&q.a.z>-4));
  // Случайные удары: сбоку, углом, в заносе, в уже едущую, у стены, рядом с ещё одной машиной.
- const all=[];for(let k=0;k<600;k++){
+ const all=[],fixed=[];for(let k=0;k<600;k++){
   const wall=k%3===1&&{x:rnd(-4,4),z:-8-rnd(2.6,9),hw:rnd(1,6),hl:.3,top:3,yaw:rnd(-.6,.6),kind:'wall',id:7},yaw=rnd(-1.6,1.6),near=k%3===2?[{},{x:rnd(-3,3),z:-8-rnd(3.4,7),yaw:rnd(-1.6,1.6)}]:{};
   const w=town(wall?[wall]:[],near.length?[{yaw},near[1]]:{yaw}),i=k%8,drift=rnd(0,1)<.5;
   if(wall&&deep(wall,[...w.items.values()][0].solid))continue;
-  all.push(ride(w,i,{kmh:rnd(20,130),off:rnd(-1.8,1.8),slip:drift?rnd(-1.5,1.5):rnd(-.15,.15),sec:2}))
+  const how={kmh:rnd(20,130),off:rnd(-1.8,1.8),slip:drift?rnd(-1.5,1.5):rnd(-.15,.15),sec:2};all.push(ride(w,i,how));
+  // Тот же удар в такую же, но неподвижную: как глубоко расчёт пускает машину в твёрдое вообще.
+  const o={x:0,z:-8,hw:.9,hl:2.2,yaw:yaw,top:1.5,kind:'car',id:101},still=[o,...wall?[wall]:[]];
+  fixed.push(ride({items:new Map([[101,{solid:o,x:o.x,z:o.z}]]),list:still,near:()=>still,knock(){},sync(){},frame(){}},i,{...how,sec:1}))
  }
- const hit=all.filter(q=>q.item.spot),over=hit.map(q=>q.deep-q.dent);
- // Коробка от угла до угла глубже, чем вмятина в середине. Столько же выходит и о неподвижную стену.
- ok('сквозь сдвинутую машина не проезжает',hit.length>400&&max(over)<.7&&over.filter(x=>x>.35).length<hit.length*.06,hit.length+' ударов, глубже вмятины на '+f(max(over)*100,0)+' см, больше 35 см — '+over.filter(x=>x>.35).length);
+ const hit=all.filter(q=>q.item.spot),past=l=>l.map(q=>q.deep-q.dent).filter(x=>x>.35),over=past(hit),limit=past(fixed);
+ // Коробка от угла до угла глубже, чем вмятина в середине.
+ ok('сквозь сдвинутую машина не проезжает',hit.length>400&&max(over)<=max(limit)&&over.length<=limit.length,hit.length+' ударов, больше 35 см за вмятину — '+over.length+', до '+f(max(over)*100,0)+' см; о неподвижную '+limit.length+', до '+f(max(limit)*100,0)+' см');
  ok('сдвинутая не входит ни в стену, ни в соседнюю',hit.every(q=>q.into<.06),'глубже всего '+f(max(hit.map(q=>q.into))*100,0)+' см');
  ok('после любого удара она одна и твёрдая',all.every(q=>q.w.list.filter(b=>b.mass).length===q.w.items.size));
 }

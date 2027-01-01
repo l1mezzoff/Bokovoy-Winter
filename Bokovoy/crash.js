@@ -688,7 +688,7 @@ function patch(s,B,M,list,n,y,max){
 // Новое смятое место. Спереди и сзади сила давит на высоте лонжеронов, ниже центра масс: нос клюёт, корма встаёт.
 // Борт держат порог, стойки и крыша сразу, поэтому там она выше и машину валит слабее.
 function dent(s,B,M,c){
- const o=c.o,n=[c.n[0],0,c.n[2]],wall=!o.r&&c.id<3e3&&Math.abs(c.n[1])<.5,d={os:[o],t:s.t,N:[...c.n],n:tmul(M,c.n),face:null,pin:c.x===undefined?null:[c.x,c.z],r:tmul(M,c.r),half:0,x:Math.max(0,-(c.raw??c.gap)),lead:Math.max(0,c.raw??c.gap),a:0,from:0,done:false};
+ const o=c.o,n=[c.n[0],0,c.n[2]],wall=!o.r&&(o.mass?broad(c,o):c.id<3e3)&&Math.abs(c.n[1])<.5,d={os:[o],t:s.t,N:[...c.n],n:tmul(M,c.n),face:null,pin:c.x===undefined?null:[c.x,c.z],r:tmul(M,c.r),half:0,x:Math.max(0,-(c.raw??c.gap)),lead:Math.max(0,c.raw??c.gap),a:0,from:0,done:false};
  if(wall){
   // Стена давит серединой пятна, которое сомнётся. Соседние дома в одну линию — одна стена.
   const q=patch(s,B,M,o.mass?[o]:s.near.filter(b=>!b.mass),n,c.r[1],.8+Math.max(0,c.sag));d.face=d.N;
@@ -762,10 +762,12 @@ const HEFT=2.8;
 // Скорость для повреждений. V здесь — та, с которой машина мнётся об уже сорванный предмет, а бьют его углом и бампером по
 // колёсам и порогу: вмятина глубже, чем от ровной стены на такой же скорости.
 const hurt=d=>d.os[0].mass?1.5:1;
+// Касание идёт всей гранью, даже если первым нашёлся угол предмета: грань к грани, а не углом в борт.
+const broad=(c,o)=>c.id<3e3||Math.max(Math.abs(c.n[0]*o.c-c.n[2]*o.s),Math.abs(c.n[0]*o.s+c.n[2]*o.c))>.99;
 function heave(s,B,W,M,{c,V,at},cs){
  const o=c.o,im=1/B.m,n=unit([c.n[0],0,c.n[2]]),vel=r=>(s.v[0]+s.w[1]*r[2]-s.w[2]*r[1])*n[0]+(s.v[2]+s.w[0]*r[1]-s.w[1]*r[0])*n[2];
  let r=c.r,half=0;const y=M[4]>.7?(B.rail-B.h)*.75:r[1];
- if(c.id<3e3&&!at){const q=patch(s,B,M,[o],n,y,.8+Math.max(0,c.sag)),v=q&&pace(o,s.p[0]+q.r[0],s.p[2]+q.r[2],n)-vel(mul(M,q.r));if(v>V*.3){r=mul(M,q.r);half=q.half;V=v}}
+ if(!at&&broad(c,o)){const q=patch(s,B,M,[o],n,y,.8+Math.max(0,c.sag)),v=q&&pace(o,s.p[0]+q.r[0],s.p[2]+q.r[2],n)-vel(mul(M,q.r));if(v>V*.3){r=mul(M,q.r);half=q.half;V=v}}
  r=[r[0],y,r[2]];
  const x=cross(r,n),turn=spinBy(M,B,x),q=o.breaks(V,B.m,false,{x:s.p[0]+r[0],z:s.p[2]+r[2],nx:n[0],nz:n[2],k:im+dot(turn,x),from:o,near:(x,z,R)=>beside(s,W,x,z,R)});if(!q)return;
  const hard=q.lost>HEFT&&!at,l=tmul(M,r),T=tow(s,o,q.r,s.t-DT),g=T.o;if(hard)T.wait=s.t+.1;
@@ -796,7 +798,7 @@ function step(s,B,W){
   const o=c.o;if(!o?.breaks||s.broke.has(o.id))continue;
   if(o.mass){const near=c=>pace(o,s.p[0]+c.r[0],s.p[2]+c.r[2],n)-dot(vel(c),n),{n}=c,V=near(c);if(V>(ram?ram.V:0)&&Math.abs(c.n[1])<.5&&c.gap<V*dt+.005&&!s.tow.some(q=>q.o===o&&q.wait>s.t)){
    // Пока металл мнётся в одном месте, предмет может развернуться и ударить другим концом.
-   const at=c.dent&&!c.dent.back&&!c.dent.done;if(!at||V-near({r:mul(M,c.dent.r)})>4)ram={c,V,at}
+   const at=s.dent.find(d=>d.os[0]===o&&!d.gone&&!d.back&&!d.done);if(!at||V-near({r:mul(M,at.r)})>(c.dent===at?4:2.5))ram={c,V,at:!!at}
   }continue}
   const V=-dot(vel(c),c.n)+(o.vx||0)*c.n[0]+(o.vz||0)*c.n[2],rest=again(s.paid,o,s.t),q=V>0&&c.gap<V*dt+.005&&o.breaks(V,B.m,rest);if(!q)continue;
   if(rest)q.lost=0;else if(o.row)s.paid[o.row]=s.t;

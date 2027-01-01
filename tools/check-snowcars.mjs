@@ -27,6 +27,15 @@ const helpers=()=>{
     if(free){out.push({k,car:(k+n)%7,x,z,yaw,slip,kmh});n++}
    }});return out
   },
+  // Ровный подъезд вдоль или поперёк с пустым местом за машиной: [сколько км/ч отнял удар, авария ли]. null — такого нет.
+  flat(k,kmh){
+   SNOW.home();const o=list[k],clear=(x,z)=>!heaps22.top(x,z)&&!isShopPoint(x,z)&&!solidsNear(x,z,.95).some(b=>b!==o.solid&&!b.breaks);let yaw=null;
+   for(let i=0;i<4&&yaw===null;i++){const a=(o.solid.yaw||0)+i*Math.PI/2,s=Math.sin(a),c=Math.cos(a);let free=true;for(let t=-6;t<9&&free;t+=.4)free=clear(o.x+s*t,o.z+c*t);if(free)yaw=a}
+   if(yaw===null)return null;const c=carDamage();c.hits.length=0;for(const e in c.zones)c.zones[e]=0;held={};motor=true;cranking=0;
+   Object.assign(state,{x:o.x+Math.sin(yaw)*7.5,z:o.z+Math.cos(yaw)*7.5,yaw,v:kmh/3.6,side:0,spin:0,steer:0});calm03();settle46();
+   let was=0,left=12,crash=false;for(let n=0;n<240&&left;n++){clock+=1000/120;if(n%2===0)prev=clock;if(!o.spot)was=Math.hypot(state.v,state.side);drive(1/120);if(n%2)fragile20.frame(prev);if(o.spot)left--;crash||=moves.stage==='crash'}
+   return left?null:[was*3.6,(was-Math.hypot(state.v,state.side))*3.6,crash]
+  },
   hit({k,x,z,yaw,slip,kmh}){
    SNOW.home();const o=list[k],V=kmh/3.6,c=carDamage(),B=carImpact.bodies[save.index],out={k,kmh,deep:0,wall:0,push:0,dent:0,broke:0};c.hits.length=0;for(const e in c.zones)c.zones[e]=0;motor=true;cranking=0;manual=false;chosen=0;held={KeyW:1};
    Object.assign(state,{x,z,yaw:yaw-slip,v:V*Math.cos(slip),side:-V*Math.sin(slip),spin:0,steer:0});calm03();settle46();
@@ -55,10 +64,14 @@ await withGame({w:640,h:360,life:300},async game=>{
   await game.run(i=>{if(!hasCar06(i))save.garage06.push(i);changeBay05(i,true)},car);
   const L=plan.filter(p=>p.car===car);for(let i=0;i<L.length;i+=8)all.push(...await game.run(l=>l.map(SNOW.hit),L.slice(i,i+8)))
  }
+ // Ещё раз вдоль или поперёк, ровно: на настоящем снегу должно выйти то же, что в check-shove.mjs.
+ await game.run(()=>changeBay05(0,true));const flat=[];for(const kmh of [30,60,90])flat.push((await game.run(v=>SNOW.list.map((_,k)=>SNOW.flat(k,v)),kmh)).filter(Boolean));
  const met=all.filter(r=>r.met),went=all.filter(r=>r.push>.05),over=met.map(r=>r.deep-r.dent);
  console.log('Машины под снегом на своих местах');
  ok('их 24, и к каждой есть подъезд',n===24&&new Set(plan.map(p=>p.k)).size===24,all.length+' ударов, задели '+met.length);
  ok('каждая сдвигается',new Set(went.map(r=>r.k)).size===24,'от '+f(Math.min(...went.map(r=>r.push)))+' до '+f(max(went.map(r=>r.push)))+' м');
+ ok('ровный удар отнимает около половины скорости',flat.every(l=>l.length>12&&l.every(([v,lost])=>Math.abs(lost/v-.5)<.13)),flat.map(l=>l.length+': '+f(Math.min(...l.map(q=>q[1])),0)+'–'+f(max(l.map(q=>q[1])),0)).join(', ')+' км/ч');
+ ok('ровный удар на 30 и 60 км/ч — ещё не авария',flat.slice(0,2).flat().every(q=>!q[2]));
  ok('своя машина мнётся',went.filter(r=>r.kmh>45&&r.dent>.03).length>went.filter(r=>r.kmh>45).length*.9,'до '+f(max(met.map(r=>r.dent))*100,0)+' см');
  ok('сквозь сдвинутую машина не проезжает',max(over)<.75,'глубже вмятины на '+f(max(over)*100,0)+' см');
  ok('ни в дом, ни в забор, ни в соседнюю она не входит',max(all.map(r=>r.wall))<.15,'глубже всего '+f(max(all.map(r=>r.wall))*100,0)+' см');
