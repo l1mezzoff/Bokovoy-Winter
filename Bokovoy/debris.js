@@ -8,6 +8,7 @@
 //   debris.link(env)                         мир игры, один раз; env — см. ниже
 //   debris.follow(auto,c,i)                  каждый кадр, до frame(): машина, о которую бьются обломки; c — её повреждения, i — номер модели
 //   debris.frame(dt)                         раз в кадр; dt — сколько прожила авария, в замедлении меньше
+//   debris.seed(list)                        заранее, по частям: выбрать точки детали, пока кузов цел, чтобы отрыв ничего не стоил
 //   debris.items                             обломки: {part, m — масса, кг, p, q, v, w — место, поворот, скорость и вращение в мире,
 //                                            box — половины размеров, still — сколько лежит, с, больше .5 — уснул, bang — с какой
 //                                            скоростью ударился в этом кадре, м/с, g — группа на экране}
@@ -49,27 +50,31 @@ const kindOf=part=>KINDS[part.replace(/(FL|FR|RL|RR|F|R|L)$/,'')]||KINDS.spoiler
 const FAT=.025,STEP=.035,OUT=1;
 
 // ---------- Форма детали ----------
-// Точки на поверхности не реже cell метров. tri — по девять чисел на треугольник.
-function grains(tri,cell){
+// Точки на поверхности не реже cell метров. tri — по девять чисел на треугольник. В from — откуда точка: треугольник и место в нём.
+function grains(tri,cell,from=null){
  const lo=[9,9,9],hi=[-9,-9,-9];for(let i=0;i<tri.length;i++){const e=i%3,v=tri[i];if(v<lo[e])lo[e]=v;if(v>hi[e])hi[e]=v}
  const nx=Math.floor((hi[0]-lo[0])/cell)+2,ny=Math.floor((hi[1]-lo[1])/cell)+2,nz=Math.floor((hi[2]-lo[2])/cell)+2,used=new Uint8Array(nx*ny*nz),out=[];
- const put=(x,y,z)=>{const k=(Math.round((x-lo[0])/cell)*ny+Math.round((y-lo[1])/cell))*nz+Math.round((z-lo[2])/cell);if(!used[k]){used[k]=1;out.push(x,y,z)}};
+ const put=(x,y,z,t,u,v)=>{const k=(Math.round((x-lo[0])/cell)*ny+Math.round((y-lo[1])/cell))*nz+Math.round((z-lo[2])/cell);if(!used[k]){used[k]=1;out.push(x,y,z);if(from)from.push(t/9,u,v)}};
  for(let t=0;t<tri.length;t+=9){
   const a=tri[t],b=tri[t+1],c=tri[t+2],ux=tri[t+3]-a,uy=tri[t+4]-b,uz=tri[t+5]-c,vx=tri[t+6]-a,vy=tri[t+7]-b,vz=tri[t+8]-c;
   const n=Math.ceil(Math.sqrt(Math.max(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,(ux-vx)**2+(uy-vy)**2+(uz-vz)**2))/cell)||1;
-  for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++)put(a+(ux*i+vx*j)/n,b+(uy*i+vy*j)/n,c+(uz*i+vz*j)/n)
+  for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++)put(a+(ux*i+vx*j)/n,b+(uy*i+vy*j)/n,c+(uz*i+vz*j)/n,t,i/n,j/n)
  }
  return Float32Array.from(out)
 }
-// Из них — самые далёкие друг от друга, пока до любой точки детали не останется gap метров или не наберётся most.
-function spread(P,gap,most){
- const n=P.length/3,d=new Float32Array(n).fill(1e9),out=[];let k=0,far=-1;for(let i=0;i<n;i++){const l=P[i*3]**2+P[i*3+1]**2+P[i*3+2]**2;if(l>far){far=l;k=i}}
- while(out.length<most*3){
-  const x=P[k*3],y=P[k*3+1],z=P[k*3+2];out.push(x,y,z);far=0;
-  for(let i=0;i<n;i++){const l=(P[i*3]-x)**2+(P[i*3+1]-y)**2+(P[i*3+2]-z)**2;if(l<d[i])d[i]=l;if(d[i]>far){far=d[i];k=i}}if(far<gap*gap)break
+// Из них — самые далёкие друг от друга, пока до любой точки детали не останется gap метров или не наберётся most. Возвращает
+// номера точек. Чем раньше точка, тем она важнее: в начале списка уже есть вся деталь, только реже. wide — сколько первых
+// хватает, чтобы между ними было не больше WIDE.
+const FINE=.045,WIDE=.08;
+function spread(P,gap=FINE,most=700){
+ const n=P.length/3,d=new Float32Array(n).fill(1e9),out=[];out.wide=0;let k=0,far=-1;for(let i=0;i<n;i++){const l=P[i*3]**2+P[i*3+1]**2+P[i*3+2]**2;if(l>far){far=l;k=i}}
+ while(out.length<most){
+  const x=P[k*3],y=P[k*3+1],z=P[k*3+2];out.push(k);far=0;
+  for(let i=0;i<n;i++){const l=(P[i*3]-x)**2+(P[i*3+1]-y)**2+(P[i*3+2]-z)**2;if(l<d[i])d[i]=l;if(d[i]>far){far=d[i];k=i}}if(!out.wide&&far<WIDE*WIDE)out.wide=out.length;if(far<gap*gap)break
  }
- return Float32Array.from(out)
+ out.wide||=out.length;return out
 }
+const MANY=130,pickOf=(P,l,n=l.length)=>{const o=new Float32Array(n*3);for(let i=0;i<n;i++)for(let e=0;e<3;e++)o[i*3+e]=P[l[i]*3+e];return o};
 // Поверхность коробки: когда сетки нет.
 function crate([a,b,c]){
  const out=[];for(const [n,u,v] of [[0,1,2],[1,2,0],[2,0,1]])for(const s of [-1,1]){const h=[a,b,c],q=(i,j)=>{const p=[0,0,0];p[n]=s*h[n];p[u]=i*h[u];p[v]=j*h[v];return p};out.push(...q(-1,-1),...q(1,-1),...q(1,1),...q(-1,-1),...q(1,1),...q(-1,1))}
@@ -86,19 +91,20 @@ function* mould(list){
  low=Math.max(low,.16);const from=[-X-.1,low-.06,Z0-.1],d=[Math.max(.1,X/11),Math.max(.06,(Y-low)/22),Math.max(.1,(Z1-Z0)/50)],n=[2*X+.2,Y-low+.12,Z1-Z0+.2].map((l,e)=>Math.ceil(l/d[e])+1),names=[''];
  const S=AXIS.map(([a,b])=>{const N=n[a]*n[b];return{best:new Float32Array(N).fill(-9),next:new Float32Array(N).fill(-9),who:new Int16Array(N),whose:new Int16Array(N)}});
  const put=(p,id)=>{for(let s=0;s<5;s++){
-  const [a,b,c,k]=AXIS[s];if(s<2&&p[0]*k<0)continue;const o=S[s],q=Math.round((p[a]-from[a])/d[a])*n[b]+Math.round((p[b]-from[b])/d[b]),v=p[c]*k;
+  const X=AXIS[s],a=X[0],b=X[1],c=X[2],k=X[3];if(s<2&&p[0]*k<0)continue;const o=S[s],q=Math.round((p[a]-from[a])/d[a])*n[b]+Math.round((p[b]-from[b])/d[b]),v=p[c]*k;
   if(v>o.best[q]){if(o.who[q]!==id){o.next[q]=o.best[q];o.whose[q]=o.who[q]}o.best[q]=v;o.who[q]=id}else if(v>o.next[q]&&o.who[q]!==id){o.next[q]=v;o.whose[q]=id}
  }};
- const p=[0,0,0],all=[];for(const {part,tri} of list){let id=names.indexOf(part||'');if(id<0)id=names.push(part)-1;const G=grains(tri,.04);all.push([id,G]);for(let i=0;i<G.length;i+=3){p[0]=G[i];p[1]=G[i+1];p[2]=G[i+2];if(p[1]>=low)put(p,id)}yield}
+ const p=[0,0,0],all=[];for(const {part,tri} of list){let id=names.indexOf(part||'');if(id<0)id=names.push(part)-1;for(let at=0;at<tri.length;at+=1800){const G=grains(tri.slice(at,at+1800),.04);all.push([id,G]);for(let i=0;i<G.length;i+=3){p[0]=G[i];p[1]=G[i+1];p[2]=G[i+2];if(p[1]>=low)put(p,id)}yield}}
  // Крайняя точка клетки на наклонном листе лежит выше её середины, поэтому вместо неё берётся среднее по верхнему слою клетки.
  const sums=S.map(o=>[o.best,o.next].map(B=>({B,top:B.slice(),sum:new Float32Array(B.length),n:new Uint16Array(B.length)})));
- for(const [id,G] of all){for(let i=0;i<G.length;i+=3){if(G[i+1]<low)continue;for(let s=0;s<5;s++){const [a,b,c,k]=AXIS[s];if(s<2&&G[i]*k<0)continue;const q=Math.round((G[i+a]-from[a])/d[a])*n[b]+Math.round((G[i+b]-from[b])/d[b]),v=G[i+c]*k,m=sums[s][S[s].who[q]===id?0:1];if(v>m.top[q]-.06&&v<=m.top[q]){m.sum[q]+=v;m.n[q]++}}}yield}
+ for(const [id,G] of all){for(let i=0;i<G.length;i+=3){if(G[i+1]<low)continue;for(let s=0;s<5;s++){const X=AXIS[s],a=X[0],b=X[1],c=X[2],k=X[3];if(s<2&&G[i]*k<0)continue;const q=Math.round((G[i+a]-from[a])/d[a])*n[b]+Math.round((G[i+b]-from[b])/d[b]),v=G[i+c]*k,m=sums[s][S[s].who[q]===id?0:1];if(v>m.top[q]-.06&&v<=m.top[q]){m.sum[q]+=v;m.n[q]++}}}yield}
  for(const l of sums)for(const m of l)for(let q=0;q<m.B.length;q++)if(m.n[q])m.B[q]=m.sum[q]/m.n[q];
  // Просветы — колёсные арки, щели и край силуэта — берут значение у соседей.
- S.forEach((o,s)=>{const [a,b]=AXIS[s],A=n[a],B=n[b];
+ yield;for(const [s,o] of S.entries()){const [a,b]=AXIS[s],A=n[a],B=n[b];
   if(s<2)for(let i=0;i<A;i++){let last=-1;for(let j=0;j<B;j++)if(o.best[i*B+j]>-9){if(last>=0)for(let q=last+1;q<j;q++){const u=(q-last)/(j-last);o.best[i*B+q]=o.best[i*B+last]*(1-u)+o.best[i*B+j]*u}last=j}}
   for(let pass=0;pass<2;pass++){const old=o.best.slice();for(let i=0;i<A;i++)for(let j=0;j<B;j++)if(old[i*B+j]===-9){let m=-9;for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]])if(i+x>=0&&i+x<A&&j+y>=0&&j+y<B)m=Math.max(m,old[(i+x)*B+j+y]);o.best[i*B+j]=m}}
- });
+  yield
+ }
  return{X:X+.02,low,top:Y+.03,z0:Z0-.03,z1:Z1+.03,from,d,n,S,names,mid:[0,(low+Y)/2,(Z0+Z1)/2],reach:hyp(X,(Y-low)/2,(Z1-Z0)/2)}
 }
 const finish=job=>{for(;;){const {done,value}=job.next();if(done)return value}};
@@ -107,7 +113,8 @@ const finish=job=>{for(;;){const {done,value}=job.next();if(done)return value}};
 const COVER=.006,WORK=900;
 function beaten(H,c){
  const hits=c?.hits||[],lost=c?.lost||[];
- if(!H.job){if(H.n===hits.length&&H.last===hits.at(-1)&&H.lost===lost.length)return false;if(H.n>hits.length||H.n&&hits[H.n-1]!==H.last){H.P=null;H.n=0}H.job=beat(H,hits,lost)}
+ if(!H.job){if(H.n===hits.length&&H.last===hits.at(-1)&&H.lost===lost.length)return false;if(H.n>hits.length||H.n&&hits[H.n-1]!==H.last){H.P=null;H.n=0}H.job=beat(H,hits,lost);if(H.A){H.wait=2;return false}}
+ if(H.wait-->0)return false;
  if(!H.job.next().done)return false;H.job=null;return true
 }
 function* beat(H,hits,lost){
@@ -206,15 +213,17 @@ function settle(o){
 const DRY={height:()=>0,soft:()=>0,solids:()=>[],moving:()=>[],seen:()=>false};
 function world(env={}){
  env={...DRY,...env};const items=[],crumbs=[],cars=new Map();let time=0;
- // Деталь: p и q — оси, в которых заданы её треугольники tri; без них деталь — коробка box. car — машина, с которой она слетела.
- function add({part,m=1,p,q=[0,0,0,1],v=[0,0,0],w=[0,0,0],tri,box,car=null}){
-  const G=grains(tri||crate(box),.035),n=G.length/3,c=[0,0,0],C=new Float64Array(9),half=[0,0,0];for(let i=0;i<G.length;i++)c[i%3]+=G[i]/n;
+ // Деталь: p и q — оси, в которых заданы её треугольники tri; без них деталь — коробка box. Вместо треугольников можно дать
+ // готовые точки: fine — частые, pts — редкие. car — машина, с которой она слетела.
+ function add({part,m=1,p,q=[0,0,0,1],v=[0,0,0],w=[0,0,0],tri,box,pts,fine,car=null}){
+  if(!fine){const G=grains(tri||crate(box),.035),l=spread(G);fine=pickOf(G,l);pts=pickOf(G,l,Math.min(MANY,l.wide))}
+  const G=fine,n=G.length/3,c=[0,0,0],C=new Float64Array(9),half=[0,0,0];for(let i=0;i<G.length;i++)c[i%3]+=G[i]/n;
   let reach=0;for(let i=0;i<G.length;i+=3){let l=0;for(let e=0;e<3;e++){const d=G[i+e]-=c[e];half[e]=Math.max(half[e],Math.abs(d));l+=d*d}for(let e=0;e<9;e++)C[e]+=G[i+(e/3|0)]*G[i+e%3]/n;reach=Math.max(reach,l)}
   const t=C[0]+C[4]+C[8],I=C.map((v,e)=>(e%4?0:t+.0015)-v);
-  const few=spread(G,.08,130),base=Math.min(few.length/3,part.startsWith('wheel')?80:46),K=kindOf(part),a=half.map((_,e)=>.75*K.air*4*half[(e+1)%3]*half[(e+2)%3]/m);
+  for(let i=0;i<pts.length;i++)pts[i]-=c[i%3];const few=pts,base=Math.min(few.length/3,part.startsWith('wheel')?80:46),K=kindOf(part),a=half.map((_,e)=>.75*K.air*4*half[(e+1)%3]*half[(e+2)%3]/m);
   const o={part,m,p:[...p],q:[...q],v:[...v],w:[...w],box:half.map(x=>Math.max(.015,x)),mid:c,still:0,age:0,bang:0,
-   I,inv:invert(I),reach:Math.sqrt(reach),K,drag:a,pts:few,few:base*3,fine:spread(G,.045,700),r:new Float32Array(few.length),R:new Float64Array(9),J:new Float64Array(9),
-   al:new Float32Array(few.length/3).fill(car?9:0),car,on:null,near:null,nx:0,nz:0,nt:-9,land:null,home:null,mark:[...p,...q],long:[...p,...q],since:time,loose:0};
+   I,inv:invert(I),reach:Math.sqrt(reach),K,drag:a,pts:few,few:base*3,fine,r:new Float32Array(few.length),R:new Float64Array(9),J:new Float64Array(9),
+   al:new Float32Array(few.length/3).fill(car?9:0),car,on:null,near:null,nx:0,nz:0,nt:-9,land:null,home:null,mark:[...p,...q],long:[...p,...q],since:time,loose:0,grip:0};
   // Колесо касается земли ободом, а не точками, иначе подпрыгивало бы на них. Ось — та, вдоль которой оно тоньше всего.
   if(part.startsWith('wheel')){let a=[1,.1,.1];for(let k=0;k<50;k++){times(I,...a,a);const l=hyp(...a);a=a.map(v=>v/l)}let wide=0,R=0;for(let i=0;i<G.length;i+=3){const d=G[i]*a[0]+G[i+1]*a[1]+G[i+2]*a[2];wide=Math.max(wide,Math.abs(d));R=Math.max(R,Math.sqrt(Math.max(0,G[i]**2+G[i+1]**2+G[i+2]**2-d*d)))}o.axle=a;o.wide=wide;o.rim=R}
   pose(o);const {R}=o;for(let e=0;e<3;e++)o.p[e]+=R[e*3]*c[0]+R[e*3+1]*c[1]+R[e*3+2]*c[2];o.mark=[...o.p,...o.q];
@@ -294,6 +303,7 @@ function world(env={}){
   }
  }
  // ---------- Один кадр детали ----------
+ const nip=[0,0,0];
  function live(o,dt){
   const {p,q,v,w,K,pts,al}=o,near=[];for(const H of cars.values()){const d=hyp(p[0]-H.at[0],p[1]-H.at[1],p[2]-H.at[2]),r=H.form.reach+o.reach+.3;if(d<r+(hyp(...v)+hyp(...H.v))*dt)near.push(H)}
   const fast=hyp(...v)+hyp(...w)*o.reach;let L=around(o);const close=fast*dt+o.reach+.1;let hard=L.some(b=>gapTo(b,p[0],p[2])<close+(b.vx!==undefined?.3:0));
@@ -306,15 +316,16 @@ function world(env={}){
   for(let s=0;s<n;s++){
    const left=dt-(s+1)*h;o.age+=h;
    // Вес и воздух: лист тормозит плашмя и режет воздух ребром.
-   v[1]-=9.81*h;{const {R,drag}=o;for(let e=0;e<3;e++){const u=v[0]*R[e]+v[1]*R[3+e]+v[2]*R[6+e],f=-u*Math.min(.5,drag[e]*Math.abs(u)*h);v[0]+=f*R[e];v[1]+=f*R[3+e];v[2]+=f*R[6+e]}}
+   // Зажатую между машиной и твёрдым держит трение: она не сползает.
+   if(o.grip-->0&&hyp(...v)<1){const k=Math.exp(-18*h);for(let e=0;e<3;e++){v[e]*=k;w[e]*=k}}else v[1]-=9.81*h;{const {R,drag}=o;for(let e=0;e<3;e++){const u=v[0]*R[e]+v[1]*R[3+e]+v[2]*R[6+e],f=-u*Math.min(.5,drag[e]*Math.abs(u)*h);v[0]+=f*R[e];v[1]+=f*R[3+e];v[2]+=f*R[6+e]}}
    const spin=Math.exp(-.35*h);w[0]*=spin;w[1]*=spin;w[2]*=spin;
    // Что трогает деталь сейчас.
-   cn=bn=0;const {r}=o;let wet=0,base=0;L=around(o);const G=ground(o);
+   cn=bn=0;nip.fill(0);const {r}=o;let wet=0,base=0;L=around(o);const G=ground(o);
    if(p[1]-o.reach<G.top+.02){const r=soles(o),n=Math.min(o.few,r.length);for(let i=0;i<n;i+=3){floor(G,p[0]+r[i],p[2]+r[i+2]);const y=p[1]+r[i+1],d=S.h-S.s*K.sink-y;if(y<S.h)wet++;if(d>-.004){const l=1/Math.sqrt(1+S.gx*S.gx+S.gz*S.gz);N[0]=-S.gx*l;N[1]=l;N[2]=-S.gz*l;put(r[i],r[i+1],r[i+2],d*l+.004)}}
     if(bn){still();meet(o,5,K.e*.6,.42,still);base=cn}}
    for(const H of near){for(let i=0;i<r.length;i+=3){const d=hull(H,p[0]+r[i],p[1]+r[i+1],p[2]+r[i+2],left+h,LIFT)-(o.car===H.key?al[i/3]:0);if(d>0)put(r[i],r[i+1],r[i+2],d)}
-    if(bn){meet(o,4,K.e,.35,(x,y,z)=>ride(H,p[0]+x,p[1]+y,p[2]+z));o.on=H.key;touched|=2}}
-   for(const b of L){if(gapTo(b,p[0],p[2])>o.reach+FAT+.01)continue;brush(o,b,FAT+.006);if(bn){meet(o,4,K.e*.8,.45,()=>{U[0]=b.vx||0;U[1]=0;U[2]=b.vz||0});touched|=4}}
+    if(bn){for(let e=0;e<3;e++)nip[e]=B[3+e];meet(o,4,K.e,.35,(x,y,z)=>ride(H,p[0]+x,p[1]+y,p[2]+z));o.on=H.key;touched|=2}}
+   for(const b of L){if(gapTo(b,p[0],p[2])>o.reach+FAT+.01)continue;brush(o,b,FAT+.006);if(bn){if(nip[0]*B[3]+nip[1]*B[4]+nip[2]*B[5]<-.4)o.grip=8;meet(o,4,K.e*.8,.45,()=>{U[0]=b.vx||0;U[1]=0;U[2]=b.vz||0});touched|=4}}
    if(cn)settle(o);if(base)touched|=1;
    // Рыхлый снег тормозит всё, что в нём, плотный не даёт долго катиться.
    if(wet){const roll=o.up,k=roll?.5:wet/(o.few/3),a=Math.exp(-(roll?.35:1.6)*Math.min(1,k*2)*h),b=Math.exp(-(roll?.5:3.5)*Math.min(1,k*2+.25)*h);v[0]*=a;v[2]*=a;w[0]*=b;w[1]*=b;w[2]*=b}
@@ -405,31 +416,57 @@ function facets(g,m,from=0,to=1/0){
  const P=g.attributes.position,ix=g.index?.array,n=Math.min(to,ix?ix.length:P.count),out=new Float32Array(Math.max(0,n-from)*3);
  for(let q=from,k=0;q<n;q++){v3.fromBufferAttribute(P,ix?ix[q]:q).applyMatrix4(m);out[k++]=v3.x;out[k++]=v3.y;out[k++]=v3.z}return out
 }
+// Точки деталей выбираются заранее, на целом кузове: в миг отрыва остаётся узнать, где они теперь. Записаны они при списке
+// треугольников сетки: номер треугольника, место в нём и очередь. list — сетки одной детали: [{index, P — точки целого кузова}].
+const seeds=new WeakMap();
+function* seed(list){
+ if(list.every(o=>seeds.has(o.index)))return;const all=new Float32Array(list.reduce((a,o)=>a+o.index.count,0)*3),from=[];let at=0;
+ for(const o of list){o.first=at/9;for(const v of o.index.array)for(let e=0;e<3;e++)all[at++]=o.P[v*3+e]}yield;
+ const G=grains(all,.035,from);yield;const l=spread(G);for(const o of list)seeds.set(o.index,o.out=[]);
+ l.forEach((k,rank)=>{const t=from[k*3];let o=list[0];for(const q of list)if(t>=q.first)o=q;o.out.push({t:t-o.first,u:from[k*3+1],v:from[k*3+2],rank,few:rank<Math.min(MANY,l.wide)})})
+}
+// Где эти точки на сетке g сейчас, в осях матрицы m. turn — какая по счёту часть детали: номер держится на бампере.
+function sown(g,index,m,turn,out){
+ const P=g.attributes.position,ix=g.index.array;for(const {t,u,v,rank,few} of seeds.get(index)){const p=[0,0,0];[1-u-v,u,v].forEach((k,e)=>{const a=ix[t*3+e];p[0]+=P.getX(a)*k;p[1]+=P.getY(a)*k;p[2]+=P.getZ(a)*k});v3.set(...p).applyMatrix4(m);out.push({x:v3.x,y:v3.y,z:v3.z,rank:rank+turn*1e4,few})}
+}
 function add({part,m,event:e,body,meshes}){
  // Сетки переводятся в оси кузова: в них расчёт берёт форму, середину и вес.
- const list=meshes.map(o=>({...o,geometry:slim(o.geometry)})),tris=[];inv.copy(body).invert();for(const o of list)tris.push(facets(o.geometry,o.local=new T.Matrix4().multiplyMatrices(inv,o.matrix)));
- const tri=new Float32Array(tris.reduce((a,t)=>a+t.length,0));let at=0;for(const t of tris){tri.set(t,at);at+=t.length}
+ const list=meshes.map(o=>({...o,index:o.geometry.index,geometry:slim(o.geometry)})),shape={};inv.copy(body).invert();for(const o of list)o.local=new T.Matrix4().multiplyMatrices(inv,o.matrix);
+ if(list.every(o=>seeds.has(o.index))){const l=[];for(const o of list)sown(o.geometry,o.index,o.local,o.turn||0,l);l.sort((a,b)=>a.rank-b.rank);const row=l=>Float32Array.from(l.flatMap(o=>[o.x,o.y,o.z]));shape.fine=row(l);shape.pts=row(l.filter(o=>o.few))}
+ else{const tris=list.map(o=>facets(o.geometry,o.local)),tri=shape.tri=new Float32Array(tris.reduce((a,t)=>a+t.length,0));let at=0;for(const t of tris){tri.set(t,at);at+=t.length}}
  const g=new T.Group(),car=[...follows].find(a=>a.body.matrixWorld===body)||null;
- const o=W.add({part,m,tri,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.said=o.heard=0;
+ const o=W.add({part,m,...shape,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.said=o.heard=0;
  for(const q of list){const s=new T.Mesh(q.geometry,q.material);s.name=q.name;s.castShadow=q.castShadow;s.renderOrder=q.renderOrder;s.matrixAutoUpdate=false;s.matrix.copy(q.local).premultiply(mx.makeTranslation(-o.mid[0],-o.mid[1],-o.mid[2]));q.geometry.computeBoundingSphere();g.add(s)}
  g.name='debris';g.position.set(...o.p);g.quaternion.set(...o.q);scene.add(g);return o
 }
 
 // ---------- Машины ----------
 // Форма кузова снимается один раз на модель и по частям, пока машина стоит или едет без аварий: к первому удару она готова.
-const forms=new Map(),follows=new Set(),OWN=/^(plateF|plateR|kitF|kitR|sillL|sillR|fins|wing|cabin)$/;
+let drilled=false;const forms=new Map(),follows=new Set(),OWN=/^(plateF|plateR|kitF|kitR|sillL|sillR|fins|wing|cabin)$/;
 function* metal(auto,i){
  const list=[],piece=carParts.cars[i]?.piece,pack=sedanPacks[i];yield;
  if(pack){
   // У машин из sedans-data.js известны панели, поэтому карта знает, где чья деталь. Обвес, номера и салон ей не нужны.
   for(const [p,k,nv,ni,off] of pack.rows){if(p>18&&p!==20)continue;const B=sedanBytes[i],v=new Int16Array(B,off,nv*3),ix=new Uint16Array(B,off+nv*9+(nv&1),ni);
-   for(let from=0;from<ni;from+=3000){const sets=new Map();for(let q=from;q<Math.min(ni,from+3000);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*1e-4,v[a+1]*1e-4,v[a+2]*1e-4)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
+   for(let from=0;from<ni;from+=1500){const sets=new Map();for(let q=from;q<Math.min(ni,from+1500);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*1e-4,v[a+1]*1e-4,v[a+2]*1e-4)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
  }else{
   auto.body.updateWorldMatrix(true,true);const skip=new Set([auto.driver,...auto.halos||[]]),all=[];(function walk(g){if(skip.has(g)||OWN.test(g.userData.detail)||!g.visible)return;if(g.isMesh&&!g.isInstancedMesh&&g.geometry.attributes.position)all.push(g);g.children.forEach(walk)})(auto.body);
   const back=auto.body.matrixWorld.clone().invert(),own=all.map(g=>[g.geometry,new T.Matrix4().multiplyMatrices(back,g.matrixWorld)]);
   for(const [g,m] of own){const n=g.index?g.index.count:g.attributes.position.count;for(let from=0;from<n;from+=6000){list.push({part:'',tri:facets(g,m,from,from+6000)});yield}}
  }
  return list.length?yield* mould(list):null
+}
+// Первый отрыв не должен ждать, пока браузер разгонит расчёт: в свободное время он прогоняется в отдельном мире. Начинает
+// с мелочи: неразогнанный расчёт в десятки раз медленнее, и большая деталь задержала бы кадр.
+function* drill(form){
+ const c=crash.car(0),solid=[{x:0,z:0,r:.2,c:1,s:0,top:5},{x:3,z:0,hw:1,hl:.5,c:.8,s:.6,top:3}],D=world({solids:()=>solid}),M=new T.Matrix4();yield;
+ for(const [size,speed] of [[.1,12],[.1,13],[.25,14],[.5,15]]){
+  crash.hit(c,{p:[.2,.5,-2.2],dir:[0,0,1],kind:'tree',r:.2,speed,panel:-1});yield;
+  for(let t=0;t<80;t++){
+   if(t%20===0){D.add({part:'hood',m:9,box:[size,size*.1,size*.6],p:[t*.03-.4,.6,.8+size],v:[0,1,-9],w:[1,2,3],car:1});for(let i=0;i<3;i++)D.chip({p:[i*.5,.6,1],v:[0,1,-9]});yield}
+   D.follow(1,{form,c,M:M.makeTranslation(0,0,3-Math.min(t,20)*.04).elements});D.step(1/60);yield}
+  D.empty()
+ }
 }
 // Машина auto с повреждениями c и номером модели i стоит здесь. Звать каждый кадр до frame(): о том, кого не назвали, обломки забудут.
 function follow(auto,c,i){
@@ -455,15 +492,15 @@ function shatter(kind,e,body){
  m.instanceColor.needsUpdate=true
 }
 function frame(dt){
- const from=performance.now();for(const f of forms.values())while(f.job&&performance.now()<from+1){const {done,value}=f.job.next();if(done){f.form=value;f.job=null}}
+ const from=performance.now();for(const f of forms.values())while(f.job&&performance.now()<from+1){const {done,value}=f.job.next();if(done){if(value)f.form=value;f.job=!drilled&&value?drill(value):null;drilled||=!!value}}
  W.step(dt);follows.clear();
  for(const o of items){if(o.still>.5&&o.shown)continue;o.shown=o.still>.5;o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
  if(!grain)return;let any=false;
  for(const o of crumbs){if(!o||!o.on&&o.shown)continue;any=true;o.shown=!o.on;if(o.lie===null&&dt)swing(o.q,o.w[0]*dt,o.w[1]*dt,o.w[2]*dt);grain.setMatrixAt(o.id,mx.compose(v3.set(...o.p),q5.set(...o.q),one.set(...o.s)))}
  one.set(1,1,1);if(any)grain.instanceMatrix.needsUpdate=true
 }
-// env — как в world(): мир игры. Связать один раз, до первого кадра. ready — снята ли форма кузова модели i.
-return{world,mould,finish,add,shatter,follow,frame,models,items,stir:W.stir,ready:i=>!!forms.get(i)?.form,link:env=>{Object.assign(W.env,env)},
+// env — как в world(): мир игры. Связать один раз, до первого кадра. ready — готовы ли обломки к аварии машины i.
+return{world,mould,finish,add,shatter,follow,frame,models,items,seed,stir:W.stir,ready:i=>{const f=forms.get(i);return!!f?.form&&!f.job},link:env=>{Object.assign(W.env,env)},
  clear(){W.empty();if(grain){mx.makeScale(0,0,0);for(let i=0;i<CHIPS;i++)grain.setMatrixAt(i,mx);grain.instanceMatrix.needsUpdate=true}}}
 })();
 if(typeof module==='object')module.exports=debris;
