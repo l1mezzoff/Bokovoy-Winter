@@ -5,6 +5,7 @@
 //                             kit — мотор и балки под кузовом. Металл сам догоняет список c.hits
 //   dents.frame(dt,now,calm,gpu)  раз в кадр: движение металла и подготовка в фоне, по нескольку миллисекунд
 //   dents.release(auto)       машину убирают
+//   dents.waiting(auto)       помята ещё до запуска, но вмятин пока не видно: в меню такую машину не показываем
 //   dents.mend(auto,k)        ремонт: k — сколько сделано, 0…1; 0 — передумали, всё как было. Возвращает, сколько деталей уже встало.
 // Кузов готовится заранее: сетка режется ровно, и к ней привязывается всё, что держится на листах. До первого удара
 // видна обычная машина. Верхняя половина файла обходится без three.js, поэтому проверяется в Node: tools/check-dents.mjs.
@@ -684,24 +685,26 @@ class Look{
 
 // Сколько миллисекунд кадра отдаётся работе: в пути и пока машина стоит. Когда на экране ждут новую вмятину, работа идёт,
 // пока кадру не исполнится HURRY: в кадре удара время нужно и расчёту. Что не успело, доделает следующий кадр.
-const SPARE=4,IDLE=8,HURRY=30;
+// WAIT — сразу после запуска, пока побитой машины в меню ещё не видно.
+const SPARE=4,IDLE=8,HURRY=30,WAIT=24;
 function show(auto,c,m=null,kit=null){
  if(!CARS[c.i]||!auto.lamp||!sedanPacks[c.i])return;let L=looks.get(auto);
  if(L&&(L.c!==c||L.kit!==kit)){L.release();L=null}
  if(!L){looks.set(auto,L=new Look(auto,c,kit));
-  // Мятая машина появляется сразу мятой: её перекрасили, сменили обвес или игру запустили заново. Во втором случае металл
-  // считается с нуля, это до трёх секунд ожидания вместо целой машины, которая мнётся на глазах.
-  if(metals.has(c)||c.hits.length){while(!L.ready)L.job.next();if(c.hits.length){L.job=null;L.linked=true;L.follow();while(L.job)if(L.job.next().done)L.job=null}}}
+  // Мятую машину перекрасили или сменили обвес: металл готов, новая копия нужна сразу.
+  if(metals.has(c))while(!L.ready)L.job.next()}
  L.m=m;L.follow()
 }
 // now — начало кадра, calm — машина стоит: можно готовиться быстрее, gpu — сборка шейдеров игры (shaders03).
 function frame(dt,now,calm,gpu){
- const all=[...looks.values()],due=all.filter(L=>L.job&&L.c.hits.length),from=performance.now(),end=due.length?Math.max(now+HURRY,from+IDLE):from+(calm?IDLE:SPARE);
+ const all=[...looks.values()],due=all.filter(L=>L.job&&L.c.hits.length),from=performance.now(),end=due.length?Math.max(now+HURRY,from+(calm&&due.some(L=>L.quiet)?WAIT:IDLE)):from+(calm?IDLE:SPARE);
  for(const L of due.length?due:all)while(L.job&&performance.now()<end)if(L.job.next().done)L.job=null;
  for(const L of all)if(!L.primed)L.link(gpu,end);
  const able=!due.length&&drilled!==true&&all.find(L=>L.ready);if(able){drilled??=drill(able);while(drilled!==true&&performance.now()<end)if(drilled.next().done)drilled=true}
  for(const L of all)L.step(dt)
 }
+// Повреждения из сохранения ещё готовятся, это несколько секунд после запуска: на экране пока целая машина.
+const waiting=auto=>{const L=looks.get(auto);return !!L&&L.quiet&&!L.shown&&L.c.hits.length>0};
 const mend=(auto,k)=>looks.get(auto)?.mend(k)||0;
 // Машину убирают с экрана. Её металл остаётся: повреждения принадлежат самой машине.
 const release=auto=>looks.get(auto)?.release();
@@ -729,7 +732,7 @@ function squeeze(L){
  if(!man)return;if(!g){man.position.set(0,0,0);man.rotation.set(0,0,0);return}
  man.rotation.set(-g.a*.55,0,g.a*.8*k);const hip=new T.Vector3(0,.72,0);man.position.copy(hip).sub(hip.clone().applyEuler(man.rotation)).add(hip.set(-k*side,-sit,0))
 }
-return{show,frame,release,ready,mend,warm,bonnet,duck,
+return{show,frame,release,ready,waiting,mend,warm,bonnet,duck,
  // Для parts.js: шум для шейдеров и материал, который рисуется чуть дальше, чем лежит.
  kit:{GLSL,behind},
  // Без экрана, для проверок: заготовка модели и металл одной машины.

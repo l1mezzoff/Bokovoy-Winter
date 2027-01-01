@@ -5357,7 +5357,7 @@ const ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z);
 function dents03(dt,now){
  if(!truckMode){const c=wear11(save.index);auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null);
   carWheels.show(auto,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked);stationary05.root.visible=active||!dents.waiting(stationary05)}
  dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07);carWheels.frame(dt,shaders03);ailing10();keep11(dt)
 }
 // О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
@@ -6268,7 +6268,7 @@ const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(dt);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);repair11(dt);const cockpit=active&&!walking&&view===1;
-irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
+irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(active?project:!dents.waiting(auto));
 doorTick10(dt);
 const shopInside=indoors10();
 room12.intensity=(1-day12.value)*(shopInside?12:0);
