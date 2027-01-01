@@ -267,9 +267,9 @@ lights(){
   G[at*4+8]=tint.r;G[at*4+9]=tint.g;G[at*4+10]=tint.b
  };
  // Без одной фары свет остаётся с её стороны: пара сходится к той, что цела. Задние фонари гаснут так же.
- const pair=(at,x,y,z,yaw,lift,tint,q)=>{const {L,R}=q||{L:1,R:1},k=L+R,one=(R-L)/(k||1)*.6;beam(at,x+Math.cos(yaw)*one,y,z-Math.sin(yaw)*one,yaw,2.12,.6-Math.abs(one),lift*k/2,tint)};
- const big=big73(),o=mine73(),here=truckMode||project||!active,lift=here?o.lift:0,back=!big&&o.lamps?(o.lamps.tailL+o.lamps.tailR)/2:1;
- if(big)beam(7,state.x,1.19+snowH,state.z,state.yaw,3.75,.98,lift,snowU.headTint.value);else pair(7,state.x,.66+snowH,state.z,state.yaw,lift,snowU.headTint.value,o.lamps);
+ const pair=(at,x,y,z,yaw,lift,tint,q,nose=2.12,half=.6)=>{const {L,R}=q||{L:1,R:1},k=L+R,one=(R-L)/(k||1)*half;beam(at,x+Math.cos(yaw)*one,y,z-Math.sin(yaw)*one,yaw,nose,half-Math.abs(one),lift*k/2,tint)};
+ const big=big73(),o=mine73(),here=truckMode||project||!active,lift=here?o.lift:0,back=o.lamps?(o.lamps.tailL+o.lamps.tailR)/2:1;
+ if(big)pair(7,state.x,1.19+snowH,state.z,state.yaw,lift,snowU.headTint.value,o.lamps,3.75,.98);else pair(7,state.x,.66+snowH,state.z,state.yaw,lift,snowU.headTint.value,o.lamps);
  ground.tail.value=(.2*lift+.6*snowU.braking.value)*(.05+.95*red)*(here?back:0);
  let best=null,d=1/0;
  for(const p of guests.values()){const q=(p.x-cam.position.x)**2+(p.z-cam.position.z)**2;if(p.auto.lift>.02&&q<d){d=q;best=p}}

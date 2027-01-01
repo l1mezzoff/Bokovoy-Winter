@@ -2917,37 +2917,23 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  const sides=[o.lamps?.L??1,o.lamps?.R??1];o.halos.forEach((h,i)=>h.visible=o.lift>.76&&sides[i%2]>0);
  illuminate(o);if(o.lamps)o.halos.forEach((h,i)=>h.material.opacity*=sides[i%2]);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
 function collision(x,z,r){if(mc20Blocked(x,z,r))return true;const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(village.blocks(x,z,r))return true;if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
-const freight10=group(scene),hull10=group(freight10),tires10=[],lamps10=[],coal10=0x202935;
+const freight10=group(scene),hull10=group(freight10),tires10=[],lamps10=[],coal10=0x202935,tail10=lit(0xff3420);
 function truck10(){
- let b=(...a)=>box(hull10,...a),red=0xb83829;
- b(coal10,0,.68,0,2.25,.4,7.27);
- curvedBox(hull10,red,0,1.79,-2.62,2.42,2.25,2.16,.14);
- curvedBox(hull10,0x293d4b,0,2.2,-2.64,2.44,1,2.17,.094);
- b(0x151f26,0,1.27,-3.713,1.54,.59,.09);
- for(let i=0;i<5;i++)b(0x8e9fa8,0,1.04+i*.115,-3.767,1.49,.033,.02);
- b(0xced6db,0,2.12,1.19,2.49,2.63,5.25);
- b(0x324760,0,2,3.825,2.45,2.42,.09);
- b(0xff9439,0,1.29,3.884,2.45,.086,.04);
- b(0x151e2a,0,.55,3.79,2.46,.17,.22);
- b(0x151e2a,0,.57,-3.63,2.44,.27,.25);
+ // Части кузова лежат в lorry.js: по ним же собирается мятая копия. Имя сетки — отделка.
+ for(const [name,color,at,size,r] of lorryShape.BOXES){const c=name==='lamp'?tail10:color;(r?curvedBox(hull10,c,...at,...size,r):box(hull10,c,...at,...size)).name=name}
  for(let s of [-1,1]){
-  b(0xf6f2de,s*.98,1.19,-3.724,.36,.25,.06);lamps10.push(glow(hull10,s*.98,1.19,-3.8,1.2,0xffefd6));
-  b(coal10,s*1.35,2.44,-3.38,.38,.062,.07);b(coal10,s*1.5,2.21,-3.39,.14,.48,.21);
-  b(red,s*1.19,2.12,-3.58,.08,1.15,.095);
-  b(0x374963,s*1.25,2.07,1.19,.03,1.06,5.24);
-  b(0xef8929,s*1.25,1.44,1.19,.038,.12,5.24);
-  b(lit(0xff3420),s*.918,.779,3.847,.51,.19,.09);
-  for(let k of [.075,1.118])b(0x96a3b2,k*s,1.99,3.914,.037,2.32,.036);
+  lamps10.push(glow(hull10,s*.98,1.19,-3.8,1.2,0xffefd6));
   for(let z of [-2.49,1.72,2.84]){
    const g=group(freight10,s*1.066,.495,z),wheel=group(g);
    for(let [r,c,w] of [[.498,0x171b21,.408],[.321,0x818e9a,.425],[.18,coal10,.446],[.113,0x99a6ae,.46]])tube(wheel,c,0,0,0,r,w,disk).rotation.z=pi/2;
    tires10.push({mount:g,wheel,a:z<0?-1:.5})
   }
  }
- sign(hull10,'СЕВЕР',0,2.48,3.949,1.97,.545,'#30445b','#fff5dc');
- sign(hull10,'ГРУЗОВЫЕ ЛИНИИ',0,2.02,3.948,1.78,.245,'#30445b','#ffad54');
- sign(hull10,'Т 500 КА',0,.78,3.914,.63,.163,'#ece8dc','#1c2933');
- for(let s of [-1,1])sign(hull10,'СЕВЕР',s*1.278,2.05,1.21,3.3,.855,'#324760','#fff6df',s*pi/2);
+ const word=(...a)=>{sign(hull10,...a).userData.detail='sign'};
+ word('СЕВЕР',0,2.48,3.949,1.97,.545,'#30445b','#fff5dc');
+ word('ГРУЗОВЫЕ ЛИНИИ',0,2.02,3.948,1.78,.245,'#30445b','#ffad54');
+ word('Т 500 КА',0,.78,3.914,.63,.163,'#ece8dc','#1c2933');
+ for(let s of [-1,1])word('СЕВЕР',s*1.278,2.05,1.21,3.3,.855,'#324760','#fff6df',s*pi/2);
  freight10.visible=false
 }
 truck10();freight10.traverse(m=>{if(m.isMesh){m.castShadow=true;if(m.material.map)air.lit(m.material)}});
@@ -2970,7 +2956,10 @@ let saltCar=null;
 // на которой он едет: её видно и ей достаются удары. Повреждения ВАЗа живут в saltRun, в гараж и в сохранение не попадают.
 const big73=()=>truckMode&&!saltRun,mine73=()=>saltRun?saltCar:truckMode?lorry10:auto;
 // Грузовик для расчёта и вида аварии: то же, что car() отдаёт о легковой. Свет у него включается вместе со светом машины игрока.
-const lorry10={root:freight10,body:hull10,wheels:tires10,halos:lamps10,effects:{mesh:new T.Object3D()},get lift(){return auto.lift}};
+// mats — отделка, которой у целого не видно: темнота в кабине, чаша и линза фары.
+const lorry10={root:freight10,body:hull10,hood:group(hull10),driver:group(hull10),bay:null,wheels:tires10,halos:lamps10,paint:mat(0xb83829),lens:lit(0xf6f2de),lamp:tail10,
+ mats:{inside:lit(0x0d1116),bowl:mat(0x8e9fa8)},effects:{mesh:new T.Object3D()},get lift(){return auto.lift}};
+lorry10.mats.lens=lorry10.lens;
 function roadWheels(){return saltRun?saltCar.wheels:truckMode?tires10:auto.wheels}
 const chasePanel=document.createElement('aside');
 chasePanel.id='saltChase';chasePanel.hidden=true;
@@ -5613,15 +5602,14 @@ const powder07=(x,z)=>isShopPoint(x,z)?0:driftDepth(x,z)*(1-Math.min(1,Math.max(
 debris.link({height:ground07,soft:powder07,solids:world03.solids,moving:()=>village.walls.filter(o=>o.vx!==undefined),seen:seen20});
 // Обо что ещё бьются обломки: своя машина или грузовик и машины друзей.
 function bodies07(){
- if(big73())debris.follow(freight07,null,carImpact.TRUCK);else if(!isShopPoint(state.x,state.z))debris.follow(mine73(),carDamage(),carDamage().i);
+ if(big73()||!isShopPoint(state.x,state.z))debris.follow(mine73(),carDamage(),carDamage().i);
  for(const p of guests.values())debris.follow(p.auto,p.c,p.i)
 }
-const freight07={body:freight10};
 // Повреждения на кузове: машина игрока, та, что стоит в гараже, и машины друзей. dt — время аварии: в сцене металл мнётся вместе с ударом.
 // FAR26 — дальше этого вмятин друга не разглядеть, м.
 const FAR26=180;
 function dents03(dt,now){
- if(!big73()){const o=mine73(),c=saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
+ {const o=mine73(),c=big73()?truckDamage:saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
  const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
  for(const p of guests.values()){
@@ -5780,7 +5768,8 @@ function letters26(now){
  if(!links.size)return;falls27(now);
  // Про какую машину речь — та же, что в пакете езды. Вместо грузовика друзья видят свою машину игрока.
  if((project||saltRun)&&now>look26){const i=saltRun?3:save.index;look26=now+(mail26.post('car','',{i,hurt:carCrash.pack(saltRun?saltRun.damage:damageOf(i))},now)?250:100)}
- const film=film26(moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
+ // Легковая кувырком по пути грузовика висела бы над снегом, поэтому путь его аварии не посылается.
+ const film=film26(big73()?null:moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
  // За кадр — не больше одного большого письма каждому.
  for(const conn of links)if(conn.open&&!conn.old&&conn.bufferSize<3)for(let l,size=0;size<4e3&&(l=mail26.next(conn.told));size+=l.size)
   try{conn.send([NET43,Math.round(now),l.kind,l.who||'host',l.n,Math.round(clamp(now-l.at,0,LONG26)),l.data])}catch{}
@@ -6663,11 +6652,12 @@ if(saltRun){
  auto.root.visible=false;snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xfff1d2)
 }else if(truckMode){
  snowU.underTint.value.set(0);snowU.headTint.value.setHex(0xffecd4);auto.root.visible=false;
- for(let h of lamps10)h.visible=auto.lift>.5;
+ // Разбитая фара не светит, последняя светит слабо. Первый ореол — левая.
+ lamps10.forEach((h,i)=>{const k=lorry10.lamps?.[i?'R':'L']??1;h.visible=auto.lift>.5&&k>0;h.material.opacity=.6*k});
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
-post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);unveil11(dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
+post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);unveil11(dt);if(big73())dents.warm(lorry10);else if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();
 // Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера
 // они получают последними, поэтому прежние не меняются. Тоньше 7 см ствол не считаем: у самых маленьких вокруг него густые ветки.
