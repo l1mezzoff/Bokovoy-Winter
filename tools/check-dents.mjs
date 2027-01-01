@@ -87,18 +87,18 @@ const tick=n=>new Promise(ok=>{const f=()=>n-->0?requestAnimationFrame(f):ok();f
 console.log('\nУдар сразу после входа в игру');
 // Шейдеры мятой машины собираются в фоне до двух секунд. Кадр удара не должен их ждать, даже если ударили раньше.
 // Обе страницы получают один и тот же удар, но машина стоит по-разному: вся помятая копия должна совпасть до последнего знака.
-const forms=[];
+const forms=[],ME=BODY[CAR];
 for(const [name,early] of [['едва кузов готов',false],['кузов ещё готовится',true]])await withGame({w:960,h:540},async game=>{
- await game.seat(0,{x:-300,z:-400,yaw:early?1:0,speed:0});if(early)await game.wait(3);else await game.run(ready,{limit:90});
- const r=await game.run(()=>new Promise(done=>{
+ await game.seat(CAR,{x:-300,z:-400,yaw:early?1:0,speed:0});if(early)await game.wait(3);else await game.run(ready,{limit:90});
+ const r=await game.run(nose=>new Promise(done=>{
   const old=animate,c=carDamage(),from=performance.now();let slow=0,shown=0,n=0,first=0;
   // Насколько номер стоит впереди: он держится на бампере и должен уйти вместе с ним.
   const plate=()=>{let z=9;auto.body.traverse(m=>{if(m.userData.common&&m.name==='plateF'){const a=m.geometry.attributes.position.array;for(let i=2;i<a.length;i+=3)z=Math.min(z,a[i])}});return z};const seen=()=>{let v=false;auto.body.traverse(m=>{if(m.userData.common&&m.parent.visible)v=true});return v};
-  carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],speed:16,panel:-1});
+  carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,nose],dir:[0,0,1],speed:16,panel:-1});
   // Считаются только кадры, где копия уже на экране: до неё мир ещё подгружается сам.
   // Следующий кадр игра заказывает внутри old, поэтому после конца замера обёртку позовут ещё раз.
   let over=false;animate=now=>{if(over)return old(now);const t=performance.now();old(now);const ms=performance.now()-t;if(seen()){if(!shown){shown=t-from;first=plate()}slow=Math.max(slow,ms);n++}if(n>40||t-from>40000){over=true;animate=old;done({slow,shown,n,lag:Math.abs(first-plate())})}}
- }),{limit:60});
+ }),ME.nose,{limit:60});
  ok(name+': кадр не ждёт шейдеры',r.n>40&&r.slow<100,'самый долгий '+r.slow.toFixed(0)+' мс, вмятина видна через '+(r.shown/1000).toFixed(1)+' с');
  if(early)ok('опоздавшая вмятина появляется сразу целиком',r.lag<.01,'номер отстал на '+cm(r.lag)+' см');
  forms.push(await game.run(()=>{const n=[],h=[];auto.body.traverse(m=>{if(!m.userData.common)return;const a=m.geometry.attributes.position.array;let v=a.length;for(const e of new Uint32Array(a.buffer,a.byteOffset,a.length))v=Math.imul(v,31)+e|0;n.push(m.name);h.push(v)});return{n,h}}))
@@ -106,7 +106,8 @@ for(const [name,early] of [['едва кузов готов',false],['кузов
 {const [a,b]=forms,odd=a.n.filter((k,i)=>a.h[i]!==b.h[i]);ok('после перезагрузки тот же удар даёт ту же форму',a.h.length>60&&a.h.length===b.h.length&&!odd.length,a.h.length+' сеток'+(odd.length?', разошлись '+[...new Set(odd)].join(', '):''))}
 await withGame({w:960,h:540},async game=>{
  // На странице: photo() снимает одну машину без мира вокруг, меняя только ракурс; copy() — мятая копия машины, null — пока видна обычная.
- await game.run(()=>{
+ await game.run(({nose,tail,side,roof,doors},i)=>{
+  window.at={nose,tail,side,roof,door:doors[0],i};
   window.photo=(o,at=[-2.6,1.7,-4.4])=>{
    const seen=scene.children.map(c=>c.visible),p=cam.position.clone(),q=cam.quaternion.clone(),c=document.createElement('canvas');for(const c of scene.children)if(!c.isLight)c.visible=c===o.root;
    o.root.updateMatrixWorld(true);cam.position.set(...at).applyMatrix4(o.root.matrixWorld);cam.lookAt(V(0,.6,0).applyMatrix4(o.root.matrixWorld));cam.updateMatrixWorld();ren.render(scene,cam);
@@ -115,15 +116,15 @@ await withGame({w:960,h:540},async game=>{
   // Доля точек, которые заметно отличаются, %.
   window.differ=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>60)n++;return n/a.length*400};
   window.copy=o=>{let g=null;o.body.traverse(m=>{if(m.userData.common&&m.parent.parent===o.body)g=m.parent});return g?.visible?g:null};
-  // Точки листов. Вырезанные детали (part) берут их из тех же массивов, поэтому второй раз не считаются.
-  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&m.name==='paint')out.push(...m.geometry.attributes.position.array)});return out};
-  window.blow=(c,h)=>carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,-2.25],dir:[0,0,1],panel:-1,...h});
+  // Точки листов. Вырезанные детали (part) берут их из тех же массивов, поэтому второй раз не считаются. Железный бампер мнётся первым, он тоже тут.
+  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&(m.name==='paint'||/beam$/.test(m.userData.key)))out.push(...m.geometry.attributes.position.array)});return out};
+  window.blow=(c,h)=>carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,at.nose],dir:[0,0,1],panel:-1,...h});
   window.whole=c=>carCrash.mend(c);
- });
+ },ME,CAR);
  await game.run('mskHour=()=>12');const tree=await game.run(lonely);
 
  console.log('\nДо первого удара');
- await game.seat(0,{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});const wait=await game.run(ready,{limit:90});await game.wait(1.5);// На свободном компьютере 7 с. Запас — на соседние программы: подготовка берёт по нескольку миллисекунд кадра.
+ await game.seat(CAR,{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});const wait=await game.run(ready,{limit:90});await game.wait(1.5);// На свободном компьютере 7 с. Запас — на соседние программы: подготовка берёт по нескольку миллисекунд кадра.
  ok('кузов готов заранее',wait<45000,(wait/1000).toFixed(1)+' с');
  ok('видна обычная машина',await game.run(()=>!copy(auto)));
  const views=[[-2.6,1.7,-4.4],[4.3,1.5,-1.6],[2.6,1.9,4.6]];
@@ -135,7 +136,7 @@ await withGame({w:960,h:540},async game=>{
 
  console.log('\nУдар на ходу');
  for(const kmh of [60,90]){
-  await game.run(()=>{whole(carDamage());calm03()});await game.seat(0,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(.6);
+  await game.run(()=>{whole(carDamage());calm03()});await game.seat(CAR,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(.6);
   const r=await game.run((x,z,v)=>new Promise(done=>{
    Object.assign(state,{x,z,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[],gl=ren.getContext(),ask=gl.getProgramInfoLog;let at=-1,n=0,was=skin(auto),first=null,fresh=0;const old=animate;
    // Об ошибках сборки three.js спрашивает один раз, когда шейдер рисует впервые.
@@ -152,27 +153,27 @@ await withGame({w:960,h:540},async game=>{
  const tuned=await game.run(async(ready,tick)=>{
   ready=eval(ready);tick=eval(tick);const c=carDamage();whole(c);calm03();Object.assign(cfg(),{color:'#1c5fb0',kit:true,wing:3,lower:4,rim:2,under:false});rebuild();await ready();await tick(2);const low=auto.sit.body;
   const parts=()=>{const g=copy(auto)||auto.body,n={};let k=0;g.traverse(m=>{if(!m.isMesh)return;k++;if(['kitF','kitR','sillL','sillR','wing','plateF','plateR','fins'].includes(m.name))n[m.name]=1});return n};
-  blow(c,{speed:16});blow(c,{speed:12,kind:'wall',r:.9,p:[.2,.5,2.51],dir:[0,0,-1]});await tick(60);const on=copy(auto),color=()=>{let v;copy(auto)?.traverse(m=>{if(m.name==='paint')v=m.material.color.getHexString()});return v},blue=color(),wheels=auto.wheels.every(w=>{let n=0;w.mount.traverseVisible(m=>{if(m.isMesh)n++});return n>0}),X=skin(auto).length,names=Object.keys(parts());
+  blow(c,{speed:16});blow(c,{speed:12,kind:'wall',r:.9,p:[.2,.5,at.tail],dir:[0,0,-1]});await tick(60);const on=copy(auto),color=()=>{let v;copy(auto)?.traverse(m=>{if(m.name==='paint')v=m.material.color.getHexString()});return v},blue=color(),wheels=auto.wheels.every(w=>{let n=0;w.mount.traverseVisible(m=>{if(m.isMesh)n++});return n>0}),X=skin(auto).length,names=Object.keys(parts());
   const shape=skin(auto);let hidden=true;auto.body.traverseVisible(m=>{if(m.isMesh&&!m.userData.common){for(let p=m;p;p=p.parent)if(p===auto.driver||p===auto.bay)return;hidden=false}});
   cfg().color='#a01818';rebuild();await tick(1);const now=skin(auto),same=now.length===shape.length&&now.every((v,i)=>v===shape[i]);const shown=!!copy(auto),red=color();
-  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-sedanFit[0].sit+.024)<1e-9,same,shown,hidden}
+  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-sedanFit[at.i].sit+.024)<1e-9,same,shown,hidden}
  },String(ready),String(tick),{limit:90});
  ok('обвес, спойлер и номера на месте',tuned.on&&tuned.names.length===8,tuned.names.join(', '));ok('диски и низкая посадка те же',tuned.wheels&&tuned.low);ok('двойных деталей нет',tuned.hidden);
  ok('цвет тот же',tuned.blue==='1c5fb0',tuned.blue);ok('перекрасили — вмятина та же, цвет новый',tuned.shown&&tuned.same&&tuned.red==='a01818',tuned.red);
 
  console.log('\nКрыша, салон и вторая машина');
  const roof=await game.run(async tick=>{
-  tick=eval(tick);const c=carDamage();whole(c);await tick(3);view=0;const was=man13.position.y;blow(c,{kind:'ground',r:.45,p:[.35,1.33,.1],dir:[0,-1,0],speed:9});await tick(40);const X=skin(auto);let hole=0;const head=man13.position.y;
+  tick=eval(tick);const c=carDamage();whole(c);await tick(3);view=0;const was=man13.position.y;blow(c,{kind:'ground',r:.45,p:at.roof,dir:[0,-1,0],speed:9});await tick(40);const X=skin(auto);let hole=0;const head=man13.position.y;
   const bent=!!dents.duck(auto);whole(c);blow(c,{speed:17});await tick(40);view=1;await tick(3);const hood=cockpitBonnet.children.some(g=>g.visible&&g!==nose05&&g!==nose911);whole(c);await tick(4);const old=nose05.visible&&!cockpitBonnet.children.some(g=>g.visible&&g!==nose05);view=0;return{bent,down:was-head,hood,old}
  },String(tick));
  ok('под смятой крышей водитель пригибается',roof.bent&&roof.down>.03,cm(roof.down)+' см');ok('из-за руля виден мятый капот, после ремонта обычный',roof.hood&&roof.old);
  const two=await game.run(async tick=>{
-  tick=eval(tick);const b=car(0,{...cfg(),color:'#2a7a3c'}),d=carCrash.car(0),c=carDamage(),own=dents03;b.root.position.set(state.x-3,0,state.z);dents03=(...a)=>{dents.show(b,d);own(...a)};const from=performance.now();while(!dents.ready(b)&&performance.now()-from<30000)await tick(1);
+  tick=eval(tick);const b=car(at.i,{...cfg(),color:'#2a7a3c'}),d=carCrash.car(at.i),c=carDamage(),own=dents03;b.root.position.set(state.x-3,0,state.z);dents03=(...a)=>{dents.show(b,d);own(...a)};const from=performance.now();while(!dents.ready(b)&&performance.now()-from<30000)await tick(1);
   const a0=skin(auto),b0=skin(b),top=(p,q)=>{let t=0;for(let i=0;i<p.length;i++)t=Math.max(t,Math.abs(p[i]-q[i]));return t};
-  blow(d,{speed:16,p:[-.89,.5,-.2],dir:[1,0,0]});await tick(40);const b1=skin(b),first={own:top(skin(auto),a0),other:top(b1,b0),alone:!copy(auto)&&!!copy(b)};
+  blow(d,{speed:16,p:[-at.side,.5,at.door+.1],dir:[1,0,0]});await tick(40);const b1=skin(b),first={own:top(skin(auto),a0),other:top(b1,b0),alone:!copy(auto)&&!!copy(b)};
   blow(c,{speed:17});await tick(40);const second={own:top(skin(auto),a0),other:top(skin(b),b1)};dents03=own;disposeCar(b);await tick(5);return{first,second,after:!!copy(auto)}
  },String(tick),{limit:90});
- ok('две Mark II мнутся независимо',two.first.own===0&&two.first.other>.1&&two.first.alone&&two.second.own>.1&&two.second.other===0&&two.after,cm(two.first.other)+' и '+cm(two.second.own)+' см');
+ ok('две '+ME.name+' мнутся независимо',two.first.own===0&&two.first.other>.1&&two.first.alone&&two.second.own>.1&&two.second.other===0&&two.after,cm(two.first.other)+' и '+cm(two.second.own)+' см');
  ok('ошибок страницы нет',!game.errors.length,game.errors.slice(0,3).join(' | '))
 });
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0);

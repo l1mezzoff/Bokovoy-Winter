@@ -8,9 +8,15 @@ let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  д�
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 // Готовые машины и где у них что, м: нос, корма, борт, угол, крыша, передняя и задняя дверь, переднее крыло.
+// Для окна: deck — где смотреть под капот сверху и на какой он высоте, arch — где смотреть под крыло, see — кусок кузова от x, y, z до x, y, z,
+// который принадлежит только этой детали, и его отделка, если это не краска, eye — где на экране середина обзора водителя.
+// steps — три скорости для детали, если у этой машины она держится слабее обычного. deep — докуда в снег уходит середина лежащей детали,
+// если не на 5 см: узкий бампер тонет глубже широкого, но верх его виден всегда.
 const BODY={
- 0:{name:'Mark II',nose:-2.25,tail:2.51,side:.89,corner:[.65,-2.2],roof:[-.4,1.33,.1],doors:[-.3,.7],wing:-1.4},
- 3:{name:'ВАЗ-2107',nose:-1.86,tail:2.26,side:.83,corner:[.6,-1.84],roof:[-.37,1.37,.15],doors:[-.22,.68],wing:-1.2}
+ 0:{name:'Mark II',nose:-2.25,tail:2.51,side:.89,corner:[.65,-2.2],roof:[-.4,1.33,.1],doors:[-.3,.7],wing:-1.4,eye:[.5,.19,.69,.44],deck:[[-1.7,-1.4,-1.15],.95],arch:[-1.6,-1.35,-1.05],
+  see:{bumperF:[[-.8,.8],[.2,.56],[-3,-1.9]],bumperR:[[-.8,.8],[.2,.55],[2.2,3]],hood:[[-.45,.45],[.76,1],[-1.85,-1.05]],lid:[[-.6,.6],[.93,1.03],[1.95,2.4]],mirrorL:[[-1.1,-.88],[.9,1.1],[-.7,-.4]],wingR:[[.76,.9],[.45,.9],[-1.6,-1]],doorFL:[[-.9,-.75],[.4,.85],[-.7,.2]]}},
+ 3:{name:'ВАЗ-2107',nose:-1.86,tail:2.26,side:.83,corner:[.6,-1.84],roof:[-.37,1.37,.15],doors:[-.22,.68],wing:-1.2,eye:[.31,.19,.5,.44],steps:{wingR:[22,50,75]},deep:-.1,deck:[[-1.3,-1.1,-.9],.88],arch:[-1.5,-1.25,-.95],
+  see:{bumperF:[[-.8,.8],[.34,.5],[-3,-1.7],'silver'],bumperR:[[-.8,.8],[.34,.53],[2.05,3],'silver'],hood:[[-.45,.45],[.72,1],[-1.7,-.95]],lid:[[-.55,.55],[.8,1.03],[1.65,2.1]],mirrorL:[[-1.1,-.8],[.85,1.1],[-.8,-.3],'.'],wingR:[[.755,.9],[.45,.85],[-1.55,-.85]],doorFL:[[-.9,-.74],[.4,.8],[-.55,.15]]}}
 },CAR=+(process.argv.slice(2).find(a=>a in BODY)??0);
 // Удары с настоящих сторон. Скорость поперёк препятствия, км/ч.
 const TREE={kind:'tree',r:.17},WALL={kind:'wall',r:2.5},on=(o,p,dir)=>kmh=>({...o,p,dir,panel:-1,speed:kmh/3.6});
@@ -133,8 +139,8 @@ const ready=async()=>{const from=performance.now();while(!dents.ready(auto)&&per
 const lonely=()=>{const near=(x,z,r)=>solidsNear(x,z,r).length;for(const l of hardGrid.values())for(const t of l)if(t.kind==='tree'&&t.r>.12&&t.r<.25&&!t.post&&Math.abs(t.x)<1000&&Math.abs(t.z)<1000&&near(t.x,t.z,4)===1&&near(t.x,t.z+7,3)===0&&near(t.x,t.z+14,3)===0)return{x:t.x,z:t.z};return null};
 await withGame({w:960,h:540,life:420},async game=>{
  // Пока игра готовит детали, в кадр не должно попасть то, чей шейдер ещё собирается: такой кадр стоит полсекунды.
- const soon=await game.run(()=>new Promise(done=>{const R=ren.render,from=performance.now();let early=0,seen=0;save.index=0;rebuild();ren.render=function(s,...a){if(s===scene)scene.traverseVisible(o=>{if(o.name!=='chips')return;seen++;if(!ren.properties.get(o.material).programs?.size||!shaders03.ready(o.material))early++});return R.call(this,s,...a)};
-  const f=()=>{if((!dents.ready(auto)||!seen)&&performance.now()-from<60000)return requestAnimationFrame(f);ren.render=R;done({early,seen})};f()}),{limit:90});
+ const soon=await game.run(i=>new Promise(done=>{const R=ren.render,from=performance.now();let early=0,seen=0;save.index=i;rebuild();ren.render=function(s,...a){if(s===scene)scene.traverseVisible(o=>{if(o.name!=='chips')return;seen++;if(!ren.properties.get(o.material).programs?.size||!shaders03.ready(o.material))early++});return R.call(this,s,...a)};
+  const f=()=>{if((!dents.ready(auto)||!seen)&&performance.now()-from<60000)return requestAnimationFrame(f);ren.render=R;done({early,seen})};f()}),CAR,{limit:90});
  ok('крошка появляется в кадре, когда её шейдер готов',soon.seen>0&&!soon.early,'раньше времени '+soon.early);
  await game.run(()=>{
   mskHour=()=>12;Object.assign(cfg(),{color:'#8f2a22',kit:true,wing:2,lightsOn:false});rebuild();
@@ -149,32 +155,33 @@ await withGame({w:960,h:540,life:420},async game=>{
   window.differ=(a,b,[x0,y0,x1,y1]=[0,0,1,1],lim=40)=>{let n=0,k=0;for(let y=Math.round(y0*180);y<y1*180;y++)for(let x=Math.round(x0*320);x<x1*320;x++){const i=(y*320+x)*4;k++;if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>lim)n++}return n/k*100};
   window.bright=(a,[x0,y0,x1,y1])=>{let s=0,k=0;for(let y=Math.round(y0*180);y<y1*180;y++)for(let x=Math.round(x0*320);x<x1*320;x++){const i=(y*320+x)*4;k++;s+=a[i]+a[i+1]+a[i+2]}return s/k/3};
  });
- await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1.5);
+ await game.seat(CAR,{x:-300,z:-400,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1.5);
+ const ME=BODY[CAR],T=HITS[CAR];
 
- console.log('\nТри шага на экране');
+ console.log('\nТри шага на экране: '+ME.name);
  // Для каждой детали: её кусок машины целиком, удар, скорости трёх шагов.
- const T=HIT;const at=name=>{const {p,dir,kind,r}=T[name](36);return{p,dir,kind,r,panel:-1}};
- for(const [name,id,hit,speeds,box] of [['передний бампер','bumperF','дерево в середину',[20,36,70],[[-.8,.8],[.2,.56],[-3,-1.9]]],['задний бампер','bumperR','дерево сзади',[20,36,70],[[-.8,.8],[.2,.55],[2.2,3]]],['капот','hood','дерево в середину',[25,60,120],[[-.45,.45],[.76,1],[-1.85,-1.05]]],
-  ['крышка багажника','lid','дерево сзади',[25,50,95],[[-.6,.6],[.93,1.03],[1.95,2.4]]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60],[[-1.1,-.88],[.9,1.1],[-.7,-.4]]],['правое крыло','wingR','дерево в правый угол',[30,50,75],[[.76,.9],[.45,.9],[-1.6,-1]]],['левая дверь','doorFL','дерево в левую дверь',[25,60,115],[[-.9,-.75],[.4,.85],[-.7,.2]]]]){
-  const out=[];for(const v of speeds){await game.run(()=>whole());await game.wait(.15);out.push(await game.run(async(h,v,id,box,tick)=>{
-   tick=eval(tick);const inside=(m,p)=>!p?m.name==='paint':['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]),was=tris(inside),told=blow(h,v);await tick(50);
+ const at=name=>{const {p,dir,kind,r}=T[name](36);return{p,dir,kind,r,panel:-1}};
+ for(const [name,id,hit,usual] of [['передний бампер','bumperF','дерево в середину',[20,36,70]],['задний бампер','bumperR','дерево сзади',[20,36,70]],['капот','hood','дерево в середину',[25,60,120]],
+  ['крышка багажника','lid','дерево сзади',[25,50,95]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60]],['правое крыло','wingR','дерево в правый угол',[30,50,75]],['левая дверь','doorFL','дерево в левую дверь',[25,60,115]]]){
+  const out=[],speeds=ME.steps?.[id]||usual;for(const v of speeds){await game.run(()=>whole());await game.wait(.15);out.push(await game.run(async(h,v,id,box,tick)=>{
+   tick=eval(tick);const skin=new RegExp('^('+(box[3]||'paint')+')'),inside=(m,p)=>!p?skin.test(m.name):['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]),was=tris(inside),told=blow(h,v);await tick(50);
    // Насколько деталь ушла от того места, где её оставила вмятина.
    let far=0;const part=[];auto.body.traverseVisible(m=>{if(m.isMesh&&m.userData.part===id)part.push(m)});auto.root.updateMatrixWorld(true);const M=auto.body.matrixWorld.clone().invert(),p=V(),q=V();for(const m of part){const a=m.geometry.attributes.position,ix=m.geometry.index;for(let i=0;i<ix.count;i+=9){p.fromBufferAttribute(a,ix.getX(i));q.copy(p).applyMatrix4(m.matrixWorld).applyMatrix4(M);far=Math.max(far,p.distanceTo(q))}}
    return{was,now:tris(inside),far,bits:debris.items.filter(o=>o.part===id).length,state:told.filter(e=>e.part===id).map(e=>e.what).join()}
-  },at(hit),v,id,box,String(tick)))}
+  },at(hit),v,id,ME.see[id],String(tick)))}
   const [a,b,c]=out;ok(name+': мнётся, висит, отлетает',a.was>5&&a.now>a.was*.6&&a.far===0&&b.now>b.was*.6&&b.far>.02&&b.far<.6&&!b.bits&&c.now===0&&c.bits===1,'на '+speeds.join(', ')+' км/ч; висит на '+(b.far*100).toFixed(0)+' см ниже'+(c.now?', осталось '+c.now:''))
  }
 
  console.log('\nПод деталями нутро');
- const bare=await game.run(async(front,side,back,tick)=>{
+ const bare=await game.run(async(front,side,back,{nose,tail,side:edge,deck:[rows,top],arch},tick)=>{
   tick=eval(tick);const ray=new T.Raycaster(),see=(from,dir)=>{ray.set(V(...from).applyMatrix4(auto.body.matrixWorld),V(...dir).transformDirection(auto.body.matrixWorld));const l=[];auto.root.updateMatrixWorld(true);auto.root.traverseVisible(m=>{if(m.isMesh&&!m.material.transparent&&m.name!=='gap')l.push(m)});const h=ray.intersectObjects(l,false)[0];return h?h.distance:9};
   const out={};
-  whole();await tick(3);blow(front,110);await tick(60);out.nose=[];for(const x of [-.6,-.4,-.2,0,.2,.4,.6])for(const y of [.38,.47,.55])out.nose.push(see([x,y,-4],[0,0,1])-1.8);
-  out.deck=[];for(const x of [-.4,-.2,0,.2,.4])for(const z of [-1.7,-1.4,-1.15])out.deck.push(see([x,2,z],[0,-1,0])-1.05);
-  whole();await tick(3);blow(side,80);await tick(60);out.wing=[];for(const y of [.72,.8])for(const z of [-1.6,-1.35,-1.05])out.wing.push(see([-2,y,z],[1,0,0])-1.15);
-  whole();await tick(3);blow(back,70);await tick(60);out.tail=[];for(const x of [-.6,-.3,0,.3,.6])for(const y of [.4,.48,.6])out.tail.push(see([x,y,5],[0,0,-1])-2.5);
+  whole();await tick(3);blow(front,110);await tick(60);out.nose=[];for(const x of [-.6,-.4,-.2,0,.2,.4,.6])for(const y of [.38,.47,.55])out.nose.push(see([x,y,-4],[0,0,1])-(4+nose+.05));
+  out.deck=[];for(const x of [-.4,-.2,0,.2,.4])for(const z of rows)out.deck.push(see([x,2,z],[0,-1,0])-(2-top));
+  whole();await tick(3);blow(side,80);await tick(60);out.wing=[];for(const y of [.72,.8])for(const z of arch)out.wing.push(see([-2,y,z],[1,0,0])-(2-edge+.04));
+  whole();await tick(3);blow(back,70);await tick(60);out.tail=[];for(const x of [-.6,-.3,0,.3,.6])for(const y of [.4,.48,.6])out.tail.push(see([x,y,5],[0,0,-1])-(5-tail+.01));
   whole();await tick(3);return out
- },at('дерево в середину'),at('дерево в левый угол'),at('дерево сзади'),String(tick));
+ },at('дерево в середину'),at('дерево в левый угол'),at('дерево сзади'),ME,String(tick));
  // Глубина, на которой взгляд упирается в железо, от прежней поверхности: насквозь не видно нигде, а чаще всего железо близко.
  for(const [k,name,far] of [['nose','бампером',1],['deck','капотом',.9],['wing','крылом',1.6],['tail','задним бампером',1]]){const l=bare[k].sort((a,b)=>a-b);ok('под '+name+' железо, а не пустота',l.at(-1)<far&&l[l.length>>1]<.6,'обычно в '+l[l.length>>1].toFixed(2)+' м, самое дальнее '+l.at(-1).toFixed(2)+' м')}
 
@@ -190,11 +197,13 @@ await withGame({w:960,h:540,life:420},async game=>{
  ok('в дверь: высыпалось её окно, остальные целы',glass.side[2]>0&&glass.side[2]<glass.all[2]*.8&&[0,1,3].every(i=>glass.side[i]===glass.all[i]),glass.side.join(' ')+' из '+glass.all.join(' '));
  ok('сзади: заднего нет, боковые целы',glass.back[1]===0&&[0,2,3].every(i=>glass.back[i]===glass.all[i]));ok('лобовое всегда на месте и в трещинах',glass.top[0]===glass.all[0]&&glass.web>2,'изменилось '+glass.web.toFixed(1)+' % вида спереди');
  ok('водитель остаётся в машине',glass.d0>0&&glass.d1===glass.d0);
- const seat=await game.run(async(front,roof,tick)=>{
+ // Крышей о снег — над пассажиром: руль у машин стоит с разных сторон.
+ const beside=at('крыша о снег');beside.p=[Math.abs(beside.p[0])*(ME.eye[0]<.5?1:-1),...beside.p.slice(1)];
+ const seat=await game.run(async(front,roof,eye,tick)=>{
   tick=eval(tick);whole();await tick(3);view=1;look=0;await tick(20);const m=()=>{let c=null;interior.traverse(o=>{if(o.isMesh&&o.material.uniforms?.crackAt)c=o});return c};
   // Тот же кадр с трещинами и без них: видно только их.
-  blow(front,100);blow(roof,32);await tick(60);const c=m(),shot=on=>{c.material.visible=on;post.render(scene,cam);inside(performance.now()+1e4,0);return grab()};const off=shot(false),on=shot(true);const R={seen:c.visible,mid:differ(off,on,[.50,.19,.69,.44],20),all:differ(off,on,[0,0,1,1],20)};view=0;whole();await tick(3);R.after=c.visible;return R
- },at('дерево в середину'),at('крыша о снег'),String(tick));
+  blow(front,100);blow(roof,32);await tick(60);const c=m(),shot=on=>{c.material.visible=on;post.render(scene,cam);inside(performance.now()+1e4,0);return grab()};const off=shot(false),on=shot(true);const R={seen:c.visible,mid:differ(off,on,eye,20),all:differ(off,on,[0,0,1,1],20)};view=0;whole();await tick(3);R.after=c.visible;return R
+ },at('дерево в середину'),beside,ME.eye,String(tick));
  ok('из салона трещины видны, а середина обзора чистая',seat.seen&&seat.all>.6&&seat.mid<.5&&seat.all>seat.mid*4,'весь вид '+seat.all.toFixed(1)+' %, середина '+seat.mid.toFixed(1)+' %');
 
  console.log('\nФары ночью');
@@ -215,15 +224,15 @@ await withGame({w:960,h:540,life:420},async game=>{
  // Первый заход каждой скорости может попасть на чужую работу на этом же компьютере, поэтому берётся лучший из двух.
  const best={};
  for(const kmh of [60,95,60,95]){
-  await game.run(()=>{whole();calm03()});await game.seat(0,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1);
+  await game.run(()=>{whole();calm03()});await game.seat(CAR,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1);
   const r=await game.run((x,z,v)=>new Promise(done=>{
    Object.assign(state,{x,z,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[];let at=-1,n=0;const old=animate;let over=false;
    animate=now=>{if(over)return old(now);const from=performance.now();old(now);log.push(performance.now()-from);if(at<0&&c.hits.length)at=log.length-1;if(at>=0&&++n>260){over=true;animate=old;
-    done({slow:Math.max(...log.slice(at,at+60)),lost:c.lost.filter(k=>!k.startsWith('lamp')&&!k.startsWith('tail')&&!k.startsWith('glass')),items:debris.items.map(o=>({part:o.part,still:o.still>.5,far:Math.hypot(o.p[0]-state.x,o.p[2]-state.z),over:o.p[1]-ground07(o.p[0],o.p[2])}))})}}
+    done({slow:Math.max(...log.slice(at,at+60)),lost:c.lost.filter(k=>!k.startsWith('lamp')&&!k.startsWith('tail')&&!k.startsWith('glass')),items:debris.items.map(o=>({part:o.part,still:o.still>.5,far:Math.hypot(o.p[0]-state.x,o.p[2]-state.z),over:o.p[1]-ground07(o.p[0],o.p[2]),up:(()=>{let up=-9;const p=V();o.g.updateMatrixWorld(true);o.g.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position,ix=m.geometry.index;for(let i=0;i<(ix?ix.count:a.count);i+=3){p.fromBufferAttribute(a,ix?ix.getX(i):i).applyMatrix4(m.matrixWorld);up=Math.max(up,p.y-ground07(p.x,p.z))}});return up})()}))})}}
   }),tree.x+.2,tree.z+9,kmh/3.6);
   if(!best[kmh]){best[kmh]=r.slow;continue}
   ok(kmh+' км/ч: кадр удара и отрыва не дольше 50 мс',Math.min(best[kmh],r.slow)<50,best[kmh].toFixed(0)+' и '+r.slow.toFixed(0)+' мс');
-  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>-.05&&o.over<.5),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м').join(', '))
+  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>(ME.deep??-.05)&&o.over<.5&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>(ME.deep??-.05)&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')+(r.lost.includes(o.part)?'':' не потеряно')).join(', '))
  }
  console.log('\nРемонт, перекраска и вторая машина');
  const kept=await game.run(async(front,ready,tick)=>{

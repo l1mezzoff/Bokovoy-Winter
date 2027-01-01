@@ -205,8 +205,10 @@ async function garage(log){
    await scene(5000);const was=await keeps();await E();await until('fix11?.k>.2');await game.press(key);await until('!fix11',5);await game.wait(.4);const r=await game.run(is=>({...now11(),is:eval(is)}),is);await off();
    ok('посреди ремонта '+name+': ремонт брошен, деньги целы',r.is&&!r.fixing&&r.cash===5000&&await keeps()===was);await game.run(()=>{if(notebook)closePC05();active=true;gameMenu.close()})
   }
-  // ---- Машина, у которой видны только колёса
-  await scene(5000);await game.run(()=>{changeBay05(3);bash11(3);go11('car')});await game.wait(.3);const z=await now();await E();await until('!fix11&&!carDamage().hits.length');await off();const z2=await now();ok('Жигули чинятся так же',/Удерживай E.*Ремонт/.test(z.hint)&&!z2.hits&&!z2.lost&&z2.cash<5000,mess(z2));
+  // ---- ВАЗ в соседнем боксе: удар срывает железный бампер и бьёт фары, ремонт возвращает всё
+  const iron=()=>game.run(()=>{const c=carDamage(),{loose}=carCrash.parts(c);return{bar:c.lost.includes('bumperF')||!!loose.bumperF,lamps:carCrash.lamps(c),price:carCrash.repair(c)?.price||0}});
+  await scene(5000);await game.run(()=>{changeBay05(3);bash11(3);go11('car')});await game.wait(.3);const z=await now(),y=await iron();await E();await until('!fix11&&!carDamage().hits.length');await off();const z2=await now();ok('Жигули чинятся так же',/Удерживай E.*Ремонт/.test(z.hint)&&!z2.hits&&!z2.lost&&z2.cash<5000,mess(z2));
+  const y2=await iron();ok('  бампер и фары на месте, списана ровно цена',y.bar&&!same(y.lamps,y2.lamps)&&!y2.bar&&same(y2.lamps,await game.run(()=>carCrash.lamps(carCrash.car(3))))&&y.price>0&&y.price<=3000&&z2.cash===5000-y.price,y.price+' ₽');
   // ---- Боксы
   await scene(5000);await game.run(()=>changeBay05(3));await game.run(()=>go11('other'));await game.wait(.3);const o=await now();await E();await game.wait(.5);const o2=await now();await off();ok('битая в соседнем боксе: игра зовёт нажать Tab, E чужого бокса не трогает',/Tab.*Mark II.*ремонт/.test(o.hint)&&!o2.fixing&&await game.run(()=>damageOf(0).hits.length===2),o.hint);
   await game.press('Tab');await game.run(()=>go11('car'));await game.wait(.3);ok('после Tab её можно чинить',/Удерживай E.*Ремонт/.test((await now()).hint));
