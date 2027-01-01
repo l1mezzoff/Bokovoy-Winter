@@ -1,7 +1,7 @@
 // Езда побитой машины, оторванное колесо и докатка: node tools/check-limp.mjs. Первая часть, только расчёт, — с --calc, полминуты; вторая — настоящая игра.
 // Числа — из таблицы «Как повреждения меняют езду» плана аварий, а не из кода.
 import {createRequire} from 'node:module';
-import {D,NAMES,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
+import {D,NAMES,TRUCK,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
 const C=createRequire(import.meta.url)('../Bokovoy/crash.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+text);return good};
 const REAR=[4,5,7]; // мотор сзади: Porsche, McLaren и MC20
@@ -28,6 +28,8 @@ console.log('Таблица плана');
  for(const [where,k] of [['ЗЛ',1],['ЗП',-1]])test('колесо '+where+': ничего, 0,4° и ×0,96, 0,8° и ×0,9 и 80 км/ч',where,[[20,WHOLE],[30,row(1,.4*k,1,.96,0,false)],[45,row(1,.8*k,1,.9,80,true)]]);
  // Потолок: как ни бей, ниже этого не падает.
  const all=CARS.map(i=>told(beat(i,...['перед','зад','борт','днище','ПЛ','ЗЛ','крыша'].flatMap(w=>[[w,58],[w,58]]))));
+ // Грузовик слабеет по той же таблице, а целый едет ровно как прежде: те же числа, а не похожие.
+ ok('грузовик: целый — как прежде, с разбитой мордой ×0,55 и 80 км/ч',(()=>{const e=C.limp(C.car(TRUCK)),p=make(TRUCK),g={f:{mu:1,drag:0},r:{mu:1,drag:0}};return C.weaken(p,e)===p&&C.drag(g,e,20)===g&&same(told(beat(TRUCK,['перед',45])),FRONT[2][1])})());
  ok('потолок на всё вместе',all.every(e=>e.power===.55&&e.bent===1.5&&e.front===.92&&e.rear===.9&&e.cap===80),JSON.stringify(all[0]))
 }
 console.log('\nЕзда побитой машины');
@@ -48,7 +50,7 @@ console.log('\nЛесное кольцо');
 // Край дороги водитель задевает и на целой машине, обычно не больше двух раз за круг: так же считает check-drive.mjs.
 // Снег в игре случайный, здесь он каждый раз один и тот же, чтобы ошибку можно было повторить.
 {let q=7919;Math.random=()=>(q=q*16807%2147483647)/2147483647}
-for(const i of CARS){
+for(const i of [...CARS,TRUCK]){
  const out=Object.entries(SETS).map(([name,z])=>({name,...lap(i,hurt(i,zones(i,z)))}));
  ok(NAMES[i]+(i===6?' — отдельно':'')+' проезжает с любыми повреждениями',out.every(r=>r.ok&&r.hits<=2),out.map(r=>r.t.toFixed(0)+' с'+(r.hits?', край '+r.hits:'')).join('; '))
 }
