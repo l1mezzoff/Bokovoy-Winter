@@ -62,6 +62,14 @@ console.log('\nГлубина и во что упёрлось');
  ok('в дверь — до порога и пола',at(0,60,{...tree,p:[-.88,.5,-.1],dir:[1,0,0]}).met.includes('пороги'),at(0,60,{...tree,p:[-.88,.5,-.1],dir:[1,0,0]}).met.join(', '));
  const end=(i,k)=>at(i,90,{...tree,p:[0,.5,I.bodies[i].off+k*I.bodies[i].hl],dir:[0,0,-k]}).met.includes('мотор'),ends=k=>NAMES.slice(0,I.TRUCK).filter((_,i)=>end(i,k)).join(', ');
  ok('сзади мотор только у Porsche, спереди его там нет',ends(1)==='Porsche 911'&&!end(4,-1)&&!end(5,-1)&&end(0,-1)&&end(3,-1),'спереди: '+ends(-1)+'; сзади: '+ends(1));
+ // Мотор сзади: признак один на расчёт, подсказки и дым. Какие это машины, видно по самим машинам.
+ const back=NAMES.filter((_,i)=>C.rearEngine(i)).join(', ');ok('мотор сзади у Porsche, McLaren и MC20',back==='Porsche 911, McLaren 720S, Maserati MC20',back);
+ {
+  const b=I.bodies[4],nose=b.off-b.hl,tail=b.off+b.hl,KMH=[30,40,50,60],hits=Object.entries({дерево:tree,стена:{},столб:{kind:'post',r:.13},машина:{kind:'car',r:.8}}),rear={p:[0,.5,tail],dir:[0,0,-1]};
+  const soft=hits.map(([n,o])=>[n,KMH.map(v=>at(4,v,{...o,p:[0,.5,nose]}).depth/at(0,v,o).depth)]);ok('перёд Porsche складывается легче, чем у Mark II',soft.every(([,l])=>l.every(k=>k>=1.1)),soft.map(([n,l])=>n+' ×'+l.map(k=>k.toFixed(2)).join(' ')).join(', '));
+  const met=(x,v)=>{const c=C.car(4);return Array.from({length:5},()=>C.hit(c,blow(v,{...tree,p:[x,.5,nose]})).met).flat()};ok('сколько ни бей Porsche спереди, мотор не задет',[60,90,150].every(v=>[0,.3,-.55].every(x=>!met(x,v).includes('мотор'))));
+  ok('сильный удар сзади достаёт до мотора Porsche, слабый нет',at(4,45,{...tree,...rear}).met.includes('мотор')&&at(4,75,rear).met.includes('мотор')&&!at(4,24,{...tree,...rear}).met.length)
+ }
  const r=C.hit(C.car(0),blow(75,tree));ok('удар отдаёт глубину и во что упёрлось',r.step===4&&r.depth>.35&&r.met.includes('мотор'));
  ok('готовая глубина не пересчитывается',C.hit(C.car(0),blow(60.1,{depth:.21})).depth===.21)
 }

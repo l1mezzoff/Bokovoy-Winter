@@ -1,7 +1,7 @@
 // Сохранение повреждений и ремонт: node tools/check-repair.mjs, около двух минут. С ключом --calc — только расчёт, без окна, несколько секунд.
 // Ожидания — из плана аварий и docs/решения-аварии.md, а не из кода.
 import {createRequire} from 'node:module';import {withGame} from './game.mjs';import {SAVES} from './saves.mjs';
-const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),{TRUCK}=need('../Bokovoy/impact.js');
+const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),{TRUCK,bodies}=need('../Bokovoy/impact.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(62)+text);return good};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),CARS=[...Array(TRUCK).keys()];
 // Случайные удары, каждый раз одни и те же. lo, hi — скорость поперёк препятствия, км/ч.
@@ -97,6 +97,8 @@ const OLD={
  'семь машин':{index:0,series04:1,catalog05:1,irisRoad:1,lada39:1,garage06:[2,0,1,6],right05:0,studio50:{wall:'#111111',floor:'#222222',light:'#333333'},outfit13:{hat:1},cars:[0,1,2,3,4,5,6].map(i=>({color:'#00aa0'+i,studs:true,turbo:2,gear:4,grip:55,lower:6,rim:2,wing:i===0?3:0,kit:true,right:true,rimPaint:'#ffffff',headColor:'#ffffff',neon:'#00ffff',under:true,owned:{wing3:true,wing1:true,rim2:true,turbo1:true,turbo2:true},cans:{},lightsOn:true})),cash:3999999,best:5120,jobs:88},
  'восемь машин':{index:0,series04:1,catalog05:1,irisRoad:1,lada39:1,garage06:[2,0,1,7],right05:0,cars:[0,1,2,3,4,5,6,7].map(i=>({color:'#00aa0'+i,studs:true,turbo:2,gear:4,grip:55,brakes:3,steering:1,lower:6,rim:2,wing:0,kit:true,right:true,rimPaint:'#ffffff',headColor:'#ffffff',neon:'#00ffff',under:true,owned:{rim2:true,turbo1:true,turbo2:true,brakes1:true,brakes2:true,brakes3:true,steering1:true},cans:{}})),cash:777777,best:99,jobs:5}
 };
+// Кроме Mark II, у которой всё проверено подробно: машины, у которых есть свои детали. По ним — дерево спереди и стена сзади.
+const READY=CARS.filter(i=>i&&C.PARTS[i]),NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20'],BLOWS=i=>{const {hl,off}=bodies[i];return[{kind:'tree',r:.17,p:[.3,.5,off-hl],dir:[0,0,1],panel:-1,speed:60/3.6},{kind:'wall',r:.8,p:[0,.5,off+hl],dir:[0,0,-1],panel:-1,speed:55/3.6}]};
 // Деньги, рекорды и купленное: то, что игрок боится потерять.
 const wealth=()=>({cash:save.cash,best:save.best,jobs:save.jobs,garage:save.garage06,index:save.index,cars:save.cars.map(({damage,...c})=>c)});
 const whole=()=>save.cars.every((c,i)=>{const d=damageOf(i);return !d.hits.length&&!d.lost.length&&Object.values(d.zones).every(v=>!v)});
@@ -135,15 +137,16 @@ async function saves(log){
   const quiet=await game.run(async()=>{active=true;gameMenu.close();walking=false;for(let i=0;i<12;i++)await new Promise(requestAnimationFrame);return{debris:debris.items.length,notice:$('notice').textContent}});ok('за рулём о старых поломках тоже молчит',!quiet.debris&&!/овреж|огнут|робит/.test(quiet.notice),quiet.notice);
   ok('новый удар после перезапуска даёт крошку стекла',await game.run(()=>new Promise(ok=>{const end=performance.now()+40000,f=()=>debris.models().every(m=>m.visible)?ok(true):performance.now()>end?ok(false):requestAnimationFrame(f);f()}),{limit:60}));
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
+  // Остальные машины со своими деталями помнят удары так же, как Mark II.
+  for(const i of READY){
+   await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
+   ok(NAMES[i]+': после перезапуска вмятины и потерянные детали те же',same(was,now)&&now.hits.length===2&&now.lost.length>2&&look.bent>.15&&!look.debris,now.lost.join(' ')+', вмятина '+Math.round(look.bent*100)+' см');
+   await game.run((i,own)=>{carCrash.mend(damageOf(i));changeBay05(0,true);save.garage06=own;persist()},i,rich.garage);await game.wait(1.2)
+  }
   // Испорченное поле у каждой машины своё.
   const spoiled=JSON.parse(await game.run(()=>localStorage.bok3));spoiled.cars.forEach((c,i)=>c.damage=['мусор',{v:1},{v:1,zones:[9,9],hits:[[1]],lost:3},[],{v:99},-1,{v:1,zones:Array(10).fill(0),hits:[[1,1,1,0,0,1,'NaN',1,1,1,1,'tree']],lost:[],spare:[]}][i%7]);
   await load(spoiled);ok('испорченные повреждения: игра открылась, машины целые',await game.run(whole));ok('деньги, машины и тюнинг целы',same(rich,await game.run(wealth)));
   ok('следующее сохранение уже исправно',await game.run(()=>{persist();return !localStorage.bok3.includes('"damage"')}));
-  // Машины со своими картами мягких мест: после перезапуска те же удары дают ту же форму.
-  for(const [i,name] of [[1,'Chaser'],[6,'Supra']]){
-   await game.run((i,a,b)=>{if(!hasCar06(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b);persist()},i,TREE(70),SIDE(50));const was=await game.run(memory);
-   await game.reload();await game.run(swap,{limit:90});const now=await game.run(memory),look=await game.run(seen);ok(name+': после перезапуска те же вмятины и потери',same(was,now)&&now.hits.length===2&&now.lost.includes('bumperF')&&look.bent>.15&&!look.debris,now.lost.join(' ')+', вмятина '+Math.round(look.bent*100)+' см')
-  }
   ok('ошибок на странице нет',!game.errors.length,game.errors.slice(0,2).join(' | '))
  })
 }
@@ -212,6 +215,12 @@ async function garage(log){
   }
   // ---- Машина, у которой видны только колёса
   await scene(5000);await game.run(()=>{changeBay05(3);bash11(3);go11('car')});await game.wait(.3);const z=await now();await E();await until('!fix11&&!carDamage().hits.length');await off();const z2=await now();ok('Жигули чинятся так же',/Удерживай E.*Ремонт/.test(z.hint)&&!z2.hits&&!z2.lost&&z2.cash<5000,mess(z2));
+  // ---- Остальные машины со своими деталями
+  for(const i of READY){
+   await scene(5000);await game.run((i,l)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i);for(const h of l)carCrash.hit(carDamage(),h);go11('car')},i,BLOWS(i));await game.run(()=>until11(()=>dents.ready(auto)&&!dents.waiting(auto),60),{limit:70});await game.wait(.5);
+   const was=await game.run(()=>skin11()),y=await now();await E();await until('fix11?.k>.45');const half=await game.run(()=>skin11());await until('!fix11&&!carDamage().hits.length');await off();await game.wait(.5);const y2=await now(),left=await game.run(seen);
+   ok(NAMES[i]+': ремонт виден и возвращает целую машину',y.hits===2&&y.lost>2&&half!==was&&!y2.hits&&!y2.lost&&y2.cash<5000&&left.bent<.001,mess(y2))
+  }
   // ---- Боксы
   await scene(5000);await game.run(()=>changeBay05(3));await game.run(()=>go11('other'));await game.wait(.3);const o=await now();await E();await game.wait(.5);const o2=await now();await off();ok('битая в соседнем боксе: игра зовёт нажать Tab, E чужого бокса не трогает',/Tab.*Mark II.*ремонт/.test(o.hint)&&!o2.fixing&&await game.run(()=>damageOf(0).hits.length===2),o.hint);
   await game.press('Tab');await game.run(()=>go11('car'));await game.wait(.3);ok('после Tab её можно чинить',/Удерживай E.*Ремонт/.test((await now()).hint));
@@ -227,12 +236,6 @@ async function garage(log){
    for(let i=0;i<8;i++){const a=skins(),z=-1.9+i*.5,had=new Set(c.hits.map(h=>h.seed));T(-.89,z,1);forgot+=[...had].filter(q=>!c.hits.some(h=>h.seed===q)).length;for(let n=0;n<14;n++)await tick();
     for(const [q,[R,P]] of skins().entries())for(let v=0;v<R.length;v+=3)if(R[v]>0)far=Math.max(far,Math.hypot(P[v]-a[q][1][v],P[v+1]-a[q][1][v+1],P[v+2]-a[q][1][v+2]))}
    return{far,forgot,full,left:c.hits.length}});ok('старые мелкие удары забываются, а форма на глазах не прыгает',jump.forgot>=5&&jump.left<=65&&jump.far<.01,'забыто '+jump.forgot+', другой борт сдвинулся на '+(jump.far*1000).toFixed(1)+' мм');
-  for(const [i,name] of [[1,'Chaser'],[6,'Supra']]){
-   await scene(5000);await game.run(i=>{save.garage06.push(i);changeBay05(i,true);cfg().wing=3;rebuild();bash11(i);carDamage().lost.push('spoiler');persist();go11('car');inHand05={key:'wing',val:1,index:i,id:'wing1'};showPackage05()},i);
-   await E();await until('cfg().wing===1');await off();await game.wait(.3);const a=await game.run(i=>({...now11(),on:!carDamage().lost.includes('spoiler'),saved:!!JSON.parse(localStorage.bok3).cars[i].damage}),i);ok(name+': новый спойлер на битой машине стоит, остальное как было',a.on&&a.saved&&a.hits===2&&a.lost>3,mess(a));
-   await E();await until('!fix11&&!carDamage().hits.length');await game.wait(.8);await off();const b=await game.run(i=>({...now11(),saved:!!JSON.parse(localStorage.bok3).cars[i].damage}),i);ok(name+' чинится: целая на экране и в сохранении, деньги списаны',!b.hits&&!b.lost&&!b.saved&&b.cash<5000,mess(b));
-   await game.run(i=>{changeBay05(0,true);save.garage06=save.garage06.filter(k=>k!==i);persist()},i)
-  }
   // ---- Чужие машины
   await scene(5000);
   await game.run(()=>{truckMode=true;carCrash.hit(carDamage(),{kind:'tree',r:.17,p:[0,.8,-3],dir:[0,0,1],panel:-1,speed:20});persist();window.cargo=truckDamage.hits.length;truckMode=false});ok('грузовик в сохранение не попадает',await game.run(()=>cargo===1&&JSON.parse(localStorage.bok3).cars.filter(c=>c.damage).length===1));

@@ -171,6 +171,15 @@ await withGame({w:960,h:540,life:420},async game=>{
  const a=await say(0,[L]);ok('погнута подвеска: сказано куда тянет и один раз',a.told==='|Погнута подвеска · Тянет влево'&&!a.again&&!a.steam,a.told);
  const b=await say(0,[front]);ok('пробит радиатор: подсказка и пар',b.told==='|Пробит радиатор'&&b.steam&&!b.again,b.told);
  const c=await say(4,[back]);ok('у Porsche удар сзади: мотор и пар',c.told==='|Повреждён мотор'&&c.steam,c.told);const d=await say(4,[front]);ok('у Porsche удар спереди мотора не касается',!d.told&&!d.steam,d.told);
+ // Дым на снегу: сколько процентов кадра из-за машины он заметно меняет. Бледный пар давал днём 1,6, ночью 1,2.
+ const smoke=i=>game.seat(i,{x:-300,z:-400,yaw:0,speed:0}).then(()=>game.run(async()=>{
+  const tick=()=>new Promise(requestAnimationFrame),out=[],noon=mskHour;
+  for(const hour of [12,.5]){mskHour=()=>hour;mended();for(let i=0;i<30;i++)await tick();blow([.15,.5,2.17],[0,0,-1],90,'wall',2.5);const from=performance.now();while(performance.now()-from<3500)await tick();
+   const cloud=scene.getObjectByName('steam'),p=cam.position.clone(),q=cam.quaternion.clone(),fov=cam.fov,M=auto.root.matrixWorld;cam.position.set(0,2.1,6.6).applyMatrix4(M);cam.fov=38;cam.updateProjectionMatrix();cam.lookAt(V(0,.9,0).applyMatrix4(M));cam.updateMatrixWorld();
+   const shot=on=>{cloud.visible=on;ren.render(scene,cam);const c=document.createElement('canvas');c.width=480;c.height=270;const x=c.getContext('2d');x.drawImage(ren.domElement,0,0,480,270);return x.getImageData(0,0,480,270).data},a=shot(true),b=shot(false);cloud.visible=true;
+   let n=0;for(let k=0;k<a.length;k+=4)if(Math.abs(a[k]+a[k+1]+a[k+2]-b[k]-b[k+1]-b[k+2])>90)n++;out.push(n/a.length*400);cam.position.copy(p);cam.quaternion.copy(q);cam.fov=fov;cam.updateProjectionMatrix()}
+  mskHour=noon;mended();return out},{limit:60}));
+ for(const i of CARS.filter(C.rearEngine)){const [day,night]=await smoke(i);ok(NAMES[i]+': дым виден на снегу и днём, и ночью',day>2.3&&night>2.3,day.toFixed(1)+' и '+night.toFixed(1)+' % кадра')}
  const old=await game.run(async()=>{const tick=()=>new Promise(requestAnimationFrame);mended();told='';const c=carDamage();damages.set(cfg(),{...carCrash.car(c.i),zones:{...c.zones,rear:4,wheelFL:3}});for(let i=0;i<20;i++)await tick();const said=told;mended();return said});ok('о повреждениях из прошлой игры второй раз не говорит',old==='',old);
  ok('ошибок страницы нет',!game.errors.length,game.errors.slice(0,3).join(' | '))
 });
