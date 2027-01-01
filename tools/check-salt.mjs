@@ -64,7 +64,7 @@ await withGame({w:960,h:540,life:400},async game=>{
    await game.run('chase(10)');await game.wait(5);const b=await at();ok('  ДПС стоит рядом и ждёт, досмотра нет, подсказка про R',b.chase&&!b.stop&&!b.inspect&&b.lying&&b.gap<13&&/лежит.*R/.test(b.tip),b.gap.toFixed(0)+' м, «'+b.tip+'», «'+b.panel+'»');
    await game.press('KeyR');await game.wait(.2);const c=await at();ok('  R ставит на колёса, погоня идёт, ДПС в 40 м',c.salt&&!c.run&&!c.lying&&c.up<.01&&c.chase&&!c.stop&&c.gap>34&&c.gap<46,c.gap.toFixed(0)+' м, «'+c.said+'»');
    const go=await game.drive('KeyW',3),d=await at();ok('  можно ехать дальше: за 3 секунды не догнали',d.salt&&d.chase&&!d.stop&&go.kmh>10,go.kmh.toFixed(0)+' км/ч, ДПС в '+d.gap.toFixed(0)+' м');
-   const e=await till('saltRun?.inspect>0',15);ok('  а стоять — догонят и досмотрят',e>0,'через '+e.toFixed(0)+' с')
+   const e=await game.run(async()=>{const t=await till(()=>saltRun?.inspect>0,15);saltRun.active=saltRun.stop=false;saltRun.inspect=0;return t},{limit:90});ok('  а стоять — догонят и досмотрят',e>0,'через '+e.toFixed(0)+' с')
   }
  }
  {
@@ -73,12 +73,16 @@ await withGame({w:960,h:540,life:400},async game=>{
   await bare(10);await game.wait(4);const a=await at();ok('без колеса: ДПС ждёт рядом, подсказка про R',a.chase&&!a.stop&&/колесо.*R/.test(a.tip),'«'+a.tip+'»');
   await game.press('KeyR');await game.wait(.2);const b=await at();ok('  R ставит докатку, погоня идёт, ДПС в 40 м',b.spare.join()==='wheelFL'&&b.chase&&b.gap>34&&b.gap<46,b.gap.toFixed(0)+' м, «'+b.said+'»');
   await game.press('KeyR');await game.wait(.1);const c=await at();ok('  на колёсах второй раз R не работает',c.chase&&Math.hypot(c.x-b.x,c.z-b.z)<1&&/недоступен/.test(c.said),'«'+c.said+'»');
+  // Колесо оторвало в аварии, R нажали прямо в сцене: она пропускается, машина сразу на дороге.
+  await game.run('carCrash.mend(carDamage());ram(5,100);chase(30)');await till('scene05.on',3);await game.run(()=>{const c=carDamage();if(!carCrash.CORNERS.some(k=>c.lost.includes(k))){c.zones.wheelFL=4;c.lost.push('wheelFL')}});await till('scene05.real>1.05||!scene05.on',6);const h=await at();await game.press('KeyR');await game.wait(.2);const j=await at();
+  ok('  R посреди сцены: сразу на дороге, погоня и заказ на месте',h.on&&j.salt&&j.chase&&!j.run&&!j.on&&j.spare.length>0&&j.gap>34&&j.gap<46,j.gap.toFixed(0)+' м');
   // Оторвался почти совсем и потерял колесо: возврат не должен увеличить отрыв.
   await bare(95);await game.run('saltRun.speed=0');await game.press('KeyR');await game.wait(.2);const d=await at();ok('  отрыв был 95 м — после R снова 40: уйти по R нельзя',d.chase&&d.gap>34&&d.gap<46,d.gap.toFixed(0)+' м');
-  await bare(10);await game.hold('KeyW');const e=await till('saltRun?.stop',25);await game.hold('');ok('  уползти без колеса от ДПС нельзя',e>3,'остановили через '+e.toFixed(0)+' с');
-  await game.press('KeyR');await game.wait(.1);const g=await at();ok('  остановили — R уже не выручит',g.stop&&!g.spare.length&&/недоступен/.test(g.said),'«'+g.said+'», подсказка «'+g.tip+'»');
+  await bare(10);// R жмём в тот же миг, как остановили: пока команда идёт снаружи, досмотр успел бы кончиться.
+  await game.hold('KeyW');const [e,g]=await game.run(async()=>{const t=await till(()=>saltRun?.stop,25);document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyR',bubbles:true}));const a=at();saltRun.active=saltRun.stop=false;saltRun.inspect=0;return[t,a]},{limit:90});await game.hold('');ok('  уползти без колеса от ДПС нельзя',e>3,'остановили через '+e.toFixed(0)+' с');
+  ok('  остановили — R уже не выручит',g.stop&&!g.spare.length&&/недоступен/.test(g.said),'«'+g.said+'», подсказка «'+g.tip+'»');
   // Колесо потеряно прямо у склада, ДПС рядом: сдать груз так нельзя.
-  await bare(10);const still=await game.run(()=>{stage10=stops10.length-1;aim10();const [x,z]=spots[5];Object.assign(state,{x,z,v:0,side:0,spin:0});calm03();chase(10);for(let k=0;k<40;k++)step10(.1);const on=!!saltRun;stage10=3;aim10();return on});ok('  и соль при ДПС не сдать',still);
+  await bare(10);const still=await game.run(()=>{stage10=stops10.length-1;aim10();const [x,z]=spots[5];Object.assign(state,{x,z,v:0,side:0,spin:0});calm03();chase(10);saltRun.wreck=null;for(let k=0;k<40;k++)step10(.1);const on=!!saltRun;stage10=3;aim10();return on});ok('  и соль при ДПС не сдать',still);
   await game.run('carCrash.mend(carDamage());saltRun.active=saltRun.stop=false;saltRun.inspect=0')
  }
  {
