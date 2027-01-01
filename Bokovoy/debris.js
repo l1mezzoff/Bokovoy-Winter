@@ -437,7 +437,7 @@ function slim(g){
  const ix=g.index.array,ids=[],map=new Int32Array(g.attributes.position.count).fill(-1),F=new Uint32Array(ix.length),o=new T.BufferGeometry();
  for(let q=0;q<ix.length;q++){const v=ix[q];if(map[v]<0){map[v]=ids.length;ids.push(v)}F[q]=map[v]}
  for(const [k,a] of Object.entries(g.attributes)){const w=a.itemSize,A=new Float32Array(ids.length*w);for(let i=0;i<ids.length;i++)for(let e=0;e<w;e++)A[i*w+e]=a.array[ids[i]*w+e];o.setAttribute(k,new T.BufferAttribute(A,w))}
- o.setIndex(new T.BufferAttribute(ids.length>65535?F:Uint16Array.from(F),1));return o
+ o.setIndex(new T.BufferAttribute(ids.length>65535?F:new Uint16Array(F),1));return o
 }
 const flat=(a,m)=>v3.set(...a).applyQuaternion(q4.setFromRotationMatrix(m)).toArray();
 // Треугольники сетки подряд, по девять чисел, в осях матрицы m.
@@ -489,6 +489,8 @@ function* metal(auto,i){
 // с мелочи: неразогнанный расчёт в десятки раз медленнее, и большая деталь задержала бы кадр.
 function* drill(form){
  const c=crash.car(0),solid=[{x:0,z:0,r:.2,c:1,s:0,top:5},{x:3,z:0,hw:1,hl:.5,c:.8,s:.6,top:3}],D=world({solids:()=>solid}),M=new T.Matrix4();yield;
+ // Копия точек: у бампера их десятки тысяч.
+ const g=new T.BufferGeometry(),n=900;for(const [k,w] of [['position',3],['normal',3],['uv',2],['wear',1]])g.setAttribute(k,new T.BufferAttribute(new Float32Array(n*w),w));g.setIndex(new T.BufferAttribute(Uint32Array.from({length:n*2},(_,k)=>k*7%n),1));for(let k=0;k<30;k++){slim(g);yield}
  for(const [size,speed] of [[.1,12],[.1,13],[.25,14],[.5,15]]){
   crash.hit(c,{p:[.2,.5,-2.2],dir:[0,0,1],kind:'tree',r:.2,speed,panel:-1});yield;
   for(let t=0;t<80;t++){
