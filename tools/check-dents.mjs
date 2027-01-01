@@ -1,28 +1,36 @@
 // Вмятины из Bokovoy/dents.js: форма кузова по списку ударов в Node и настоящая машина в скрытом окне.
-// Запуск: node tools/check-dents.mjs, около минуты. С ключом --shape — только форма, без окна.
+// Запуск: node tools/check-dents.mjs, около минуты. С ключом --shape — только форма, без окна, у всех готовых машин.
+// Форма проверяется у каждой машины из BODY, а окно — у одной: node tools/check-dents.mjs 3 — у ВАЗ, без номера — у Mark II.
 import {createRequire} from 'node:module';import fs from 'node:fs';import vm from 'node:vm';import {withGame} from './game.mjs';
 const need=createRequire(import.meta.url),D=need('../Bokovoy/dents.js'),C=need('../Bokovoy/crash.js');let bad=0;
 const ok=(name,pass,info='')=>{if(!pass)bad++;console.log((pass?'  да  ':'  НЕТ ')+name.padEnd(56)+(info?' '+info:''))},cm=v=>Math.round(v*100);
 
-console.log('Форма кузова');
-{
- const pack=vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/sedans-data.js',import.meta.url),'utf8')+';sedanPacks')[0];
- const M=D.build(0,{rows:pack.rows,bytes:new Uint8Array(Buffer.from(pack.data,'base64')).buffer}),R=M.f.R;
- const tree=(x,kmh)=>({p:[x,.5,-2.25],dir:[0,0,1],kind:'tree',r:.15,speed:kmh/3.6}),wall=kmh=>({p:[0,.5,-2.25],dir:[0,0,1],kind:'wall',r:3,speed:kmh/3.6}),door=(z,kmh)=>({p:[.89,.5,z],dir:[-1,0,0],kind:'tree',r:.15,speed:kmh/3.6}),roof=kmh=>({p:[.35,1.33,.1],dir:[0,-1,0],kind:'ground',r:.45,speed:kmh/3.6});
- const list=(...hits)=>{const c=C.car(0);for(const h of hits)C.hit(c,h);return c},metal=l=>{const m=D.metal(M);D.finish(m.hit(l));return m},shape=(...hits)=>metal(list(...hits).hits);
+// Готовые машины и где у них что, м: нос, корма, борт, место на крыше и от какой высоты она начинается, переднее и заднее место в борту, листов кузова,
+// roll — на каких скоростях кувырок кончается крышей: быстрее ВАЗ успевает прокрутиться в воздухе. lim — габарит: половина ширины, высоты, длины и сдвиг середины назад.
+const BODY={
+ 0:{name:'Mark II',nose:-2.25,tail:2.51,side:.89,roof:[.35,1.33,.1],top:1.25,doors:[-.3,.7],sheets:14,roll:[80,110,130],lim:[.89,.7,2.38,.13]},
+ 3:{name:'ВАЗ-2107',nose:-1.86,tail:2.26,side:.83,roof:[.33,1.37,.15],top:1.29,doors:[-.22,.68],sheets:13,roll:[80,95,110],lim:[.83,.72,2.06,.2]}
+},CAR=+(process.argv.slice(2).find(a=>a in BODY)??0),models={},spoilt={};
+const packs=vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/sedans-data.js',import.meta.url),'utf8')+';sedanPacks');
+
+for(const [id,B] of Object.entries(BODY)){
+ const I=+id;console.log((I?'\n':'')+'Форма кузова: '+B.name);
+ const pack=packs[I],M=models[I]=D.build(I,{rows:pack.rows,bytes:new Uint8Array(Buffer.from(pack.data,'base64')).buffer}),R=M.f.R;
+ const tree=(x,kmh)=>({p:[x,.5,B.nose],dir:[0,0,1],kind:'tree',r:.15,speed:kmh/3.6}),wall=kmh=>({p:[0,.5,B.nose],dir:[0,0,1],kind:'wall',r:3,speed:kmh/3.6}),door=(z,kmh)=>({p:[B.side,.5,z],dir:[-1,0,0],kind:'tree',r:.15,speed:kmh/3.6}),roof=kmh=>({p:B.roof,dir:[0,-1,0],kind:'ground',r:.45,speed:kmh/3.6});
+ const [near,rear]=B.doors,[RX,,RZ]=B.roof,list=(...hits)=>{const c=C.car(I);for(const h of hits)C.hit(c,h);return c},metal=l=>{const m=D.metal(M);D.finish(m.hit(l));return m},shape=(...hits)=>metal(list(...hits).hits);
  // Насколько сдвинулся металл: самое большое и среднее по кузову.
  const gap=(A,B)=>{let top=0,sum=0;for(let i=0;i<A.length;i+=3){const d=Math.hypot(A[i]-B[i],A[i+1]-B[i+1],A[i+2]-B[i+2]);top=Math.max(top,d);sum+=d}return{top,mean:sum/A.length*3}},same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
- ok('кузов собран из листов',M.f.n>9000&&M.f.parts.length===14&&R.every(Number.isFinite),M.f.n+' точек, '+M.f.parts.length+' листов');
+ ok('кузов собран из листов',M.f.n>9000&&M.f.parts.length===B.sheets&&R.every(Number.isFinite),M.f.n+' точек, '+M.f.parts.length+' листов');
  const soft=[4,9,14.5].map(v=>shape(tree(0,v)));ok('до 15 км/ч только царапины',soft.every(m=>same(m.S.X,R)&&m.scar.some(a=>a.some(v=>v>.3))));
  const grow=[20,32,50,70].map(v=>gap(shape(tree(0,v)).S.X,R).top);ok('дальше вмятина растёт со ступенью',grow[0]>.005&&grow.every((v,i)=>!i||v>grow[i-1]+.02),grow.map(cm).join(' → ')+' см');
  {
-  const kinds={'дерево в середину':tree(0,55),'дерево в угол':tree(.65,55),'дерево наискось':{...tree(.3,55),dir:[-.5,0,.866]},'стена':wall(55),'дерево в дверь':door(-.3,55),'дерево в заднюю дверь':door(.7,55),'крыша':roof(35)},l=Object.entries(kinds).map(([n,h])=>[n,shape(h).S.X]);let near=9,who='';
-  for(const [i,[a,A]] of l.entries())for(const [b,B] of l.slice(0,i)){const m=gap(A,B).top;if(m<near){near=m;who=a+' и '+b}}ok('место, угол и предмет дают разную форму',near>.12,'ближе всего '+who+': до '+cm(near)+' см');
+  const kinds={'дерево в середину':tree(0,55),'дерево в угол':tree(.65,55),'дерево наискось':{...tree(.3,55),dir:[-.5,0,.866]},'стена':wall(55),'дерево в дверь':door(near,55),'дерево в заднюю дверь':door(rear,55),'крыша':roof(35)},l=Object.entries(kinds).map(([n,h])=>[n,shape(h).S.X]);let least=9,who='';
+  for(const [i,[a,A]] of l.entries())for(const [b,B] of l.slice(0,i)){const m=gap(A,B).top;if(m<least){least=m;who=a+' и '+b}}ok('место, угол и предмет дают разную форму',least>.12,'ближе всего '+who+': до '+cm(least)+' см');
   const deep=(X,ok)=>{let top=0;for(let i=0;i<X.length;i+=3){const d=Math.hypot(X[i]-R[i],X[i+1]-R[i+1],X[i+2]-R[i+2]);if(d>top&&!ok(R[i],R[i+1],R[i+2]))top=d}return top};
-  ok('мнётся там, куда ударили',deep(l[0][1],(x,y,z)=>z<-.6)<.02&&deep(l[4][1],(x,y,z)=>x>0||y>1.1)<.03&&deep(l[6][1],(x,y)=>y>.88)<.02)
+  const off=[deep(l[0][1],(x,y,z)=>z<B.nose+1.65),deep(l[4][1],(x,y,z)=>x>0||y>1.1),deep(l[6][1],(x,y)=>y>.88)];ok('мнётся там, куда ударили',off[0]<.02&&off[1]<.03&&off[2]<.02,'в стороне от удара до '+off.map(v=>(v*100).toFixed(1)).join(', ')+' см')
  }
  const twice=[55,56].map(v=>shape(tree(0,v)).S.X);ok('почти такой же удар рисует другие складки',!same(...twice)&&gap(...twice).top>.01,'до '+cm(gap(...twice).top)+' см');
- const many=list(tree(0,45),door(-.3,40),{...tree(.6,8)},roof(30),tree(.1,50),wall(40)),one=metal(many.hits);
+ const many=list(tree(0,45),door(near,40),{...tree(.6,8)},roof(30),tree(.1,50),wall(40)),one=metal(many.hits);
  {
   const again=metal(JSON.parse(JSON.stringify(many.hits))),steps=D.metal(M);for(const h of many.hits)D.finish(steps.hit([h]));const clean=metal(many.hits.filter(h=>h.depth));
   const look=(a,b)=>same(a.S.X,b.S.X)&&['P','N','wear','cave'].every(k=>a.K[k].every((v,q)=>same(v,b.K[k][q])));
@@ -30,37 +38,41 @@ console.log('Форма кузова');
   one.reset();ok('список опустел — кузов цел',same(one.S.X,R)&&one.K.P.every((v,q)=>same(v,M.base.P[q]))&&one.scar.every(a=>a.every(v=>!v)));
  }
  {
-  const a=D.metal(M),b=D.metal(M);D.finish(a.hit(list(tree(0,60)).hits));const was=a.S.X.slice();ok('две одинаковые машины мнутся независимо',same(b.S.X,R)&&!same(a.S.X,R));D.finish(b.hit(list(door(-.3,60)).hits));ok('вторая первую не трогает',same(a.S.X,was)&&gap(a.S.X,b.S.X).top>.2)
+  const a=D.metal(M),b=D.metal(M);D.finish(a.hit(list(tree(0,60)).hits));const was=a.S.X.slice();ok('две одинаковые машины мнутся независимо',same(b.S.X,R)&&!same(a.S.X,R));D.finish(b.hit(list(door(near,60)).hits));ok('вторая первую не трогает',same(a.S.X,was)&&gap(a.S.X,b.S.X).top>.2)
  }
  {
-  const X=shape(roof(38)).S.X;let low=0,door=0;for(let i=0;i<R.length;i+=3){if(R[i+1]>1.25&&Math.abs(R[i]-.35)<.25&&Math.abs(R[i+2]-.1)<.3)low=Math.max(low,R[i+1]-X[i+1]);if(R[i+1]<.8)door=Math.max(door,Math.abs(R[i+1]-X[i+1]))}
+  const X=shape(roof(38)).S.X;let low=0,door=0;for(let i=0;i<R.length;i+=3){if(R[i+1]>B.top&&Math.abs(R[i]-RX)<.25&&Math.abs(R[i+2]-RZ)<.3)low=Math.max(low,R[i+1]-X[i+1]);if(R[i+1]<.8)door=Math.max(door,Math.abs(R[i+1]-X[i+1]))}
   ok('крыша проседает, двери ниже стекла стоят',low>.12&&door<.02,cm(low)+' см');
  }
  {
-  // Настоящий кувырок: Mark II несёт боком на снежный вал у дороги, дальше всё решает расчёт аварии.
+  // Настоящий кувырок: машину несёт боком на снежный вал у дороги, дальше всё решает расчёт аварии.
   const DT=C.DT,val=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs(x))/3.4));return .3*u*u*(3-2*u)};
   const roll=kmh=>{
-   const c=C.car(0),m=C.motion(),w=C.world({height:val}),V=kmh/3.6,b=1.4,a={x:3,z:0,yaw:b-.7,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};let up=1,low=0;
+   const c=C.car(I),m=C.motion(),w=C.world({height:val}),V=kmh/3.6,b=1.4,a={x:3,z:0,yaw:b-.7,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};let up=1,low=0;
    for(let t=0;t<8;t+=DT){C.move(c,m,a,DT,w);if(m.run)up=Math.min(up,m.pose.up);else for(const k of ['v','side','spin'])a[k]*=Math.exp(-DT*.35)}
-   const X=metal(c.hits).S.X;for(let i=0;i<R.length;i+=3)if(R[i+1]>1.25)low=Math.max(low,R[i+1]-X[i+1]);return{up,low}
-  },l=[80,110,130].map(roll);
-  ok('после переворота крыша просела',l.every(r=>r.up<-.8&&r.low>.1&&r.low<.45),l.map(r=>cm(r.low)).join(', ')+' см на 80, 110 и 130 км/ч')
+   const X=metal(c.hits).S.X;for(let i=0;i<R.length;i+=3)if(R[i+1]>B.top)low=Math.max(low,R[i+1]-X[i+1]);return{up,low}
+  },l=B.roll.map(roll);
+  ok('после переворота крыша просела',l.every(r=>r.up<-.8&&r.low>.1&&r.low<.45),l.map(r=>cm(r.low)).join(', ')+' см на '+B.roll.join(', ')+' км/ч')
  }
  {
   // Глубина у расчёта и у вида одна, счёт от металла: повторный удар мнёт дальше у обоих. Габарит в расчёте прямой, а кузов скруглён, отсюда допуск.
-  const at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.05&&Math.abs(X[i+1]-p[1])<.2)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(0,40)],[tree(0,60)],[wall(60)],[tree(0,45),tree(0,45)],[tree(0,45),wall(50)]].map(hits=>{const c=list(...hits),h=c.hits.at(-1),X=metal(c.hits).S.X;return[C.dented(c,h.p)[2]-h.p[2],at(X,h.p)-at(R,h.p)]});
+  // Железный бампер — не лист, но препятствие касается его первым: где он есть, меряется и он.
+  const at=(m,p)=>{let s=9;for(const X of m?[m.S.X,m.S.beam||[]]:[R,M.beam?.R||[]])for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.05&&Math.abs(X[i+1]-p[1])<.2)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(0,40)],[tree(0,60)],[wall(60)],[tree(0,45),tree(0,45)],[tree(0,45),wall(50)]].map(hits=>{const c=list(...hits),h=c.hits.at(-1);return[C.dented(c,h.p)[2]-h.p[2],at(metal(c.hits),h.p)-at(null,h.p)]});
   ok('глубина у физики и у вида одна',rows.every(([a,b])=>Math.abs(a-b)<.07),rows.map(r=>r.map(cm).join('/')).join(', ')+' см');
   const c=list(tree(0,70)),X=metal(c.hits).S.X,h=c.hits[0],z=h.p[2]+h.depth-h.r;let in1=0;for(let i=0;i<X.length;i+=3)in1=Math.max(in1,h.r-Math.hypot(X[i]-h.p[0],X[i+2]-z));ok('внутри ствола металла не остаётся',in1<.02,cm(Math.max(0,in1))+' см')
  }
  {
-  let seed=11,worst=0,far=0,n=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),E=M.f.E,lim=[.89,.7,2.38];
-  for(let k=0;k<12;k++){const c=C.car(0);for(let j=0;j<9;j++){const side=Math.floor(rnd(0,5)),t=rnd(-1,1),kind=side===4?'ground':['tree','post','wall','car'][Math.floor(rnd(0,4))],a=rnd(-.5,.5),S=Math.sin(a),K=Math.cos(a);
-    C.hit(c,{kind,r:kind==='tree'?.18:kind==='post'?.13:side===4?.45:rnd(.3,.9),speed:rnd(3,32),p:[[t*.8,.5,-2.25],[t*.8,.5,2.51],[-.89,.5,t*2],[.89,.5,t*2],[t*.5,1.33,t*.4]][side],dir:[[S,0,K],[S,0,-K],[K,0,S],[-K,0,S],[0,-1,0]][side]})}
-   const {X}=metal(c.hits).S;n+=c.hits.length;for(let i=0;i<X.length;i++){if(!Number.isFinite(X[i]))worst=99;far=Math.max(far,Math.abs(X[i]-(i%3===1?.7:i%3===2?.13:0))-lim[i%3===0?0:i%3===1?1:2])}
+  let seed=11,worst=0,far=0,n=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),E=M.f.E,lim=B.lim;
+  for(let k=0;k<12;k++){const c=C.car(I);for(let j=0;j<9;j++){const side=Math.floor(rnd(0,5)),t=rnd(-1,1),kind=side===4?'ground':['tree','post','wall','car'][Math.floor(rnd(0,4))],a=rnd(-.5,.5),S=Math.sin(a),K=Math.cos(a);
+    C.hit(c,{kind,r:kind==='tree'?.18:kind==='post'?.13:side===4?.45:rnd(.3,.9),speed:rnd(3,32),p:[[t*.8,.5,B.nose],[t*.8,.5,B.tail],[-B.side,.5,t*2],[B.side,.5,t*2],[t*.5,B.roof[1],t*.4]][side],dir:[[S,0,K],[S,0,-K],[K,0,S],[-K,0,S],[0,-1,0]][side]})}
+   const {X}=metal(c.hits).S;n+=c.hits.length;for(let i=0;i<X.length;i++){if(!Number.isFinite(X[i]))worst=99;far=Math.max(far,Math.abs(X[i]-(i%3===1?.7:i%3===2?lim[3]:0))-lim[i%3===0?0:i%3===1?1:2])}
    for(let e=0;e<E.n;e++){const i=E.id[e*2]*3,j=E.id[e*2+1]*3;worst=Math.max(worst,Math.hypot(X[i]-X[j],X[i+1]-X[j+1],X[i+2]-X[j+2])-E.len[e])}}
   ok('случайные серии: лист не рвётся и не улетает',worst<.3&&far<.3,n+' ударов, ребро длиннее на '+cm(worst)+' см, за габарит '+cm(far)+' см')
  }
+ // Сколько металла помято одним и тем же ударом: самое глубокое место, м, и доля точек, которые сдвинулись дальше 3 см.
+ spoilt[I]=Object.fromEntries(Object.entries({'дерево в середину':tree(0,40),'дерево в угол':tree(B.side*.7,40),'стена':wall(40),'дерево в дверь':door(near,35),'крыша':roof(30)}).map(([n,h])=>{const X=shape(h).S.X;let k=0;for(let i=0;i<X.length;i+=3)if(Math.hypot(X[i]-R[i],X[i+1]-R[i+1],X[i+2]-R[i+2])>.03)k++;return[n,[gap(X,R).top,k/X.length*3]]}))
 }
+{const l=Object.entries(spoilt[0]).map(([n,a])=>[n,a,spoilt[3][n]]);console.log('\nСлабый кузов');ok('ВАЗ от того же удара каждый раз помят глубже, а всего шире',l.every(([,a,b])=>b[0]>a[0]*1.2)&&l.reduce((s,[,,b])=>s+b[1],0)>l.reduce((s,[,a])=>s+a[1],0)*1.15,l.map(([n,a,b])=>n+' '+cm(a[0])+'→'+cm(b[0])+' см, '+cm(a[1])+'→'+cm(b[1])+' %').join('; '))}
 if(process.argv.includes('--shape')){console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0)}
 
 // Настоящее дерево, к которому можно разогнаться с юга: вокруг и по дороге к нему ничего твёрдого, снег ровный.

@@ -65,6 +65,14 @@ console.log('\nГлубина и во что упёрлось');
  const r=C.hit(C.car(0),blow(75,tree));ok('удар отдаёт глубину и во что упёрлось',r.step===4&&r.depth>.35&&r.met.includes('мотор'));
  ok('готовая глубина не пересчитывается',C.hit(C.car(0),blow(60.1,{depth:.21})).depth===.21)
 }
+{
+ // Слабый кузов: один и тот же удар в то же место машины, глубина против Mark II.
+ const side=(i,k)=>{const b=I.bodies[i];return{front:{p:[0,.5,b.off-b.hl],dir:[0,0,1]},corner:{p:[b.hw*.75,.5,b.off-b.hl],dir:[0,0,1]},rear:{p:[0,.5,b.off+b.hl],dir:[0,0,-1]},door:{p:[-b.hw,.5,-.2],dir:[1,0,0]},roof:{p:[.3,C.SHELL[i].top,.2],dir:[0,-1,0],kind:'ground',r:.45}}[k]};
+ const rows=['front','corner','rear','door','roof'].flatMap(k=>[30,45,60].flatMap(v=>(k==='roof'?[{}]:[{},{kind:'tree',r:.15},{kind:'car',r:.9}]).map(o=>{const [a,b]=[0,3].map(i=>C.crush(i,blow(k==='roof'?v*.5:v,{...o,...side(i,k)})).depth);return{k,v,kind:o.kind||'wall',a,b}})));
+ const worst=rows.reduce((m,r)=>r.b/r.a<m.b/m.a?r:m),mid=rows.map(r=>r.b/r.a).sort((a,b)=>a-b)[rows.length>>1];
+ ok('ВАЗ от того же удара мнётся заметно сильнее Mark II',mid>=1.25&&rows.every(r=>r.b>r.a*1.05),'обычно в '+mid.toFixed(2)+' раза, меньше всего '+worst.k+' '+worst.kind+' '+worst.v+': '+Math.round(worst.a*100)+' и '+Math.round(worst.b*100)+' см');
+ ok('а ступень та же: езда, цена и сцена считаются как у всех',[16,26,41,61].every(v=>C.hit(C.car(3),blow(v)).step===C.hit(C.car(0),blow(v)).step));
+}
 // ---------- Удар с весом ----------
 // Машина i едет в препятствие и считается до конца удара. o: kmh, off — сдвиг вбок, yaw — поворот, slip — угол заноса, solids.
 // row — по строке на шаг: время, поза и скорость центра масс. Землю и снег заменяет ровная площадка.
