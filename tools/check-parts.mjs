@@ -181,7 +181,8 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  const at=name=>{const {p,dir,kind,r}=T[name](36);return{p,dir,kind,r,panel:-1}};
  for(const [name,id,hit,speeds,box] of steps){
   const out=[];for(const v of speeds){await game.run(()=>whole());await game.wait(.15);out.push(await game.run(async(h,v,id,box,tick)=>{
-   tick=eval(tick);const inside=(m,p)=>!p?m.name==='paint':['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]),was=tris(inside),told=blow(h,v);await tick(50);
+   // Счёт до удара — по той же копии, которая мнётся: у обычной машины треугольники другого размера.
+   tick=eval(tick);const inside=(m,p)=>!p?m.name==='paint':['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]);carDamage().hits.push({p:[60,0,60],dir:[0,0,1],speed:1,kind:'wall',r:.5,seed:1,depth:0,from:0});await tick(5);const was=tris(inside);whole();await tick(3);const told=blow(h,v);await tick(50);
    // Насколько деталь ушла от того места, где её оставила вмятина.
    let far=0;const part=[];auto.body.traverseVisible(m=>{if(m.isMesh&&m.userData.part===id)part.push(m)});auto.root.updateMatrixWorld(true);const M=auto.body.matrixWorld.clone().invert(),p=V(),q=V();for(const m of part){const a=m.geometry.attributes.position,ix=m.geometry.index;for(let i=0;i<ix.count;i+=9){p.fromBufferAttribute(a,ix.getX(i));q.copy(p).applyMatrix4(m.matrixWorld).applyMatrix4(M);far=Math.max(far,p.distanceTo(q))}}
    return{was,now:tris(inside),far,bits:debris.items.filter(o=>o.part===id).length,state:told.filter(e=>e.part===id).map(e=>e.what).join()}
