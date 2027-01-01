@@ -167,7 +167,7 @@ const GAME={
   ['крышка мотора','lid','дерево сзади',[25,50,110],[[-.4,.4],[.76,1],[1.62,2]]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60],[[-1.1,-.88],[.8,1.1],[-.7,-.2]]],['правое крыло','wingR','дерево в правый угол',[30,50,80],[[.7,.92],[.7,.9],[-1.45,-.9]]],['левая дверь','doorFL','дерево в левую дверь',[25,60,120],[[-.9,-.72],[.4,.8],[-.6,.35]]]],
   see:{nose:[1.85,[.38,.47,.55]],deck:[1.25,[-1.5,-1.3,-1.1]],wing:[1.15,[.6,.68],[-1.5,-1.3,-1.05]],tail:[2.9,[.4,.48,.6]]},
   open:[['под передней крышкой багажник','hood',[-.24,-1.4],'trunk'],['под задней крышкой мотор','lid',[0,1.62],'inner']]},
- 5:{name:'McLaren 720S',panes:[7,13,9,10],hits:{'дерево в середину':on(TREE,[0,.5,-2.27],[0,0,1]),'дерево в левый угол':on(TREE,[-.68,.5,-2.1],[0,0,1]),'дерево в правый угол':on(TREE,[.68,.5,-2.1],[0,0,1]),'стена спереди':on(WALL,[0,.5,-2.27],[0,0,1]),
+ 5:{name:'McLaren 720S',panes:[7,13,9,10],aero:true,hits:{'дерево в середину':on(TREE,[0,.5,-2.27],[0,0,1]),'дерево в левый угол':on(TREE,[-.68,.5,-2.1],[0,0,1]),'дерево в правый угол':on(TREE,[.68,.5,-2.1],[0,0,1]),'стена спереди':on(WALL,[0,.5,-2.27],[0,0,1]),
    'дерево сзади':on(TREE,[.1,.5,2.26],[0,0,-1]),'стена сзади':on(WALL,[0,.5,2.26],[0,0,-1]),'дерево в левую дверь':on(TREE,[-.97,.5,-.05],[1,0,0]),'крыша о снег':on({kind:'snow',r:.45},[-.35,1.16,.1],[0,-1,0]),'крыша над пассажиром':on({kind:'snow',r:.45},[.35,1.16,.1],[0,-1,0])},eyes:[.31,.19,.50,.44],
   steps:[['передний бампер','bumperF','дерево в середину',[18,32,70],[[-.73,.73],[.14,.37],[-2.3,-1.75]]],['задний бампер','bumperR','дерево сзади',[18,36,80],[[-.8,.8],[.2,.7],[1.9,3]]],['капот','hood','дерево в середину',[30,55,110],[[-.29,.29],[.51,.78],[-2.13,-1.39]]],
   ['крышка мотора','lid','дерево сзади',[45,65,110],[[-.383,.383],[.91,1.05],[1.07,1.31]],'satin'],['антикрыло','spoiler','дерево сзади',[20,35,80],[[-.84,.84],[.87,.92],[2.1,2.25]]],['левое зеркало','mirrorL','дерево в левую дверь',[35,55,80],[[-1.2,-.95],[.7,1.1],[-.95,-.45]],''],
@@ -177,7 +177,7 @@ const GAME={
 },only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number);
 if(!only.length)ok('в окне проверены все готовые легковые',C.PARTS.every((o,i)=>!o||i>7||GAME[i]),Object.values(GAME).map(o=>o.name).join(', '));
 for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includes(i)))await withGame({w:960,h:540,life:420},async game=>{
- const {name:title,hits:T,steps,see,eyes,open=[],deep=-.05,panes:windows=[7,8,9,10]}=GAME[i];console.log('\n=== '+title+' ===');
+ const {name:title,hits:T,steps,see,eyes,open=[],deep=-.05,panes:windows=[7,8,9,10],aero}=GAME[i];console.log('\n=== '+title+' ===');
  // Пока игра готовит детали, в кадр не должно попасть то, чей шейдер ещё собирается: такой кадр стоит полсекунды.
  const soon=await game.run(i=>new Promise(done=>{const R=ren.render,from=performance.now();let early=0,seen=0;save.index=i;rebuild();ren.render=function(s,...a){if(s===scene)scene.traverseVisible(o=>{if(o.name!=='chips')return;seen++;if(!ren.properties.get(o.material).programs?.size||!shaders03.ready(o.material))early++});return R.call(this,s,...a)};
   const f=()=>{if((!dents.ready(auto)||!seen)&&performance.now()-from<60000)return requestAnimationFrame(f);ren.render=R;done({early,seen})};f()}),i,{limit:90});
@@ -227,6 +227,15 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  for(const [name,id,[x,z],mesh] of open){
   const top=await game.run(async(hit,id,x,z,tick)=>{tick=eval(tick);whole();await tick(3);blow(hit,55);const c=carDamage();if(!c.lost.includes(id))c.lost.push(id);await tick(60);auto.root.updateMatrixWorld(true);const ray=new T.Raycaster(V(x,2,z).applyMatrix4(auto.body.matrixWorld),V(0,-1,0).transformDirection(auto.body.matrixWorld)),l=[];auto.root.traverseVisible(m=>{if(m.isMesh&&!m.material.transparent)l.push(m)});const h=ray.intersectObjects(l,false)[0]?.object,dye=h?.geometry.attributes.color;whole();return{name:h?.name,black:!!h?.material.vertexColors&&!dye?.array.some(v=>v>.1)}},at(id==='hood'?'дерево в середину':'дерево сзади'),id,x,z,String(tick));
   ok(name,top.name===mesh&&!top.black,top.name)
+ }
+
+ if(aero){
+  // Подвижное антикрыло, клавиша T. Поднято — ось выше, чем у опущенного; стойки под ним видны, пока оно на месте.
+  const now=()=>game.run(()=>({up:auto.wing.position.y-auto.wing.userData.rest.y,rods:auto.jacks.every(m=>m.visible)})),T=async()=>{await game.press('KeyT');await game.wait(1.2);return now()},hurt=async v=>{await game.run(()=>whole());await game.wait(.2);await game.run((h,v)=>{blow(h,v)},at('дерево сзади'),v);await game.wait(1)};
+  await game.run(()=>whole());const low=await now(),up=await T(),down=await T();ok('целое антикрыло поднимается и опускается',Math.abs(low.up)<.001&&up.up>.1&&Math.abs(down.up)<.001&&up.rods,(up.up*100).toFixed(0)+' см');
+  await hurt(20);const bent=await T();ok('и на мятой корме, пока держится',bent.up>.1&&bent.rods,(bent.up*100).toFixed(0)+' см');await T();
+  const out=[];for(const v of [35,80]){await hurt(v);out.push(await T())}await game.run(()=>whole());await game.wait(.3);const back=await T();await T();
+  ok('сломанное и оторванное не поднимается, после ремонта — снова',out.every(q=>Math.abs(q.up)<.001&&!q.rods)&&back.up>.1&&back.rods,out.map(q=>(q.up*100).toFixed(0)).join(', ')+' и '+(back.up*100).toFixed(0)+' см')
  }
 
  console.log('\nСтёкла и водитель');
