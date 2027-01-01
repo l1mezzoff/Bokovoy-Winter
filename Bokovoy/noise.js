@@ -32,41 +32,49 @@ function take(name){
  was.push(i);if(was.length>Math.min(2,n-1))was.shift();return name+i
 }
 const either=(name,a,b)=>name+(Math.random()<.5?a:b);
-// Готовит записи понемногу, браузер разжимает их в стороне от игры. Прочитанное из файла больше не нужно.
+// Готовит звуки понемногу, между кадрами: посчитанные по одному, записи браузер разжимает в стороне от игры. Прочитанное из файла больше не нужно.
+const breath=()=>new Promise(ok=>setTimeout(ok,20));
 async function load(ctx){
  const list=Object.keys(crashNoises);
- const worker=async()=>{for(let n;n=list.shift();)try{const raw=Uint8Array.from(atob(crashNoises[n]),c=>c.charCodeAt(0));crashNoises[n]=null;bank[n]=await ctx.decodeAudioData(raw.buffer)}catch(e){console.error('noise.js: '+n+' — '+e.message)}};
- for(const k of ['sub','click','grit'])synth(k);await Promise.all([1,2,3,4].map(worker))
+ const worker=async()=>{for(let n;n=list.shift();)try{const s=atob(crashNoises[n]),raw=new Uint8Array(s.length);for(let i=0;i<s.length;i++)raw[i]=s.charCodeAt(i);crashNoises[n]=null;bank[n]=await ctx.decodeAudioData(raw.buffer)}catch(e){console.error('noise.js: '+n+' — '+e.message)}};
+ for(const k in make){made[k]=[];for(let i=0;i<4;i++){made[k].push(make[k](i));await breath()}}
+ await Promise.all([1,2,3,4].map(worker))
 }
 
 // ---------- Посчитанное: чего нет в записях ----------
 const RATE=48000,made={};
-const buffer=(sec,f,ch=1)=>{const b=new AudioBuffer({length:Math.round(sec*RATE),numberOfChannels:ch,sampleRate:RATE});for(let c=0;c<ch;c++)f(b.getChannelData(c),c);return b};
+const buffer=(sec,f)=>{const b=new AudioBuffer({length:Math.round(sec*RATE),numberOfChannels:1,sampleRate:RATE});f(b.getChannelData(0));return b};
 const peak=(d,v)=>{let m=0;for(const x of d)m=Math.max(m,Math.abs(x));for(let i=0;i<d.length;i++)d[i]*=v/m};
 const low=(d,f)=>{const a=1-Math.exp(-TAU*f/RATE);let y=0;for(let i=0;i<d.length;i++)d[i]=y+=(d[i]-y)*a},high=(d,f)=>{const a=1-Math.exp(-TAU*f/RATE);let y=0;for(let i=0;i<d.length;i++){y+=(d[i]-y)*a;d[i]-=y}};
+// Каждого звука по четыре варианта, i — который.
 const make={
  // Масса машины: тон падает со 105–120 до 45 Гц. Немного искажения, чтобы удар был слышен и на маленьких колонках.
- sub:()=>[[118,48,.095],[106,44,.115],[126,52,.085],[98,46,.125]].map(([a,b,len])=>buffer(.5,d=>{
-  let p=0;for(let i=0;i<d.length;i++){const t=i/RATE;p+=TAU*(b+(a-b)*Math.exp(-t/.034))/RATE;d[i]=Math.tanh(2.1*Math.sin(p)*Math.min(1,t/.0015)*Math.exp(-t/len))}
-  low(d,420);const n=d.length*.3|0;for(let i=0;i<n;i++)d[d.length-1-i]*=i/n;peak(d,.9)})),
+ sub:i=>buffer(.5,d=>{
+  const [a,b,len]=[[118,48,.095],[106,44,.115],[126,52,.085],[98,46,.125]][i];let p=0;for(let i=0;i<d.length;i++){const t=i/RATE;p+=TAU*(b+(a-b)*Math.exp(-t/.034))/RATE;d[i]=Math.tanh(2.1*Math.sin(p)*Math.min(1,t/.0015)*Math.exp(-t/len))}
+  low(d,420);const n=d.length*.3|0;for(let i=0;i<n;i++)d[d.length-1-i]*=i/n;peak(d,.9)}),
  // Первое касание: миллисекунды твёрдого о твёрдое.
- click:()=>[1,2,3,4].map(()=>buffer(.06,d=>{
+ click:()=>buffer(.06,d=>{
   const f=[rnd(2100,1500),rnd(3900,2900),rnd(6400,4700)];
   for(let i=0;i<d.length;i++){const t=i/RATE;d[i]=rnd(1,-1)*Math.exp(-t/.0016)*1.3;f.forEach((q,k)=>{d[i]+=Math.sin(TAU*q*t+k)*Math.exp(-t/(.006-.0014*k))*.3});d[i]*=Math.min(1,i/8)}
-  high(d,350);peak(d,.9)})),
+  high(d,350);peak(d,.9)}),
  // Верх хруста в самый миг удара: старые плёнки, с которых взяты записи, выше 7 кГц молчат. Дольше 0,1 с нельзя — россыпь щелчков слышна как осколки.
- grit:()=>[1,2,3,4].map(()=>buffer(.16,d=>{
+ grit:()=>buffer(.16,d=>{
   for(let i=0;i<420;i++){const at=(.001+.09*Math.random()**1.8)*RATE|0,n=rnd(90,24)|0,a=(.4+.6*Math.random())*Math.exp(-at/RATE/.028);for(let k=0;k<n&&at+k<d.length;k++)d[at+k]+=a*rnd(1,-1)*(1-k/n)}
-  high(d,2600);high(d,2600);peak(d,.9)})),
- // Зимний лес: ближние стволы отвечают порознь, дальние сливаются, снег съедает верх, с опушки приходит слабый отзвук.
- forest:()=>buffer(2,(d,c)=>{
+  high(d,2600);high(d,2600);peak(d,.9)})
+};
+// Зимний лес: ближние стволы отвечают порознь, дальние сливаются, снег съедает верх, с опушки приходит слабый отзвук.
+async function forest(){
+ const b=new AudioBuffer({length:2*RATE,numberOfChannels:2,sampleRate:RATE});
+ for(const c of [0,1]){
+  await breath();const d=b.getChannelData(c);
   const taps=Array.from({length:46},()=>{const t=.018+.42*Math.random()**1.5;return[t,(Math.random()<.5?-1:1)*.55*Math.exp(-t*5)/(1+t*5)]});
   for(let i=0;i<d.length;i++){const t=i/RATE,n=rnd(1,-1);d[i]=t<.03?0:n*.05*Math.exp(-t/.3)+(t>.5?n*.02*Math.exp(-(((t-.66-c*.03)/.07)**2)):0)}
   for(const [t,a] of taps){const o=t*RATE|0;for(let i=0;i<150&&o+i<d.length;i++)d[o+i]+=a*rnd(1,-1)*Math.exp(-i/38)}
   let y=0,z=0;for(let i=0;i<d.length;i++){const a=1-Math.exp(-TAU*(700+3600*Math.exp(-i/RATE/.25))/RATE);y+=(d[i]-y)*a;z+=(y-z)*a;d[i]=z}
-  high(d,140);const n=.3*RATE|0;for(let i=0;i<n;i++)d[d.length-1-i]*=i/n;let e=0;for(const v of d)e+=v*v;for(let i=0;i<d.length;i++)d[i]/=Math.sqrt(e)},2)
-};
-const synth=k=>made[k]??=make[k]();
+  high(d,140);const n=.3*RATE|0;for(let i=0;i<n;i++)d[d.length-1-i]*=i/n;let e=0;for(const v of d)e+=v*v;for(let i=0;i<d.length;i++)d[i]/=Math.sqrt(e)
+ }
+ return b
+}
 
 // ---------- Из чего складывается звук ----------
 const MAX=24;
@@ -276,7 +284,7 @@ function rig(ctx,out){
  function ear(cabin,indoor){
   glide(level.gain,cabin?.85:1,.05);glide(wall.frequency,cabin?2300:slow<.8?6500:18000,.09);glide(near.gain,cabin?5:0,.09);glide(wet.gain,(cabin?.1:indoor?.25:.4)*(slow<.8?1.25:1),.12)
  }
- return{hit,knock,part,scrape,time,ear,heard,echo(){echo.buffer=synth('forest')},get slow(){return slow}}
+ return{hit,knock,part,scrape,time,ear,heard,set echo(b){echo.buffer=b},get slow(){return slow}}
 }
 // На дороге накатанный снег, в стороне глубокий.
 const onRoad=p=>{try{return!!p&&projectRoad(p[0],p[2]).dist<5.6}catch{return false}};
@@ -287,7 +295,7 @@ const now=()=>live.now(),can=()=>live&&gameMenu.motorVolume>0;
 const plug=gameSound.plug((audio,out,under)=>{
  live=rig(audio,out);live.now=()=>audio.currentTime;dim=under;
  // Игра только что включила свой звук, ей сейчас не до нас.
- setTimeout(()=>{live.echo();load(audio)},200)
+ setTimeout(async()=>{live.echo=await forest();load(audio)},200)
 });
 plug.frame=({cabin,indoor,still})=>{
  const on=!still&&can()&&now()-rubbing.t<.07;
@@ -322,6 +330,6 @@ return{
  time(k){live?.time(k)},
  get heard(){return live?live.heard:[]},
  // Собрать тот же звук в другом AudioContext, без колонок.
- rig,load,bank,THINGS
+ rig,load,forest,bank,THINGS
 }
 })();
