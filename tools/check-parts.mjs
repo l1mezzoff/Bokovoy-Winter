@@ -101,7 +101,7 @@ console.log('\nПравила — данные машины');
 // Остальные готовые машины: у каждой свои места и детали, а правила плана те же. Удары — с настоящих сторон по её габариту.
 // name, lack — чего у машины нет, rear — что бьётся от удара в борт за дверью: у двухдверной там форточка, а не дверь.
 // more — стёкла сверх обычных: огни в бампере.
-const READY={3:{name:'ВАЗ-2107',lack:[],rear:'glassR'},4:{name:'Porsche 911',lack:['grille','doorRL','doorRR'],more:['fogL','fogR'],rear:'glassR'}};
+const READY={3:{name:'ВАЗ-2107',lack:[],rear:'glassR'},4:{name:'Porsche 911',lack:['grille','doorRL','doorRR'],more:['fogL','fogR'],rear:'glassR'},5:{name:'McLaren 720S',lack:['grille','plateR','doorRL','doorRR'],rear:'glassR'}};
 for(const [n,{name,lack,more=[],rear}] of Object.entries(READY)){
  const i=+n,{hw,hl,off}=need('../Bokovoy/impact.js').bodies[i],{parts,glass}=C.PARTS[i],F=[0,0,1],B=[0,0,-1],L=[1,0,0],R=[-1,0,0],at={перёд:[[0,.5,off-hl],F],'левый угол':[[-hw*.73,.5,off-hl+.05],F],'правый угол':[[hw*.73,.5,off-hl+.05],F],зад:[[.1,.5,off+hl],B],'левая дверь':[[-hw,.5,-.05],L],'правая дверь':[[hw,.5,-.05],R],'за левой дверью':[[-hw,.5,.75],L]};
  const hit=(where,kmh,o=TREE)=>({...o,p:at[where][0],dir:at[where][1],panel:-1,speed:kmh/3.6}),roof=kmh=>({kind:'snow',r:.45,p:[-.35,C.SHELL[i].top,.2],dir:[0,-1,0],panel:-1,speed:kmh/3.6}),go=(...l)=>{const c=C.car(i),told=l.flatMap(h=>C.hit(c,h).events);return{c,told}};
