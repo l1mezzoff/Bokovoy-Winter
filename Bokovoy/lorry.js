@@ -51,8 +51,9 @@ function cube(out,c,size){
 }
 // Линии сетки: края со скруглением — как у целой кабины, чтобы мятая копия до удара не отличалась.
 const rounded=(m,r,...inner)=>[-m,r/2-m,r-m,...inner,m-r,m-r/2,m];
-const UNIT=1.25e-4,PANEL={glass:7,grille:15,strip:15,clear:15,bowl:15,lens:15};
+let packed=null;const UNIT=1.25e-4,PANEL={glass:7,grille:15,strip:15,clear:15,bowl:15,lens:15};
 function pack(){
+ if(packed)return packed;
  const sets=new Map(),to=(panel,finish)=>{const k=panel+finish;if(!sets.has(k))sets.set(k,{panel,finish,P:[],N:[],F:[],at:new Map()});return sets.get(k)},box=k=>BOXES.find(q=>q[0]===k).slice(2);
  // Кабина: перёд, крыша и борта. Низ стоит на раме, зад не виден. Проёмы чуть меньше стёкол, за решёткой тоже проём.
  const cab=box('paint'),red=to(0,'paint'),[cx,cy,cz]=cab[1].map(v=>v/2),r=cab[2],Y=rounded(cy,r,1.03-1.79,1.51-1.79,1.79-1.79,2.61-1.79),X=rounded(cx,r,-1.03,-.72,.72,1.03),Z=rounded(cz,r,-.82,.88),glazed=v=>v>0&&v<.82;
@@ -65,7 +66,7 @@ function pack(){
  // Запись: точки по 6 байт, нормали по 3, потом номера.
  let size=0;const rows=[...sets.values()].map(({panel,finish,P,F})=>{const n=P.length/3,row=[panel,finish,n,F.length,size];size+=n*9+(n&1)+F.length*2;return row}),bytes=new ArrayBuffer(size);
  [...sets.values()].forEach(({P,N,F},i)=>{const [,,n,m,off]=rows[i];new Int16Array(bytes,off,n*3).set(P.map(v=>Math.round(v/UNIT)));new Int8Array(bytes,off+n*6,n*3).set(N.map(v=>Math.round(v*127)));new Uint16Array(bytes,off+n*9+(n&1),m).set(F)});
- return{rows,bytes,unit:UNIT}
+ return packed={rows,bytes,unit:UNIT}
 }
 return{BOXES,pack}
 })();

@@ -53,6 +53,33 @@ const CARS={0:{
   both:[['steel',[.72,1.27,-3.6],[.05,.5,.06]],['steel',[.62,.6,-3.66],[.12,.16,.09]],['steel',[.62,.56,3.69],[.1,.13,.1]]],
   wires:[['black',.008,[[.86,1.28,-3.69],[.95,1.2,-3.72],[1.05,1.13,-3.71]]]]}
 }};
+// Porsche: бамперы снимаются целыми панелями, фары остаются в крыльях. Спереди под ними балка, два радиатора и багажник, сзади — мотор.
+CARS[4]={
+ piece(p,k,x,y,z){
+  const S=x<0?'L':'R';
+  if(k==='kitF')return'bumperF';if(k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate')||k.startsWith('sill'))return k;
+  switch(p){
+   case 15:return y>.53&&z>-1.87&&k!=='paint'&&k!=='badge'?(k==='clear'?'lamp':k==='lens'?'lens':'bowl')+S:k==='clear'||k==='lens'?'fog'+S:'bumperF';
+   case 14:return k==='lamp'&&y>.6?'tail'+S:(k==='silver'||k==='black')&&y<.32?'':'bumperR';
+   case 13:return'lid';case 16:return'hood';case 1:return'wingL';case 2:return'wingR';case 5:return'doorFL';case 6:return'doorFR';
+   case 9:case 10:return k==='glass'?(z<.315+.17*y?'glassF':'glassR')+(p===9?'L':'R'):'';
+   case 8:return k==='glass'?'glassB':'';case 11:return'mirrorL';case 12:return'mirrorR'}
+  return''
+ },
+ hang:{
+  bumperF:{to:[0,-1,-.35],turn:[.05,.15]},bumperR:{to:[0,-1,.35],turn:[.05,.15]},hood:{to:[0,1,0],turn:[.045,.16]},lid:{to:[0,1,0],turn:[.12,.5]},
+  spoiler:{to:[0,1,.4],turn:[.06,.16]},plateF:{to:[0,-1,0],turn:[.35,1.1]},plateR:{to:[0,-1,0],turn:[.35,1.1]},
+  mirror:{to:[.15,-1,0],turn:[.35,1]},sill:{to:[.3,-1,0],turn:[.035,.075]},wing:{to:[1,.1,0],turn:[.08,.26]},door:{to:[1,-.12,0],turn:[.05,.13]}},
+ guts:{
+  box:[['steel',[0,.57,-1.85],[.88,.045,.06]],['steel',[0,.27,-1.86],[1.02,.08,.07]],['black',[0,.42,-1.83],[.84,.3,.02]],
+   ['steel',[0,.5,2.02],[.96,.24,.02]],['raw',[0,.47,2.03],[.84,.09,.045]],['black',[0,.24,1.96],[.9,.02,.28]]],
+  both:[['steel',[.463,.33,-1.62],[.08,.12,.5]],['rad',[.62,.35,-1.84],[.3,.24,.03],0,-.5],['black',[.68,.59,-1.56],[.2,.16,.16]],['steel',[.52,.54,-1.2],[.016,.34,.76]],['steel',[.6,.72,-1.22],[.18,.04,.26]],
+   ['steel',[.463,.33,1.84],[.08,.1,.34]],['black',[.58,.63,1.82],[.3,.09,.08],0,.6],['steel',[.62,.5,1.72],[.016,.34,.5]]],
+  motor:[['steel',[0,.42,1.62],[.56,.26,.52]],['raw',[.32,.42,1.62],[.1,.2,.46]],['raw',[-.32,.42,1.62],[.1,.2,.46]],['black',[0,.6,1.6],[.5,.08,.42]],['black',[0,.67,1.92],[.42,.09,.15]],['steel',[.5,.3,1.8],[.14,.14,.28]],['steel',[-.5,.3,1.8],[.14,.14,.28]]],
+  bar:{y:.42,at:-2.06,bow:.34,half:.56},
+  wire:[['black',.012,[[-.5,.32,-1.8],[-.3,.3,-1.9],[.1,.29,-1.92],[.5,.32,-1.8]]]],
+  wires:[['black',.008,[[.5,.58,-1.72],[.56,.5,-1.84],[.64,.47,-1.88],[.7,.55,-1.78]]],['red',.0045,[[.52,.57,-1.73],[.6,.47,-1.9],[.68,.52,-1.84]]],['yellow',.0045,[[.5,.56,-1.74],[.55,.44,-1.94],[.63,.43,-1.94]]]]}
+};
 // На каком месте удара это видно: 0 — касание, 1 — металл дошёл до конца.
 const WHEN={lamp:.12,crack:.35,glass:.4,loose:.6,lost:.97};
 
@@ -121,7 +148,7 @@ function insides({box=[],both=[],bar,wire=[],wires=[]}){
  const sets={},put=(k,g)=>{const o=sets[k]??={P:[],F:[]},b=o.P.length/3;for(const v of g.attributes.position.array)o.P.push(v);for(const v of g.index.array)o.F.push(v+b);g.dispose()};
  const cube=(k,[x,y,z],[w,h,d],rx=0,ry=0)=>{const g=new T.BoxGeometry(w,h,d,Math.ceil(w/.14),h>.3?3:1,Math.ceil(d/.16));g.rotateX(rx);g.rotateY(ry);g.translate(x,y,z);put(k,g)},tube=(k,r,l,s=1)=>put(k,new T.TubeGeometry(new T.CatmullRomCurve3(l.map(p=>V(p[0]*s,p[1],p[2]))),14,r,5,false));
  for(const q of box)cube(...q);for(const l of wire)tube(...l);
- for(const s of [-1,1]){for(const [k,[x,y,z],...q] of both)cube(k,[x*s,y,z],...q);for(const l of wires)tube(...l,s)}
+ for(const s of [-1,1]){for(const [k,[x,y,z],size,rx,ry=0] of both)cube(k,[x*s,y,z],size,rx,ry*s);for(const l of wires)tube(...l,s)}
  if(bar)for(let i=-3;i<=3;i++){const x=i*bar.half/3.5,z=bar.at+bar.bow*x*x,t=-Math.atan(2*bar.bow*x),w=bar.half/3.4;cube('raw',[x,bar.y,z],[w,.1,.045],0,t);cube('foam',[x,bar.y,z-.04],[w,.075,.04],0,t)}
  return sets
 }
@@ -156,7 +183,7 @@ class Rig{
   }
   for(const [id,l] of this.cut)if(this.data.parts[id])yield* debris.seed(l.map(m=>({index:m.userData.sets.get(id),P:bonds.get(m.geometry.attributes.position)?.R||m.geometry.attributes.rest.array})));
   // Гнёзда для висящих деталей: ось в креплении, внутри — оси кузова. Порядок всегда один.
-  for(const [id,o] of Object.entries(this.data.parts)){const g=new T.Group(),inner=new T.Group();g.add(inner);this.nest[id]={id,o,g,inner,home:this.cut.get(id)?.some(m=>m.userData.panel===16)?L.hood:L.root,on:false,a:0,w:0,goal:0,axis:V(0,0,1)};this.nest[id].home.add(g)}
+  for(const [id,o] of Object.entries(this.data.parts)){const g=new T.Group(),inner=new T.Group();g.add(inner);this.nest[id]={id,o,g,inner,home:L.home(this.cut.get(id)?.[0].userData.panel),on:false,a:0,w:0,goal:0,axis:V(0,0,1)};this.nest[id].home.add(g)}
   this.dim=own(new T.MeshBasicMaterial({color:0xffffff}));
   // Этих материалов на машине ещё нет, а в миг удара собирать шейдеры некогда.
   const dot=new T.BufferGeometry();dot.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));dot.setAttribute('normal',new T.BufferAttribute(new Float32Array(9),3));
@@ -214,13 +241,13 @@ class Rig{
  erase(list){for(const m of list){m.removeFromParent();const g=m.geometry;g.index=null;for(const k in g.attributes)g.deleteAttribute(k);g.dispose()}}
  // Стекло высыпалось, фара разбилась.
  smash(id,told){
-  if(this.gone.has(id))return;this.gone.add(id);const front=/^lamp/.test(id),S=id.slice(-1),{bowl,tail}=materials(),body=this.L.auto.body;
+  if(this.gone.has(id))return;this.gone.add(id);const front=/^(lamp|fog)/.test(id),S=id.slice(-1),{bowl,tail}=materials(),body=this.L.auto.body;
   if(told){body.updateWorldMatrix(true,false);debris.shatter(front?'clear':id[0]==='g'?'glass':'red',told,body.matrixWorld)}
   if(/^tail/.test(id)){for(const m of this.take(id)){this.L.root.add(m);m.material=tail;
    // Часть пластика выпала: какая — зависит только от места.
    const at=m.geometry.attributes.position,ix=m.geometry.index.array,P=this.L.tails.find(a=>a.position===at).t.b.R,left=[];
    for(let q=0;q<ix.length;q+=3){const a=ix[q]*3;if(carCrash.noise(P[a]*11,P[a+1]*11,P[a+2]*11,5)>-.02)left.push(ix[q],ix[q+1],ix[q+2])}m.geometry.setIndex(bufferOf(left,P.length/3))}return}
-  this.take(id);this.free(id);if(front)for(const m of this.take('bowl'+S)){this.L.root.add(m);m.material=bowl}
+  this.take(id);this.free(id);if(id.startsWith('lamp'))for(const m of this.take('bowl'+S)){this.L.root.add(m);m.material=bowl}
  }
  // Линзы разбитых фар: погасла или ещё тлеет.
  lens({L:l,R:r}){for(const [S,k] of [['L',l],['R',r]])if(k!==1)for(const m of this.take('lens'+S)){if(!m.parent)this.L.root.add(m);m.material=k>0?this.dim:materials().dead}}
@@ -272,10 +299,10 @@ class Rig{
   const {parts,glass}=this.data,out=[];
   for(const id of this.gone){
    const o=parts[id]||glass[id];if(!o||!this.cut.has(id))continue;
-   const at=[0,1,2].map(e=>o.at.reduce((a,p)=>a+p[e],0)/o.at.length),S=id.slice(-1),lamp=/^(lamp|tail)/.test(id),[back,side,up]=o.fly||[at[2]>1.5?1:0,at[2]>1.5?0:1,0],way=lamp?V():V((Math.abs(at[0])>.2?Math.sign(at[0]):0)*side,up,Math.sign(at[2])*back).setLength(parts[id]?.55:.3);
+   const at=[0,1,2].map(e=>o.at.reduce((a,p)=>a+p[e],0)/o.at.length),S=id.slice(-1),lamp=/^(lamp|tail|fog)/.test(id),[back,side,up]=o.fly||[at[2]>1.5?1:0,at[2]>1.5?0:1,0],way=lamp?V():V((Math.abs(at[0])>.2?Math.sign(at[0]):0)*side,up,Math.sign(at[2])*back).setLength(parts[id]?.55:.3);
    // Вместе с фарой возвращаются её чаша и линза.
    const ids=id.startsWith('lamp')?[id,'bowl'+S,'lens'+S]:[id],g=new T.Group(),inner=new T.Group(),meshes=ids.flatMap(w=>(this.cut.get(w)||[]).map(m=>this.copy(m,w)));
-   inner.position.set(-at[0],-at[1],-at[2]);for(const m of meshes)inner.add(m);g.add(inner);(meshes.some(m=>m.userData.panel===16)?this.L.hood:this.L.root).add(g);
+   inner.position.set(-at[0],-at[1],-at[2]);for(const m of meshes)inner.add(m);g.add(inner);this.L.home(meshes[0].userData.panel).add(g);
    out.push({id,g,at,way,meshes,from:clamp(ready(at[2])-.12,.12,.78),old:lamp?ids.flatMap(w=>this.cuts.get(w)||[]):[]})
   }
   return out

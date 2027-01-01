@@ -470,12 +470,12 @@ function add({part,m,event:e,body,meshes}){
 
 // ---------- Машины ----------
 // Форма кузова снимается один раз на модель и по частям, пока машина стоит или едет без аварий: к первому удару она готова.
-let drilled=false;const forms=new Map(),follows=new Set(),OWN=/^(plateF|plateR|kitF|kitR|sillL|sillR|fins|wing|cabin)$/;
+let drilled=false;const forms=new Map(),follows=new Set(),OWN=/^(plateF|plateR|kitF|kitR|sillL|sillR|fins|wing|cabin|trunk|bay)$/;
 function* metal(auto,i){
- const list=[],piece=carParts.cars[i]?.piece,pack=dents.source(i);yield;
+ const list=[],piece=carParts.cars[i]?.piece,pack=dents.sourceOf(i);yield;
  if(pack){
-  // У машин из sedans-data.js известны панели, поэтому карта знает, где чья деталь. Обвес, номера и салон ей не нужны.
-  for(const [p,k,nv,ni,off] of pack.rows){if(p>18&&p!==20)continue;const {bytes:B,unit:u}=pack,v=new Int16Array(B,off,nv*3),ix=new Uint16Array(B,off+nv*9+(nv&1),ni);
+  // У моделей с известными панелями карта знает, где чья деталь. Обвес, номера и салон ей не нужны.
+  for(const r of pack.rows){const [p,k,,ni]=r;if(p>18&&p!==20)continue;const {v,ix}=dents.rowOf(pack.bytes,r),u=pack.unit||1e-4;
    for(let from=0;from<ni;from+=1500){const sets=new Map();for(let q=from;q<Math.min(ni,from+1500);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*u,v[a+1]*u,v[a+2]*u)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
  }else{
   auto.body.updateWorldMatrix(true,true);const skip=new Set([auto.driver,...auto.halos||[]]),all=[];(function walk(g){if(skip.has(g)||OWN.test(g.userData.detail)||!g.visible)return;if(g.isMesh&&!g.isInstancedMesh&&g.geometry.attributes.position)all.push(g);g.children.forEach(walk)})(auto.body);

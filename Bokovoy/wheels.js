@@ -113,18 +113,18 @@ function away({auto,e,n}){
 // Одно облако на все машины с тем же материалом, что у снега из-под колёс: новых шейдеров оно не требует.
 const N=110,puffs=Array.from({length:N},()=>({t:0}));let cloud=null,next=0,due=0,dig=0;
 function mist(){
- if(cloud)return cloud;const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*3),3));for(const k of ['life','wide'])g.setAttribute(k,new T.BufferAttribute(new Float32Array(N),1));
+ if(cloud)return cloud;const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(N*3),3));for(const k of ['life','wide','soot'])g.setAttribute(k,new T.BufferAttribute(new Float32Array(N),1));
  cloud=new T.Points(g,plume.material);cloud.name='steam';cloud.frustumCulled=false;cloud.renderOrder=6;scene.add(cloud);return cloud
 }
-// fade — сколько живёт, с; k — густота; wide — размер; drop — падает, как снег, или всплывает, как пар.
-function puff(p,v,k,fade,wide,drop){Object.assign(puffs[next++%N],{t:1,x:p.x,y:p.y,z:p.z,vx:v.x,vy:v.y,vz:v.z,k,fade,drop});const a=mist().geometry.attributes.wide;a.array[(next-1)%N]=wide;a.needsUpdate=true}
+// fade — сколько живёт, с; k — густота; wide — размер; drop — падает, как снег, или всплывает, как пар; soot — чёрный дым.
+function puff(p,v,k,fade,wide,drop,soot=0){const i=next++%N;Object.assign(puffs[i],{t:1,x:p.x,y:p.y,z:p.z,vx:v.x,vy:v.y,vz:v.z,k,fade,drop,soon:soot?30:6});const {attributes:q}=mist().geometry;q.wide.array[i]=wide;q.soot.array[i]=soot;q.wide.needsUpdate=q.soot.needsUpdate=true}
 const spot=V(),fly=V(),R=()=>Math.random()-.5;
 function work(auto,s,c,{motor,v,side,yaw,dt}){
  if(!(dt>0))return;const e=carCrash.limp(c),S=Math.sin(yaw),C=Math.cos(yaw),vx=C*side-S*v,vz=-C*v-S*side,V1=Math.hypot(v,side);
- // Пар идёт из щелей капота, пока работает мотор. На ходу его сносит назад.
+ // Пробитый радиатор парит из щелей капота, пока работает мотор; разбитый мотор сзади чадит чёрным. На ходу облако сносит назад.
  if(e.steam&&motor){
-  const [,y,z]=carCrash.SHELL[c.i].steam||carCrash.motorOf(c.i);due+=dt*24;
-  while(due>1){due--;spot.set(R()*.8,y+.24+R()*.08,z+R()*.5).applyMatrix4(auto.body.matrixWorld);fly.set(vx*.35+R()*.35+.2,.8+Math.random()*.6,vz*.35+R()*.35);puff(spot,fly,.55+Math.random()*.3,1.7,.65+Math.random()*.4,false)}
+  const [,y,z]=carCrash.SHELL[c.i].steam||carCrash.motorOf(c.i),back=carCrash.rearEngine(c.i);due+=dt*(back?24+Math.min(24,V1*1.5):24);
+  while(due>1){due--;spot.set(R()*.8,y+.24+R()*.08,z+R()*.5).applyMatrix4(auto.body.matrixWorld);fly.set(vx*.35+R()*.35+.2,.8+Math.random()*.6,vz*.35+R()*.35);puff(spot,fly,.55+Math.random()*.3,back?2.1:1.7,(.65+Math.random()*.4)*(back?1.3:1),false,back?.8+Math.random()*.2:0)}
  }
  // Ступица пашет снег: комья летят назад и в стороны.
  const bare=s.list.filter(q=>q.kind==='hub'&&!q.t.air);
@@ -142,7 +142,7 @@ function frame(dt,shaders){
  if(!cloud)return;const P=cloud.geometry.attributes.position,L=cloud.geometry.attributes.life;let any=false;
  for(let i=0;i<N;i++){
   const o=puffs[i];if(!(o.t>0)){L.array[i]=0;continue}any=true;o.t=Math.max(0,o.t-dt/o.fade);const slow=Math.exp(-(o.drop?1.2:.7)*dt);o.vx*=slow;o.vz*=slow;o.vy=o.drop?o.vy-5.5*dt:o.vy*Math.exp(-.45*dt);
-  o.x+=o.vx*dt;o.y+=o.vy*dt;o.z+=o.vz*dt;P.array[i*3]=o.x;P.array[i*3+1]=o.y;P.array[i*3+2]=o.z;L.array[i]=o.t*o.k*(o.drop?1:Math.min(1,(1-o.t)*6))
+  o.x+=o.vx*dt;o.y+=o.vy*dt;o.z+=o.vz*dt;P.array[i*3]=o.x;P.array[i*3+1]=o.y;P.array[i*3+2]=o.z;L.array[i]=o.t*o.k*(o.drop?1:Math.min(1,(1-o.t)*o.soon))
  }
  cloud.visible=any;P.needsUpdate=L.needsUpdate=true
 }
