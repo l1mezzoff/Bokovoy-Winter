@@ -22,7 +22,7 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,
 // cut — где панель делится: нос отдельно от крыльев, передняя дверь отдельно от задней. −9 и 9 — не делится.
 // Не у каждой машины: model — откуда её сетка, если она не из sedans-data.js; near — что на панели гнётся вместе с листами, а не
 // едет целым куском: {панель: листы}; under — листы, под которыми прячется чёрная подкладка панели 0; lips — края панелей
-// подвёрнуты внутрь: что завёрнуто круче стольких градусов, в лист не входит, а держится на нём. Иначе ровная сетка рвёт кромку.
+// подвёрнуты внутрь: [градусы, метры] — что завёрнуто круче, чем лист вокруг, в лист не входит, а держится на нём. Иначе ровная сетка рвёт кромку.
 const CARS={0:{
  sheets:{
   0:{hold:.1,tent:.04,wave:.12,facet:.18,fine:.045},nose:{hold:.03,tent:.1,wave:.6,facet:.09},16:{hold:.006,tent:.8,wave:.25,facet:.165},13:{hold:.008,tent:.62,wave:.3,facet:.16},
@@ -83,8 +83,8 @@ function* corners(P,F,limit){
  for(let t=0;t<m;t++){for(let e=0;e<3;e++){let x=0,y=0,z=0;for(const u of by.get(F[t*3+e]))if(dot(U[t],U[u])>=c*L[t]*L[u]){x+=U[u][0];y+=U[u][1];z+=U[u][2]}const l=1/(hyp(x,y,z)||1);N[t*9+e*3]=x*l;N[t*9+e*3+1]=y*l;N[t*9+e*3+2]=z*l}if(!(t&511))yield}
  return N
 }
-// Делит рёбра длиннее lim. Середина ставится на дугу по нормалям, поэтому крупные грани модели становятся гладкими. U — место точек на картинке.
-function* refine(P,F,lim,curved,U){
+// Делит рёбра длиннее lim. Середина ставится на дугу по нормалям, поэтому крупные грани модели становятся гладкими. U — что ещё известно о точках, по w чисел: место на картинке или цвет.
+function* refine(P,F,lim,curved,U,w=2){
  let N=curved&&(yield* corners(P,F,34)),Q=F;const mid=new Map(),len=(a,b)=>hyp(P[a*3]-P[b*3],P[a*3+1]-P[b*3+1],P[a*3+2]-P[b*3+2]);
  for(let any=true,z=0;any&&z<16;z++){any=false;const R=[],M=[];
   for(let k=0,t=0;k<Q.length;k+=3,t+=9){const l=[len(Q[k],Q[k+1]),len(Q[k+1],Q[k+2]),len(Q[k+2],Q[k])],m=Math.max(...l),nn=N&&[N.slice(t,t+3),N.slice(t+3,t+6),N.slice(t+6,t+9)];
@@ -94,7 +94,7 @@ function* refine(P,F,lim,curved,U){
    if(N){const p=nn[e],q=nn[(e+1)%3],d=[0,1,2].map(i=>P[b*3+i]-P[a*3+i]),v=2*(d[0]*(p[0]+q[0])+d[1]*(p[1]+q[1])+d[2]*(p[2]+q[2]))/(m*m);n=[0,1,2].map(i=>p[i]+q[i]-v*d[i]);const s=1/(hyp(...n)||1);n=n.map(x=>x*s);
     if(o===undefined){const w=dot(d,p)*.7,u=-dot(d,q)*.7;o=P.length/3;mid.set(ek(a,b),o);for(let i=0;i<3;i++)P.push((P[a*3+i]+P[b*3+i])/2-(w*p[i]+u*q[i])/8)}
     M.push(...p,...n,...nn[(e+2)%3],...n,...q,...nn[(e+2)%3])
-   }else if(o===undefined){o=P.length/3;mid.set(ek(a,b),o);for(let i=0;i<3;i++)P.push((P[a*3+i]+P[b*3+i])/2);if(U)for(let i=0;i<2;i++)U.push((U[a*2+i]+U[b*2+i])/2)}
+   }else if(o===undefined){o=P.length/3;mid.set(ek(a,b),o);for(let i=0;i<3;i++)P.push((P[a*3+i]+P[b*3+i])/2);if(U)for(let i=0;i<w;i++)U.push((U[a*w+i]+U[b*w+i])/2)}
    R.push(a,o,c,o,b,c)}
   Q=R;N=N&&M}
  return Q
@@ -284,8 +284,8 @@ function* factory(M,K,rows,bytes){
 // Привязка куска, который не лист. mode: 'bind' — гнётся вместе с ближайшим листом, 'rigid' — островки целиком,
 // 'field' — по общей форме удара, 'still' — стоит на месте. near — листы, за которые он держится, cut — до какого размера его дробить,
 // under — листы, под краской которых он прячется, uvOf — место на картинке по точке, U — оно же готовым списком.
-function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,under=null}){
- const f=M.f,o={},b={mode};F=mode==='rigid'||mode==='still'?F:yield* refine(P,Array.from(F),cut,false,U);if(U)b.uv=U;if(uvOf){b.uv=[];for(let i=0;i<P.length;i+=3)b.uv.push(...uvOf(P[i],P[i+1],P[i+2]))}
+function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,C=null,under=null}){
+ const f=M.f,o={},b={mode};F=mode==='rigid'||mode==='still'?F:yield* refine(P,Array.from(F),cut,false,U||C,U?2:3);if(U)b.uv=U;if(C)b.color=C;if(uvOf){b.uv=[];for(let i=0;i<P.length;i+=3)b.uv.push(...uvOf(P[i],P[i+1],P[i+2]))}
  const n=b.n=P.length/3,R=b.R=Float32Array.from(P),mine=near?f.parts.filter(p=>near.includes(p.name)):f.parts;b.F=Uint32Array.from(F);
  if(mode==='bind'){
   const to=b.to=new Int32Array(n*3),k=b.k=new Float32Array(n*3),h=b.h=new Float32Array(n),e=b.e=new Float32Array(n*3),loose=[],lost=b.lost=new Uint8Array(n);b.src=new Set();
@@ -651,8 +651,8 @@ class Look{
    this.mesh(a,common,null,paint,this.home(p.panel),p.panel,'paint',p.name);yield
   }
   const tail=(key,b,mat,panel,name)=>{
-   const painted=mat===auto.paint,t=metal.tail(key,b,painted);t.update(metal.fields);const c=b.common??={index:still(b.F,1),uv:b.uv&&new T.Float32BufferAttribute(b.uv,2)},a={position:live(t.X.slice(),3),normal:live(t.N.slice(),3)},common={};
-   if(b.uv)common.uv=c.uv;if(painted){a.scar=live(t.scar,3);common.wear=common.cave=c.none??=still(new Float32Array(b.n),1);common.rest=c.rest??=still(b.R,3);common.restN=c.restN??=still(normals(b.R,b.F,new Float32Array(b.n*3)),3)}
+   const painted=mat===auto.paint,t=metal.tail(key,b,painted);t.update(metal.fields);const c=b.common??={index:still(b.F,1),uv:b.uv&&new T.Float32BufferAttribute(b.uv,2),color:b.color&&new T.Float32BufferAttribute(b.color,3)},a={position:live(t.X.slice(),3),normal:live(t.N.slice(),3)},common={};
+   if(b.uv)common.uv=c.uv;if(b.color)common.color=c.color;if(painted){a.scar=live(t.scar,3);common.wear=common.cave=c.none??=still(new Float32Array(b.n),1);common.rest=c.rest??=still(b.R,3);common.restN=c.restN??=still(normals(b.R,b.F,new Float32Array(b.n*3)),3)}
    this.tails.push({t,key,...a});this.mesh(a,common,c.index,painted?paint:mat,this.home(panel),panel,name,key)
   };
   for(const b of M.small){tail(b.key,b,auto.paint,b.panel,'paint');yield}
@@ -662,7 +662,8 @@ class Look{
   for(const [m,part] of extra){
    const o=PARTS[part];if(!o)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
-   const P=points(m,at),flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
+   // Мелочи салона и багажника слиты в одну сетку, у каждой точки свой цвет.
+   const P=points(m,at),dye=m.material.vertexColors&&m.geometry.attributes.color,flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),C:dye&&Array.from(dye.array),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
    tail(keyOf(part+m.name,P),b,/^(cabin|trunk|bay)$/.test(part)&&!m.material.transparent?own(behind(m.material,.04)):m.material,o.panel,part);yield
   }
   // Мотор, радиатор и балки. То, что ближе к краям, гнётся по общей форме, середина стоит на месте.
