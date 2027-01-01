@@ -248,5 +248,5 @@ class Rig{
 }
 // Детали успеют показать себя, только если копия машины уже на экране.
 function torn(auto,e){const r=rigs.get(auto);if(r?.guts)r.told.push(e)}
-return{Rig,torn,cabin}
+return{Rig,torn,cabin,cars:CARS}
 })();
