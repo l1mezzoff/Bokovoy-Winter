@@ -207,12 +207,12 @@ await withGame({w:640,h:360,life:420},async game=>{
     calm=debris.items.length&&debris.items.every(o=>o.still>.5)?calm+1:0;if(calm<20&&performance.now()-from<14000)return;
     over=true;animate=old;const items=debris.items.map(o=>{let low=9;each(o,p=>low=Math.min(low,p.y-ground07(p.x,p.z)));return{part:o.part,low,still:o.still>.5,on:!!o.on,far:Math.hypot(o.p[0]-state.x,o.p[2]-state.z)}});
     // Ствол убрали — лежащее рядом просыпается.
-    const near=solidsNear(s.x,s.z,1)[0],put=near&&near.id>0?unfirm(near):null,woke=!put||debris.items.every(o=>Math.hypot(o.p[0]-near.x,o.p[2]-near.z)>1||o.still<.5);put?.();done({deep,who,items,woke})}
+    const near=solidsNear(s.x,s.z,1)[0],by=near?debris.items.filter(o=>{let d=-9;each(o,p=>d=Math.max(d,into(near,p)));return d>-.04}):[],put=near&&near.id>0?unfirm(near):null,slept=put?by.filter(o=>o.still>.5).length:0;put?.();done({deep,who,items,slept,by:put?by.length:0})}
   }),s,[90,70,80,75,85][i],[0,.4,-.5,0,.3][i],[0,.1,-.2,.15,-.35][i],{limit:60});all.push({...r,name:s.name})
  }
  const top=all.reduce((a,b)=>b.deep>a.deep?b:a),items=all.flatMap(r=>r.items);
  ok('пять аварий: детали есть после каждой',all.length===5&&all.every(r=>r.items.length),all.map(r=>r.name+': '+r.items.length).join(', '));ok('ни одна не входит в ствол или стену глубже 4 см',top.deep<.04,(top.deep*100).toFixed(1)+' см, '+top.who+', '+top.name);
- ok('все улеглись',items.every(o=>o.still));ok('на снегу, а не в воздухе',items.every(o=>o.low<.06||o.on||o.far<3.2),items.map(o=>(o.low*100).toFixed(0)).join(', ')+' см');ok('ствола не стало — обломок рядом проснулся',all.every(r=>r.woke));
+ ok('все улеглись',items.every(o=>o.still));ok('на снегу, а не в воздухе',items.every(o=>o.low<.06||o.on||o.far<3.2),items.map(o=>(o.low*100).toFixed(0)+(o.low>.06?' '+o.part+(o.on?' на машине':' у машины '+o.far.toFixed(1)+' м'):'')).join(', ')+' см');ok('ствола не стало — прислонённое к нему проснулось',!all.some(r=>r.slept),all.reduce((a,r)=>a+r.by,0)+' было прислонено');
  await game.press('KeyR');await game.wait(1);ok('ошибок страницы нет',!game.errors.length,game.errors[0]||'')
 });
 console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0)

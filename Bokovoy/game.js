@@ -5308,7 +5308,7 @@ function dents03(dt,now){
  if(!truckMode){const c=carDamage(),{kit,wing}=cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null);
   carWheels.show(auto,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
  const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
- dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);bodies07();debris.frame(dt);carWheels.frame(dt,shaders03);ailing10()
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);carWheels.frame(dt,shaders03);bodies07();debris.frame(dt);ailing10()
 }
 // О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
 const known10=new WeakMap();
