@@ -54,10 +54,11 @@ const drop=o=>{o.g.removeFromParent();for(const m of o.g.children)m.geometry.dis
 
 // ---------- Крошка ----------
 // Одна сетка на всё стекло и пластик. Место в ней занимают по кругу, упавшее лежит, пока его не сменит новое.
+// Она скрыта, пока dents.js не дождётся её шейдера: иначе кадр, где она появилась, стоит полсекунды.
 const TINT={glass:[0xcfe6df,0xb9d6d0,0xe6f3f0],clear:[0xf2f7f8,0xdfeaee,0xf2f7f8,0xf07a14],red:[0xa5141c,0x7d0b10]},SIZE={glass:[150,.42],clear:[60,.2],red:[60,.2]};
 const chips=[],tone=new T.Color();let grain=null,at=0;
 function models(){
- if(!grain){grain=new T.InstancedMesh(new T.TetrahedronGeometry(.0105),new T.MeshStandardMaterial({color:0xffffff,roughness:.22,metalness:.05,envMap:ibl,envMapIntensity:1.1}),CHIPS);grain.name='chips';grain.frustumCulled=false;grain.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ if(!grain){grain=new T.InstancedMesh(new T.TetrahedronGeometry(.0105),new T.MeshStandardMaterial({color:0xffffff,roughness:.22,metalness:.05,envMap:ibl,envMapIntensity:1.1}),CHIPS);grain.name='chips';grain.frustumCulled=grain.visible=false;grain.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mx.makeScale(0,0,0);for(let i=0;i<CHIPS;i++){grain.setMatrixAt(i,mx);grain.setColorAt(i,tone.set(0xffffff))}scene.add(grain)}
  return[grain]
 }
