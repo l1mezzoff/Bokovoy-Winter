@@ -736,7 +736,8 @@ function unfirm(o){
  const back=[];
  for(const list of [obstacles,village.walls]){const i=list.indexOf(o);if(i>=0){list.splice(i,1);back.push(()=>list.push(o))}}
  for(const set of hardGrid.values())if(set.delete(o))back.push(()=>set.add(o));
- return()=>back.forEach(put=>put())
+ // То, что на нём лежало или опиралось, падает.
+ debris.stir(o.x,o.z,o.r||Math.hypot(o.hw,o.hl));return()=>back.forEach(put=>put())
 }
 // Ставит в мир новое твёрдое: столбик, а длинное — ровно или под углом yaw.
 function stand23(o){
@@ -5337,6 +5338,7 @@ function carForces(dt,a,street){
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
  const was=moves.stage,run=moves.run,step=carCrash.move(carDamage(),moves,a,dt,world03),{lost,hits,dug}=step,now=performance.now();
+ if(dug)debris.stir(a.x,a.z,3);
  if(dug&&!rush05){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
  noise09(a,step,dt,now);
  // Ломкое: сбитое сразу перестаёт быть твёрдым.
@@ -5502,14 +5504,21 @@ const shaders03={
  },
  ready:m=>[...ren.properties.get(m).programs?.values()||[]].every(p=>p.isReady())
 };
-// На что падают обломки: снег у дороги рыхлый, в него они немного уходят.
-const ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z);
+// На что падают обломки. Рыхлый снег рисует шейдер поверх высоты terrain46(), накатанный — ниже: powder07 — сколько его тут.
+const powder07=(x,z)=>isShopPoint(x,z)?0:driftDepth(x,z)*(1-Math.min(1,Math.max(0,snowSample(x,z))*1.6)),ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z)-.05+powder07(x,z);
+debris.link({height:ground07,soft:powder07,solids:world03.solids,moving:()=>village.walls.filter(o=>o.vx!==undefined),seen:seen20});
+// Обо что ещё бьются обломки: своя машина или грузовик и машины друзей.
+function bodies07(){
+ if(big73())debris.follow(freight07,null,carImpact.TRUCK);else if(!isShopPoint(state.x,state.z))debris.follow(mine73(),carDamage(),carDamage().i);
+ for(const p of guests.values())debris.follow(p.auto,null,p.i)
+}
+const freight07={body:freight10};
 // Повреждения на кузове: машина игрока и та, что стоит в гараже. dt — время аварии: в сцене металл мнётся вместе с ударом.
 function dents03(dt,now){
  if(!big73()){const o=mine73(),c=carDamage(),{kit,wing}=saltRun?saltSpec:cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
  const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
- dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07);carWheels.frame(dt,shaders03);ailing10()
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);carWheels.frame(dt,shaders03);bodies07();debris.frame(dt);ailing10()
 }
 // О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
 const known10=new WeakMap();
