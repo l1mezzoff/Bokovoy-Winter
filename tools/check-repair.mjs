@@ -139,7 +139,7 @@ async function saves(log){
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
   // Остальные машины со своими деталями помнят удары так же, как Mark II.
   for(const i of READY){
-   await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
+   await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.mend(c);carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
    ok(NAMES[i]+': после перезапуска вмятины и потерянные детали те же',same(was,now)&&now.hits.length===2&&now.lost.length>2&&look.bent>.15&&!look.debris,now.lost.join(' ')+', вмятина '+Math.round(look.bent*100)+' см');
    await game.run((i,own)=>{carCrash.mend(damageOf(i));changeBay05(0,true);save.garage06=own;persist()},i,rich.garage);await game.wait(1.2)
   }
