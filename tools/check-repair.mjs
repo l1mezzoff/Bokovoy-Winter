@@ -120,6 +120,7 @@ async function saves(log){
   await game.reload();const first=await game.run(seen),now=await game.run(memory);ok('после перезапуска вмятины, потерянные детали и докатка те же',same(was,now)&&now.hits.length===2&&now.lost.includes('bumperF')&&same(now.spare,['wheelFL']),now.lost.join(' '));
   ok('мятая она с первого кадра, без обломков и надписей',first.bent>.15&&!first.debris&&!first.notice,'вмятина '+Math.round(first.bent*100)+' см');
   const quiet=await game.run(async()=>{active=true;gameMenu.close();walking=false;for(let i=0;i<12;i++)await new Promise(requestAnimationFrame);return{debris:debris.items.length,notice:$('notice').textContent}});ok('за рулём о старых поломках тоже молчит',!quiet.debris&&!/овреж|огнут|робит/.test(quiet.notice),quiet.notice);
+  ok('новый удар после перезапуска даёт крошку стекла',await game.run(()=>new Promise(ok=>{const end=performance.now()+40000,f=()=>debris.models().every(m=>m.visible)?ok(true):performance.now()>end?ok(false):requestAnimationFrame(f);f()}),{limit:60}));
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
   // Испорченное поле у каждой машины своё.
   const spoiled=JSON.parse(await game.run(()=>localStorage.bok3));spoiled.cars.forEach((c,i)=>c.damage=['мусор',{v:1},{v:1,zones:[9,9],hits:[[1]],lost:3},[],{v:99},-1,{v:1,zones:Array(10).fill(0),hits:[[1,1,1,0,0,1,'NaN',1,1,1,1,'tree']],lost:[],spare:[]}][i]);

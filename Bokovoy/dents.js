@@ -519,9 +519,9 @@ function* drill({metal:{M,tails}}){
 }
 let DOT=null;
 class Look{
- // ready — копия собрана; linked — и шейдеры её готовы, можно показывать; busy — металл посчитан наполовину; quiet — удары из прошлого, показать сразу.
+ // ready — копия собрана; linked — можно показывать; primed — все её шейдеры готовы, и салона, и крошки; busy — металл посчитан наполовину; quiet — удары из прошлого, показать сразу.
  // rig — детали, стёкла и нутро, см. parts.js.
- constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,shown:false,busy:false,quiet:true,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
+ constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
  *prepare(){
   this.own.push(this.paint=worn(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
   yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true);if(this.metal.done.length===this.c.hits.length)this.rig.step(0,1,true)}
@@ -534,7 +534,7 @@ class Look{
   const all=[...this.meshes,...this.rig.spare],cabin=m=>m.userData.panel===16||m.userData.panel===-1||m.userData.cabin;
   if(!this.queue){const seen=new Set();this.queue=all.filter(m=>{const id=m.material.id+(cabin(m)?'к':'');return !seen.has(id)&&seen.add(id)})}
   while(this.queue.length&&performance.now()<end){const m=this.queue.shift();gpu.start(m,cabin(m))}
-  this.linked=!this.queue.length&&all.every(m=>gpu.ready(m.material))
+  if(this.queue.length||!all.every(m=>gpu.ready(m.material)))return;this.primed=this.linked=true;if(this.rig.guts)for(const m of debris.models())m.visible=true
  }
  // Собирает копию машины из мятых сеток. Обычные части пока видны, копия ждёт первого удара.
  *dress(M){
@@ -698,7 +698,7 @@ function show(auto,c,m=null,kit=null){
 function frame(dt,now,calm,gpu){
  const all=[...looks.values()],due=all.filter(L=>L.job&&L.c.hits.length),from=performance.now(),end=due.length?Math.max(now+HURRY,from+IDLE):from+(calm?IDLE:SPARE);
  for(const L of due.length?due:all)while(L.job&&performance.now()<end)if(L.job.next().done)L.job=null;
- for(const L of all)if(!L.linked)L.link(gpu,end);
+ for(const L of all)if(!L.primed)L.link(gpu,end);
  const able=!due.length&&drilled!==true&&all.find(L=>L.ready);if(able){drilled??=drill(able);while(drilled!==true&&performance.now()<end)if(drilled.next().done)drilled=true}
  for(const L of all)L.step(dt)
 }

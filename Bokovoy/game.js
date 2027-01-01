@@ -627,7 +627,11 @@ const midMats=[barkMat.clone(),twigMat.clone()];
 const midTrees=species.map((_,i)=>(seed=speciesSeed[i],makeTree(i,true)).map((g,j)=>{
  if(!g)return null;let m=new T.InstancedMesh(g,midMats[j],300);m.frustumCulled=false;m.count=0;scene.add(m);return m
 }));seed=oldSeed;
-const allTrees=treeGroups.concat(midTrees);
+// Лежащие деревья: лёгкая модель на любом расстоянии, потому что картинка вдали лежать не умеет. Программа та же, что у midMats.
+const lieMats=[barkMat.clone(),twigMat.clone()],lieTrees=midTrees.map(parts=>parts.map((q,j)=>{
+ if(!q)return null;const m=new T.InstancedMesh(q.geometry,lieMats[j],64);m.frustumCulled=false;m.count=0;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);return m
+}));
+const allTrees=treeGroups.concat(midTrees,lieTrees);
 for(let group of treeGroups)for(let m of group)if(m)m.castShadow=true;
 let farPlane=new T.PlaneGeometry(1,1);farPlane.translate(0,.5,0);
 // Прозрачность только решает, какие точки рисовать. На холст она не пишется, иначе сквозь деревья видна страница.
@@ -640,11 +644,11 @@ const distant=species.map((_,i)=>{
 // Дерево переходит из полной модели в лёгкую, потом в картинку, потом тает в воздухе. Каждый переход длинный и идёт точками:
 // у соседних уровней точки дополняют друг друга, прозрачность и сортировка не нужны.
 // x…y — полная в лёгкую, z…w — лёгкая в картинку, treeEnd — где картинка исчезает. Расстояния в метрах.
-const treeStep={value:new T.Vector4()},treeEnd={value:new T.Vector2()},resizeScale=V();
-for(let [k,list] of [['near',[barkMat,twigMat]],['mid',midMats],['far',[farMat]]])for(let m of list){
+const treeStep={value:new T.Vector4()},lieStep={value:new T.Vector4()},treeEnd={value:new T.Vector2()},resizeScale=V();
+for(let [k,list] of [['near',[barkMat,twigMat]],['mid',[...midMats,...lieMats]],['far',[farMat]]])for(let m of list){
  m.customProgramCacheKey=()=>'tree '+k;
  m.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{treeStep,treeEnd});
+  Object.assign(shader.uniforms,{treeStep:lieMats.includes(m)?lieStep:treeStep,treeEnd});
   // Тонкие ветки на картинке закрывают лишь часть точки. Со сглаживанием так и рисуем, в Bokovoy-Fast его нет, там порог.
   // Без centroid цвет на краю тонкой ветки считается уже за ней, и вдали берёзы сыплют белыми искрами.
   const color=k==='far'?'':'centroid varying vec3 vColor;';
@@ -706,11 +710,17 @@ function pine(x,z,height,type=Math.floor(rand()*8),solid=true){
  let a={x,z,height,type,turn:rand()*6.28,size:.8+rand()*.35},id=keyAt(x,z);
  trees.push(a);if(!forestGrid.has(id))forestGrid.set(id,[]);forestGrid.get(id).push(a);
  // Ствол толще у высоких. Измерено по моделям сосен: 13–18 см у пятнадцатиметровой.
- if(solid)hard46(Object.assign(firm(a,'tree',height),{r:(type===5?.175:type>5?.127:.148)*a.size*height/15}))
+ if(solid)hard46(Object.assign(firm(a,'tree',height),{r:trunk21(a)}))
 }
+const trunk21=({type,size,height})=>(type===5?.175:type>5?.127:.148)*size*height/15;
 function hitsTree(x,z,r){
  let nearby=hardGrid.get(keyAt(x,z));if(!nearby)return false;
  for(let t of nearby)if((x-t.x)**2+(z-t.z)**2<(r+.15)**2)return true;return false
+}
+// Место дерева: стоит на корне или лежит там, куда упало.
+function placeTree(t,m){
+ if(t.lay)return m.copy(t.lay);
+ const s=t.size*t.height/15;return m.makeRotationY(t.turn).scale(resizeScale.set(s,t.height/15,s)).setPosition(t.x,-.14,t.z)
 }
 let viewFrustum=new T.Frustum(),tempM=new T.Matrix4(),ball=new T.Sphere();
 let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTick<.025&&Math.abs(cam.position.x-cacheX)+Math.abs(cam.position.z-cacheZ)<.9&&Math.abs(cam.rotation.y-cacheY)<.025)return;treeTick=t;cacheX=cam.position.x;cacheZ=cam.position.z;cacheY=cam.rotation.y;
@@ -719,6 +729,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  for(let group of allTrees)for(let m of group)if(m)m.count=0;
  for(let m of distant)m.count=0;treeShade.count=0;
  if(economy){treeStep.value.set(13,18,17,25);treeEnd.value.set(128,156)}else{treeStep.value.set(30,40,42,58);treeEnd.value.set(205,262)}
+ lieStep.value.set(treeStep.value.x,treeStep.value.y,treeEnd.value.x,treeEnd.value.y);
  // Запас в метр: камера успевает немного проехать, пока списки не пересчитаны.
  const step=treeStep.value,last=treeEnd.value.y,full=(step.y+1)**2,lite=(step.x-1)**2,flat=(step.w+1)**2,card=(step.z-1)**2;
  // Дерево вплотную к камере закрыло бы весь кадр. Из салона его видно всегда: в него можно упереться капотом.
@@ -728,6 +739,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  // Клетка леса целиком вне кадра: деревья в ней не проверяем. Ближние нужны и за кадром, от них падают тени.
  if(Math.max(Math.abs(a),Math.abs(b))>2){ball.center.set((Math.floor(x/32)+a+.5)*32,9,(Math.floor(z/32)+b+.5)*32);ball.radius=29;if(!viewFrustum.intersectsSphere(ball))continue}
  for(let t of cell){
+ if(t.lay)continue;
  let dx=x-t.x,dz=z-t.z,d=dx*dx+dz*dz,h=t.height;
  if(d>last*last||d<close)continue;
  ball.center.set(t.x,h*.5,t.z);ball.radius=h*.62;
@@ -737,7 +749,7 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  treeShade.setMatrixAt(treeShade.count++,tempM)
  }
  if(d<flat){
- tempM.makeRotationY(t.turn);tempM.scale(resizeScale.set(t.size*h/15,h/15,t.size*h/15));tempM.setPosition(t.x,-.14,t.z);
+ placeTree(t,tempM);
  if(d<full)for(let m of treeGroups[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,tempM);
  if(d>lite)for(let m of midTrees[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,tempM)
  }if(d>card){
@@ -745,8 +757,89 @@ let treeTick=-100,cacheX=0,cacheZ=0,cacheY=-10;function drawTrees(t){if(t-treeTi
  const to=Math.atan2(dx,dz),turn=(to-t.turn)/(2*pi);
  tempM.makeRotationY(to);tempM.scale(resizeScale.set(t.size*h*far.tree.wide,h*far.tree.tall,1+turn-Math.floor(turn)));tempM.setPosition(t.x,-.14-h*far.tree.low,t.z);m.setMatrixAt(m.count++,tempM)
  }}}
+ drawFallen21(x,z,close);drawScars21(x,z,close);
  for(let group of allTrees)for(let m of group)if(m){m.visible=m.count>0;if(m.visible)m.instanceMatrix.needsUpdate=true}
  treeShade.instanceMatrix.needsUpdate=true;for(let m of distant){m.visible=m.count>0;m.renderOrder=8;if(m.visible)m.instanceMatrix.needsUpdate=true}
+}
+// ---------- Сломанные деревья ----------
+// Как дерево падает, считает fragile.js. Здесь — как это выглядит: лежащий ствол, пень, снег с веток, содранная кора.
+const fallen21=new Set(),marks21=[],lay21={q:new T.Quaternion(),turn:new T.Quaternion(),up:V(0,1,0),axis:V(),press:new T.Matrix4()};
+// Пень и излом со щепой, радиус 1, срез на нуле. Кора ели тёмная, берёзы светлая.
+const stumps21=[.05,.36].map(shade=>{
+ const b=buffer(),add=(x,y,z,c,r=.66,g=.5,h=.32)=>{b.p.push(x,y,z);b.uv.push(0,0);b.rgb.push(r*c,g*c,h*c);return b.p.length/3-1},ring=(y,c,...rgb)=>Array.from({length:9},(_,i)=>add(Math.sin(i*pi/4),y+(rgb.length?0:.02*Math.sin(i*5)),Math.cos(i*pi/4),c*(rgb.length?.7+.5*Math.sin(i*2.6)**2:1),...rgb));
+ const low=ring(-.55,shade,1,1.05,1.12),high=ring(.02,shade,1,1.05,1.12),wood=ring(.02,.8),mid=add(0,.05,0,1);
+ for(let i=0;i<8;i++)b.idx.push(low[i],low[i+1],high[i],high[i],low[i+1],high[i+1],wood[i],wood[i+1],mid);
+ for(const [a,r,h,w] of [[.3,.7,.13,.34],[1.5,.66,.06,.36],[2.4,.72,.1,.3],[3.5,.55,.05,.4],[4.4,.7,.17,.3],[5.4,.66,.08,.34],[.9,.2,.09,.4]]){
+  const x=Math.sin(a)*r,z=Math.cos(a)*r,s=[0,2.1,4.2].map(k=>add(x+Math.sin(a+k)*w,.01,z+Math.cos(a+k)*w,.75)),e=add(x*1.08,h,z*1.08,1.15);
+  for(let k=0;k<3;k++)b.idx.push(s[k],s[(k+1)%3],e)
+ }
+ const m=new T.InstancedMesh(geometry(b),barkMat,128);m.count=0;m.frustumCulled=false;m.visible=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);return m
+});
+// Содранная кора: кусок ствола радиусом 1 и высотой 1, рваный по краям, смотрит на +z.
+const scars21=(()=>{
+ const b=buffer(),N=8,M=7;
+ for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){
+  const v=j/M,u=i/N*2-1,wide=.85*Math.sin(pi*(.12+.8*v))**.6*(1+.18*Math.sin(j*2.7+(i>N/2?2:0))),a=u*wide,edge=Math.max(Math.abs(u),Math.abs(v*2-1)),c=(edge>.95?.07:.3+.17*Math.sin(i*2.3+j*.35)+.07*Math.sin(i*5.1-j*1.9))*(1.1-.3*v),r=1.035+.05*(1-edge);
+  b.p.push(Math.sin(a)*r,v+(j%M?0:.05*Math.sin(i*3.7)),Math.cos(a)*r);b.uv.push(0,0);b.rgb.push(c*1.06,c*.8,c*.55);
+  if(i&&j){const k=j*(N+1)+i;b.idx.push(k-N-2,k-N-1,k-1,k-1,k-N-1,k)}
+ }
+ const m=new T.InstancedMesh(geometry(b),barkMat,64);m.count=0;m.frustumCulled=false;m.visible=false;scene.add(m);return m
+})();
+// Дерева, к которому камера прижалась вплотную, на экране нет, значит, и следа на нём тоже.
+function drawScars21(x,z,close){
+ let n=0;for(const {t,m} of marks21){const d=(t.x-x)**2+(t.z-z)**2;if(d>=close&&d<1700)scars21.setMatrixAt(n++,m)}
+ scars21.count=n;scars21.visible=n>0;if(n)scars21.instanceMatrix.needsUpdate=true
+}
+// item.show для деревьев: P — поза ствола, null — снова стоит.
+function show21(P,r){
+ const t=this.solid,{q,turn,up,axis,press}=lay21;treeTick=-1;
+ if(!P){t.lay=null;fallen21.delete(this);return}
+ const now=(performance.now()-r.at)/1000,s=t.size*t.height/15;
+ if(!fallen21.has(this)){
+  fallen21.add(this);if(now<1)snowOff21(t,r.v,[Math.cos(r.dir),Math.sin(r.dir)]);
+  // Вместе с деревом уходит и след на коре.
+  const i=marks21.findIndex(q=>q.t===t);if(i>=0)marks21.splice(i,1)
+ }
+ // Сломанный ствол садится на излом: кусок ниже него остался пнём.
+ const root=r.bend?-.14:mix(-.14,this.cut,Math.min(1,now/.15));q.set(...P.q);axis.copy(up).applyQuaternion(q);
+ t.lay??=new T.Matrix4();t.lay.compose(V(...fragile.place(P,this.shape.c,[t.x,root,t.z])),turn.setFromAxisAngle(up,t.turn).premultiply(q),resizeScale.set(s,t.height/15,s));
+ // Ветки под собственным весом и снегом ложатся: крона сплюснута поперёк ствола.
+ const flat=clamp((.75-axis.y)*2,0,1)*.45,n=V(0,1,0).addScaledVector(axis,-axis.y);
+ if(flat&&n.lengthSq()>.01){
+  n.normalize();const {x,y,z}=n,k=-flat,[a,b,c]=[12,13,14].map(i=>t.lay.elements[i]);
+  press.set(1+k*x*x,k*x*y,k*x*z,0,k*y*x,1+k*y*y,k*y*z,0,k*z*x,k*z*y,1+k*z*z,0,0,0,0,1);t.lay.setPosition(0,0,0).premultiply(press).setPosition(a,b,c)
+ }
+ this.end21=!r.bend
+}
+// Лежащие вокруг камеры: вблизи полная модель, дальше лёгкая. Зовёт drawTrees.
+function drawFallen21(x,z,close){
+ for(const m of stumps21)m.count=0;
+ const step=treeStep.value,y=cam.position.y;
+ for(const o of fallen21){
+  const t=o.solid,e=t.lay.elements,h=t.height,X=e[12],Z=e[14],d=(x-X)**2+(z-Z)**2;if(d>treeEnd.value.y**2)continue;
+  if(o.end21&&d<1700)for(const flip of [0,1]){
+   const m=stumps21[t.type>5?1:0],r=t.r*1.04,s=r*15/(t.size*h);if(m.count>=m.instanceMatrix.count)break;
+   // Излом повторяет ствол: он сплюснут вместе с кроной.
+   if(flip)tempM.makeRotationX(pi).scale(resizeScale.set(s,4/h,s)).premultiply(t.lay);else tempM.makeScale(r,1,r).setPosition(t.x,o.cut,t.z);
+   m.setMatrixAt(m.count++,tempM)
+  }
+  // Ствол от корня до вершины. Дерево, в крону которого попала камера, закрыло бы весь кадр.
+  const a=e[4]*15,b=e[5]*15,c=e[6]*15,k=clamp(((x-X)*a+(y-e[13])*b+(z-Z)*c)/(h*h),0,1);if(Math.hypot(x-X-a*k,y-e[13]-b*k,z-Z-c*k)<(close<1?.2:.9))continue;
+  ball.center.set(X+a/2,e[13]+b/2,Z+c/2);ball.radius=h*.65;if(!viewFrustum.intersectsSphere(ball)&&(economy||d>1550))continue;
+  if(d<9100&&treeShade.count<620)treeShade.setMatrixAt(treeShade.count++,tempM.makeScale(h*.5,1,h*.5).setPosition(X+a*.4,-.032,Z+c*.4));
+  if(d<(step.y+1)**2)for(const m of treeGroups[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,t.lay);
+  if(d>(step.x-1)**2)for(const m of lieTrees[t.type])if(m&&m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,t.lay)
+ }
+ for(const m of stumps21){m.visible=m.count>0;if(m.visible)m.instanceMatrix.needsUpdate=true}
+}
+// Удар, который дерево выдержало: с веток сыплется снег, на стволе остаётся содранное место. h — удар из carCrash.move().
+function bark21(h,a){
+ const t=solidsNear(a.x,a.z,6).find(b=>b.id===h.id);if(!t||h.speed<1.5)return;
+ snowOff21(t,h.speed);if(!t.r)return;
+ const s=Math.sin(a.yaw),c=Math.cos(a.yaw),yaw=Math.atan2(h.dir[0]*c+h.dir[2]*s,h.dir[2]*c-h.dir[0]*s),k=clamp(h.speed/20,0,1),r=t.r*1.04,high=mix(.16,.62,k);
+ let q=marks21.find(q=>q.t===t);if(q&&q.speed>h.speed)return;
+ if(!q){if(marks21.length===scars21.instanceMatrix.count)marks21.shift();marks21.push(q={t,m:new T.Matrix4()})}
+ q.speed=h.speed;q.m.makeRotationY(yaw).scale(V(r,high,r)).setPosition(t.x,Math.max(0,village.surface(t.x,t.z))+.52-high*.45,t.z)
 }
 const world=group(scene),obstacles=[],roads=[],spots=[[0,0,'Гаражи'],[120,-120,'Площадь'],[-120,-120,'Магазин'],[120,120,'Лесопилка'],[-120,120,'Заправка']];
 const solid=(x,z,w,d,top=3,kind='wall')=>obstacles.push(firm({x,z,w:w/2,d:d/2,hw:w/2,hl:d/2},kind,top));
@@ -2061,15 +2154,42 @@ const snowfall=new T.Points(particles,weather.flakes(snowTime));
 snowfall.frustumCulled=false;snowfall.renderOrder=8;scene.add(snowfall);
 const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),puff22=new Float32Array(dustN).fill(1),dust=Array.from({length:dustN},()=>({ttl:0}));
 cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));cloudG.setAttribute('wide',new T.BufferAttribute(puff22,1));
-const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:snowTime,transparent:true,depthWrite:false,vertexShader:air.glsl+`
- attribute float life,wide;varying float a;varying vec3 tint;uniform float screenH;uniform vec3 flake;
+const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:{...snowTime,thick:{value:1}},transparent:true,depthWrite:false,vertexShader:air.glsl+`
+ attribute float life,wide;varying float a;varying vec3 tint;uniform float screenH,thick;uniform vec3 flake;
  void main(){
  vec4 v=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;
  gl_PointSize=clamp(screenH*(1.54-life)*wide/max(.4,-v.z),1.,195.*wide);
- a=life*.36*min(wide,1.7)*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
+ a=min(life*.36*min(wide,1.7)*thick,1.)*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
  }`,fragmentShader:air.glsl+air.out+`varying float a;varying vec3 tint;void main(){float v=length(gl_PointCoord-.5);
  gl_FragColor=vec4(airOut(tint),a*(1.-smoothstep(.0,.5,v)));}`}));
 plume.frustumCulled=false;plume.renderOrder=6;scene.add(plume);
+// Снег с веток: те же клубы, что из-под колёс, только гуще (шейдер общий). life у них — и размер, и плотность: больше 1 — плотный комок, меньше — облачко.
+const loose21=(()=>{
+ const N=640,g=new T.BufferGeometry(),P=new Float32Array(N*3),L=new Float32Array(N),list=[];let next=0;
+ g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('life',new T.BufferAttribute(L,1));g.setAttribute('wide',new T.BufferAttribute(new Float32Array(N).fill(1),1));
+ const {vertexShader,fragmentShader}=plume.material,m=new T.Points(g,new T.ShaderMaterial({uniforms:{...snowTime,thick:{value:1.7}},transparent:true,depthWrite:false,vertexShader,fragmentShader}));m.frustumCulled=false;m.renderOrder=6;m.visible=false;scene.add(m);
+ return{m,N,P,L,list,add(f){list[next]=f;next=(next+1)%N},frame(dt){
+  if(!m.visible)return;let live=false;
+  list.forEach((f,i)=>{
+   if(f.t>=f.long){L[i]=0;return}
+   live=true;f.t+=dt;const k=Math.exp(-dt*1.6);f.u*=k;f.w*=k;f.v=Math.max(f.v-dt*(f.lump?9.8:4),f.lump?-7:-2.2-f.heavy);
+   f.x+=f.u*dt;f.z+=f.w*dt;f.y=Math.max(f.low,f.y+f.v*dt);P[i*3]=f.x;P[i*3+1]=f.y;P[i*3+2]=f.z;
+   // Комок упал — рассыпался облачком и растаял.
+   if(f.y<=f.low&&f.lump){f.lump=false;f.t=0;f.long=.7;f.thick=.6;f.y+=.1;f.low+=.1}else if(f.y<=f.low)f.t+=dt*2;
+   L[i]=f.t<0?0:f.lump?1.4-.24*f.heavy:Math.min(1,f.t*9)*(1-(f.t/f.long)**2)*f.thick
+  });
+  m.visible=live;g.attributes.position.needsUpdate=g.attributes.life.needsUpdate=true
+ }}
+})();
+function snowOff21(t,speed,go){
+ // go — куда дерево летит, у устоявшего нет. wide — самые длинные ветки, в долях высоты: снег осыпается с концов веток, снаружи кроны.
+ const h=t.top,wide=(t.type>5?3.3:[2.6,3.55,3.88,4.2,3.22,3.6][t.type??2]*1.25)/15*(t.size||1)*h,n=Math.round(Math.min(300,40+speed*14+h*3)*(t.type>5?.6:1)),V=go?speed*.35:0,low=Math.max(0,village.surface(t.x,t.z))+.05;
+ for(let i=0;i<n;i++){
+  const k=.2+.75*Math.random()**.8,y=h*k,r=wide*(t.type>5?Math.random()**.5:(1.15-k)*(.9+.3*Math.random())),a=Math.random()*6.28,lump=Math.random()<.4;
+  loose21.add({x:t.x+Math.sin(a)*r,y,z:t.z+Math.cos(a)*r,u:Math.sin(a)*.5+(go?go[0]*V*k:0),v:-Math.random(),w:Math.cos(a)*.5+(go?go[1]*V*k:0),t:-.25*Math.random()*(go?1:2*(1-k)+.4),long:lump?4:1.2+Math.random()*1.5,heavy:Math.random(),thick:.75+.35*Math.random(),low,lump})
+ }
+ loose21.m.visible=true
+}
 let dustCursor=0,sprayClock=0,cloud22=0;
 // Снег из большой кучи: облако там, где его вытеснила машина. d — {v,x,y,z}: сколько, м³, и откуда. vx, vz — скорость машины.
 function burst22(d,vx,vz){
@@ -5084,7 +5204,7 @@ function moveCar(dt,a,d){
  if(dug){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else fragile20.lean(h,a,now);
+ for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else{fragile20.lean(h,a,now);if(h.kind==='tree')bark21(h,a)}
  for(const h of hits)for(const e of h.events)torn07(auto,e);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
  const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
@@ -6147,7 +6267,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);repair11(dt);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(dt);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);repair11(dt);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -6170,7 +6290,14 @@ if(truckMode){
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
-village.build();fragile20.start([scene]);dispatchers63.forEach(({x,z},i)=>makeWorker63(i,x,z));
+village.build();
+// Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера
+// они получают последними, поэтому прежние не меняются. Тоньше 7 см ствол не считаем: у самых маленьких вокруг него густые ветки.
+for(const t of trees){
+ if(t.dressed)continue;if(!t.id)Object.assign(t,{kind:'tree',top:t.height,r:Math.max(.035,trunk21(t))});
+ const kind=fragile.tree(t.r);if(kind)fragile20.add(kind,t).show=show21
+}
+fragile20.start([scene]);dispatchers63.forEach(({x,z},i)=>makeWorker63(i,x,z));
 for(const b of stores10)makeWorker63(1,b.x,b.front-b.side*6.54,b.side,true);
 spawn();for(let g of [world,verge,...townSurfaces,...snowPatches.map(p=>p.m),...distant,...allTrees.flat().filter(Boolean)]){
  g.updateMatrixWorld(true);g.traverse(m=>{m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false})
