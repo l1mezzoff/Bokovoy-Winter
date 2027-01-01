@@ -14,6 +14,7 @@
 //   carCrash.refit(c,'spoiler')   на битую машину поставили новую купленную деталь
 //   carCrash.pack(c)              повреждения простыми данными для сохранения и друзей, null у целой. Не больше 6 КБ
 //   carCrash.unpack(i,данные)     машина из них, null — данные испорчены. Событий при этом нет
+//   carCrash.renew(c,данные,ride) машина друга стала такой: {hits,events} — что с ней случилось с прошлого раза
 //   Что именно оторвалось и разбилось в этот миг — h.events, см. tear()
 //
 // Пока m.run не пуст, машину ведёт запись: поза в m.pose, силы шин и мотора не считать. m.stage — что происходит:
@@ -24,7 +25,7 @@
 // Запись делает один расчёт: begin() ставит машину, extend() считает дальше, sample() даёт позу в любой миг. Кувырок,
 // сцена и повтор берут их же, второго расчёта не нужно. Наперёд известно: run.flip — на какой секунде машина ляжет
 // на бок, −1 — не ляжет; run.done — досчитано до конца; run.still — когда замрёт; run.tau — какая секунда идёт сейчас.
-// Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже.
+// Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже; run.take — в который раз.
 //
 // удар = { p, dir, speed, kind, r, panel }, оси кузова: +X вправо, +Y вверх, −Z вперёд, метры, дорога на нуле
 //   p      [x,y,z], точка удара
@@ -283,7 +284,7 @@ function strike(c,h){
 }
 // ride — как машина двигалась в этот миг, см. thrown(). Можно не передавать.
 function hit(c,h,ride){
- const s=strain(c),was={load:{...s.load},cracks:s.cracks.reduce((a,q)=>a+q.r,0)},r=strike(c,h);r.events=r.mark&&r.mark.depth?tear(c,r,ride,was):[];
+ const s=strain(c),was={load:{...s.load},cracks:webs(s)},r=strike(c,h);r.events=r.mark&&r.mark.depth?tear(c,r,ride,was):[];
  // Запись уже решила, какое колесо оторвало: у неё оно больше не держит машину. Плоский удар решает здесь.
  const k=h.rip??rip(c,h,r.step,r.depth);if(k&&!bare(c,k))r.events.push(wheelLoss(c,k,h,r.mark,ride));if(c.hits.length>KEEP)forget(c);return r
 }
@@ -406,16 +407,18 @@ function lamps({lost}){
 //   p — где, м; v — скорость относительно земли, м/с; w — вращение, рад/с; всё в осях кузова. speed — сила удара, м/с
 //   with — что улетело вместе с ней. Колесо (#10) теряется здесь же: имя как в c.zones, wheelFL
 function tear(c,{step,mark:h},ride,was){
- const D=dataOf(c.i),s=strain(c),out=[],have=k=>!c.lost.includes(k)&&!c.none.includes(k),tell=(what,part,o,more)=>out.push({what,part,...thrown(s.at[part],h,ride,o.fly||[what==='broken'&&part[0]==='g'?-.12:.2,.05,.05,.5],part),speed:h.speed,...more});
+ const D=dataOf(c.i),s=strain(c),out=[],have=k=>!c.lost.includes(k)&&!c.none.includes(k),tell=(...e)=>out.push(story(s,h,ride,...e));
  for(const [k,o] of Object.entries(D.parts)){if(!have(k))continue;
   if(s.load[k]>=o.last&&step>=(o.tear||0)){const w=(o.with||[]).filter(have);c.lost.push(k,...w);tell('lost',k,o,{with:w});for(const g of w)if(D.glass[g])tell('broken',g,D.glass[g])}
   else if(s.load[k]>=1&&!(was.load[k]>=1))tell('loose',k,o)
  }
  // Сильнее задетое бьётся первым: из двух фар светить останется дальняя от удара.
  for(const [k,o] of Object.entries(D.glass).filter(([k])=>have(k)&&s.load[k]>=1).sort((a,b)=>s.load[b[0]]-s.load[a[0]])){c.lost.push(k);tell('broken',k,o)}
- if(s.cracks.reduce((a,q)=>a+q.r,0)>was.cracks+.07){const q=s.cracks.at(-1);out.push({what:'cracked',part:'screen',p:[...q.p],v:[0,0,0],w:[0,0,0],speed:h.speed})}
+ if(webs(s)>was.cracks+.07)out.push(cracked(s,h));
  return out
 }
+const webs=s=>s.cracks.reduce((a,q)=>a+q.r,0),cracked=(s,h)=>({what:'cracked',part:'screen',p:[...s.cracks.at(-1).p],v:[0,0,0],w:[0,0,0],speed:h.speed});
+const story=(s,h,ride,what,part,o,more)=>({what,part,...thrown(s.at[part],h,ride,o.fly||[what==='broken'&&part[0]==='g'?-.12:.2,.05,.05,.5],part),speed:h.speed,...more});
 // Откуда и как летит деталь. ride — движение машины перед ударом в осях кузова, {v, w — вращение}; без него считаем, что она ехала в препятствие.
 // Всё случайное берётся из зерна удара: на любом компьютере тот же удар бросает деталь одинаково.
 function thrown(at,h,ride,[back,out,up,keep],name){
@@ -443,9 +446,9 @@ function rip(c,h,step,depth){
 }
 // Колеса на этом месте больше нет, своего или докатки. Событие то же, что у деталей в tear(); spare — отлетела докатка.
 function drops(c,k){const i=c.spare.indexOf(k);if(i<0)c.lost.push(k);else c.spare.splice(i,1);return i>=0}
-function wheelLoss(c,k,h,mark,ride){
+function wheelLoss(c,k,h,mark,ride,spare=drops(c,k)){
  const n=CORNERS.indexOf(k),[s,a]=AT[n],[x,z,R]=WHEELS[c.i][a],e=thrown([[s*x,R,z]],{...h,seed:mark?.seed??mm(h.speed)},ride,[.12,.16,.1,.62],k);
- e.w[0]=mm(e.w[0]*.3+e.v[2]/R);return{what:'lost',part:k,...e,speed:h.speed,with:[],spare:drops(c,k)}
+ e.w[0]=mm(e.w[0]*.3+e.v[2]/R);return{what:'lost',part:k,...e,speed:h.speed,with:[],spare}
 }
 // Без колеса угол стоит на ступице: HUB — от её середины до низа тормозного диска, м. sunken — на сколько этот угол ниже.
 const HUB=.15,sunken=c=>CORNERS.map((k,n)=>bare(c,k)?WHEELS[c.i][AT[n][1]][2]-HUB:0);
@@ -507,6 +510,25 @@ function unpack(i,o){
   // Порядок потерь важен: последняя разбитая фара ещё светит.
   c.lost=[...new Set(o.lost)].filter(k=>known.includes(k)&&!(CORNERS.includes(k)&&++wheels>2));c.spare=CORNERS.filter(k=>o.spare.includes(k)&&c.lost.includes(k));return c
  }catch{return null}
+}
+
+// Друг прислал новые повреждения своей машины, o — из его pack(): c становится такой же. Возвращает, что случилось с прошлого раза:
+// {hits — новые удары списка, events — то же, что у hit()}, или null: данные испорчены, c прежняя. ride — как машина двигалась перед этим.
+function renew(c,o,ride){
+ const d=o===null?car(c.i):unpack(c.i,o);if(!d)return null;
+ const old=c.hits,lost=new Set(c.lost),spare=c.spare,{loose}=parts(c),cracks=webs(strain(c)),known=new Map(old.map(h=>[h.seed,h]));
+ // Прежний удар остаётся той же записью, а список по возможности — тем же списком: всё посчитанное по ним пересчитывать не надо.
+ const hits=d.hits.map(h=>{const q=known.get(h.seed);return q&&q.depth===h.depth&&q.from===h.from?q:h}),fresh=hits.filter(h=>!known.has(h.seed)),events=[];
+ if(old.every((h,k)=>h===hits[k])&&JSON.stringify(c.past)===JSON.stringify(d.past))old.push(...hits.slice(old.length));else c.hits=hits;
+ Object.assign(c,{zones:d.zones,lost:d.lost,spare:d.spare,past:d.past});if(!fresh.length)return{hits:fresh,events};
+ const D=dataOf(c.i),s=strain(c),now=parts(c).loose,gone=k=>c.lost.includes(k)&&!lost.has(k),told=new Set();
+ // Виноват ближний к детали удар.
+ const cause=p=>fresh.reduce((a,h)=>{const d=hyp(h.p[0]-p[0],h.p[1]-p[1],h.p[2]-p[2])+(h.depth?0:9);return d<a[0]?[d,h]:a},[99,fresh[0]])[1],tell=(what,k,q,more)=>{told.add(k);events.push(story(s,cause(q.at[0]),ride,what,k,q,more))};
+ for(const [k,q] of Object.entries(D.parts))if(gone(k)&&!told.has(k)){const w=(q.with||[]).filter(gone);tell('lost',k,q,{with:w});for(const g of w)if(D.glass[g])tell('broken',g,D.glass[g]);else told.add(g)}else if(now[k]&&!loose[k])tell('loose',k,q);
+ for(const [k,q] of Object.entries(D.glass))if(gone(k)&&!told.has(k))tell('broken',k,q);
+ if(webs(s)>cracks+.07)events.push(cracked(s,fresh.at(-1)));
+ CORNERS.forEach((k,n)=>{const was=spare.includes(k);if(gone(k)||was&&!c.spare.includes(k)){const [x,z]=WHEELS[c.i][AT[n][1]],h=cause([AT[n][0]*x,.3,z]);events.push(wheelLoss(c,k,h,h,ride,was))}});
+ return{hits:fresh,events}
 }
 
 // ---------- Езда после удара ----------
@@ -1069,7 +1091,7 @@ function begin(i,m,a,W,broke,c){
  if(c){s.off=sunken(c);s.skin=outline(c);shapes.set(s.own.hits,shapes.get(c.hits))}
  // Помятое место, в котором препятствие ещё стоит.
  for(const {o,n:[x,z],k} of m.nest){const N=[x,0,z],A=box(i,a),P=touch(A,o)?.P||[],at=P.length?tmul(M,[(P[0].x+P.at(-1).x)/2-s.p[0],0,(P[0].z+P.at(-1).z)/2-s.p[2]]):[0,0,0];s.dent.push({os:[o],t:-1,N,n:tmul(M,N),face:null,r:at,at,here:at,half:P.length>1?hyp(P[0].x-P[1].x,P[0].z-P[1].z)/2:0,a:k,depth:k,from:0,done:true})}
- return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,hits:s.hits,said:0,tau:0,hold:.25,flip:-1,still:0,done:false}
+ return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,take:0,hits:s.hits,said:0,tau:0,hold:.25,flip:-1,still:0,done:false}
 }
 function extend(r,steps){
  const s=r.s,f=r.f;
@@ -1124,7 +1146,8 @@ function ahead(i,a,dt,list,rivals){
   if(!best||v>best.speed)best={o,car:!!b,speed:v,x:x/w,z:z/w,nx:h.x,nz:h.z,half:e?hyp(q.x-e.x,q.z-e.z)/2:0}
  };
  for(const o of list)see(o,touch(A,o,o.r?null:covered(list,o)));
- for(const b of rivals)if(b.apart)see(b,impact.boxBox(A,b),b);
+ // Чужая машина за этот шаг тоже сдвинется. Без этого удар в стоящую машину её хозяин бы не заметил.
+ for(const b of rivals)if(b.apart){const B={...b,x:b.x+b.vx*dt,z:b.z+b.vz*dt,yaw:b.yaw+b.w*dt};see(b,impact.boxBox(A,B),B)}
  return best
 }
 // Плоский удар: одно касание длится много шагов, а в повреждения идёт один раз или когда стало заметно сильнее.
@@ -1320,7 +1343,7 @@ function redo(c,r,p){
  // Показанные удары остаются в прошлом, а вмятины прежнего продолжения не случились: металл снова такой, как в c.
  for(const h of s.hits)h.t-=t;
  s.own=twin(c);s.off=sunken(c);s.over=p.up<SIDE;s.skin=outline(c);shapes.set(s.own.hits,shapes.get(c.hits));
- Object.assign(r,{n:0,tau:0,hold:.25,flip:p.up<SIDE?0:-1,still:0,done:false})
+ Object.assign(r,{n:0,take:r.take+1,tau:0,hold:.25,flip:p.up<SIDE?0:-1,still:0,done:false})
 }
 // Застряла: газ держат, а машина за две с половиной секунды не сдвинулась. Раскачка на месте тоже считается. gas — тянет ли мотор.
 function stuck(m,a,dt,gas){
@@ -1357,6 +1380,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
+return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
 })();
 if(typeof module==='object')module.exports=carCrash;
