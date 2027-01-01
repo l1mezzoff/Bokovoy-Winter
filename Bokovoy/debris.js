@@ -263,11 +263,12 @@ function world(env={}){
   for(let i=0;i<LAND;i++)for(let j=0;j<LAND;j++){const x=p[0]-half+i*L.k,z=p[2]-half+j*L.k,h=env.height(x,z);L.h[i*LAND+j]=h;L.s[i*LAND+j]=env.soft(x,z);if(h>L.top)L.top=h}
   return o.land=L
  }
- // Точки, которыми деталь касается земли. У стоящего колеса это две нижние точки обода.
- const A=[0,0,0],rims=new Float32Array(6);
+ // Точки, которыми деталь касается земли. У стоящего колеса это две нижние точки обода: на ходу он стоит на всей ширине,
+ // а без хода — на узкой середине, и колесо заваливается набок.
+ const A=[0,0,0],rims=new Float32Array(6),ROLL=1.6;
  function soles(o){
-  o.up=false;if(!o.axle)return o.r;times(o.R,...o.axle,A);if(Math.abs(A[1])>.9)return o.r;o.up=true;const l=1/Math.sqrt(1-A[1]*A[1]),x=A[0]*A[1]*l*o.rim,y=(A[1]*A[1]-1)*l*o.rim,z=A[2]*A[1]*l*o.rim;
-  for(let k=0;k<2;k++){const s=k?o.wide:-o.wide;rims[k*3]=x+A[0]*s;rims[k*3+1]=y+A[1]*s;rims[k*3+2]=z+A[2]*s}return rims
+  o.up=false;if(!o.axle)return o.r;times(o.R,...o.axle,A);if(Math.abs(A[1])>.9)return o.r;o.up=true;const l=1/Math.sqrt(1-A[1]*A[1]),x=A[0]*A[1]*l*o.rim,y=(A[1]*A[1]-1)*l*o.rim,z=A[2]*A[1]*l*o.rim,half=o.wide*clamp(Math.max((hyp(o.v[0],0,o.v[2])/ROLL)**2,Math.abs(A[1])*1.4),.02,1);
+  for(let k=0;k<2;k++){const s=k?half:-half;rims[k*3]=x+A[0]*s;rims[k*3+1]=y+A[1]*s;rims[k*3+2]=z+A[2]*s}return rims
  }
  const S={h:0,s:0,gx:0,gz:0};
  function floor(L,x,z){
@@ -329,6 +330,8 @@ function world(env={}){
    if(cn)settle(o);if(base)touched|=1;
    // Рыхлый снег тормозит всё, что в нём, плотный не даёт долго катиться.
    if(wet){const roll=o.up,k=roll?.5:wet/(o.few/3),a=Math.exp(-(roll?.35:1.6)*Math.min(1,k*2)*h),b=Math.exp(-(roll?.5:3.5)*Math.min(1,k*2+.25)*h);v[0]*=a;v[2]*=a;w[0]*=b;w[1]*=b;w[2]*=b}
+   // Колесу снег мешает катиться одинаково на любом ходу, а на малом оно теряет равновесие.
+   if(base&&o.up){const go=hyp(v[0],0,v[2]),c=Math.max(0,1-.9*h/(go+1e-6)),e=(1-c)*(w[0]*A[0]+w[1]*A[1]+w[2]*A[2]);v[0]*=c;v[2]*=c;for(let i=0;i<3;i++)w[i]-=A[i]*e;if(go<ROLL){const l=(A[1]<0?-1:1)*2.5*h/(hyp(A[0],0,A[2])+1e-6);w[0]-=A[2]*l;w[2]+=A[0]*l}}
    let l=hyp(...v);if(l>45)for(let e=0;e<3;e++)v[e]*=45/l;l=hyp(...w);if(l>30)for(let e=0;e<3;e++)w[e]*=30/l;
    p[0]+=v[0]*h;p[1]+=v[1]*h;p[2]+=v[2]*h;tumble(o,h);
    // Теперь место: земля, машина, последним — твёрдое.

@@ -88,6 +88,9 @@ try{
   if(!(off<.005))far.push(name+' '+off)
  }
  ok('колёса в расчёте аварии там же, где у моделей',!far.length,far.join(', '));
+ // Сама проверка бывает занята по нескольку секунд, например списком процессов. Машина не должна ехать всё это время.
+ await game.seat(1,{x:-300,z:-400});setTimeout(()=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,4000),5);
+ {const at=await game.drive('KeyW',1.5),way=-400-at.z;ok('занятая проверка не удлиняет поездку',way>1.2&&way<6,way.toFixed(1)+' м за 1,5 с')}
  // Кузов в расчёте — по всем сеткам модели. У Silvia они лежат отдельно, у неё легко обмерить один капот.
  const shell=await game.run(()=>carCrash.SHELL.map(({low,top,roof,at})=>({low,top,roof,at}))),real=await measure(game);
  const off=real.map((m,i)=>{const s=shell[i],near=(a,b)=>a.reduce((d,x,k)=>Math.max(d,Math.abs(x-b[k])),0);return m.at.length===s.at.length?Math.max(near([m.low,m.top,...m.roof],[s.low,s.top,...s.roof]),...m.at.map((p,k)=>near(p,s.at[k]))):9});

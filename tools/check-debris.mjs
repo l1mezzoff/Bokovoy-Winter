@@ -15,6 +15,9 @@ for(const [p,k,nv,ni,off] of pack.rows){if(p>18&&p!==20)continue;const v=new Int
 // Номера в игре — отдельные сетки: здесь это пластины.
 const slab=(a,b,c)=>{const out=[];for(const [n,u,v] of [[0,1,2],[1,2,0],[2,0,1]])for(const s of [-1,1]){const h=[a,b,c],q=(i,j)=>{const p=[0,0,0];p[n]=s*h[n];p[u]=i*h[u];p[v]=j*h[v];return p};out.push(...q(-1,-1),...q(1,-1),...q(1,1),...q(-1,-1),...q(1,1),...q(-1,1))}return out};
 for(const [k,y,z] of [['plateF',.455,-2.2186],['plateR',.47,2.49]])body[k]=slab(.256,.06,.006).map((v,i)=>v+[0,y,z][i%3]);
+// Колесо — обод с боками, середина в at. В кузов оно не входит: в игре это отдельная сетка на оси.
+const rim=(at,R=.32,H=.1)=>{const tri=[];for(let i=0;i<32;i++){const a=i/16*Math.PI,b=(i+1)/16*Math.PI,p=(x,t,r=R)=>[x,Math.cos(t)*r,Math.sin(t)*r];tri.push(...p(-H,a),...p(-H,b),...p(H,a),...p(H,a),...p(-H,b),...p(H,b),...p(-H,a),...p(-H,b),...p(-H,a,.05),...p(H,a),...p(H,b),...p(H,a,.05))}return Float32Array.from(tri.map((v,i)=>v+at[i%3]))};
+const corner=k=>{const n=C.CORNERS.indexOf(k),[x,z,R]=C.WHEELS[0][n>>1];return rim([n%2?x:-x,R,z],R)};
 const list=Object.entries(body).map(([part,tri])=>({part,tri:Float32Array.from(tri)})),form=D.finish(D.mould(list));
 
 // ---------- Мерки ----------
@@ -74,12 +77,13 @@ const dentedTri=(c,ids)=>Float32Array.from(ids.flatMap(k=>{const T=body[k]||[],o
 function accident({solid,x=0,z=0,yaw=0,slip=0,kmh,slow=1,sec=7,seed=1,force=null,height=()=>0}){
  const c=C.car(0),m=C.motion(),w=C.world({solids:()=>solid,height}),W=D.world({solids:w.solids,height}),L=solid.map(b=>({...b})),rnd=dice(seed),V=kmh/3.6,a={x,z,yaw,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0},born=[],wait=[],kin=[];c.none=['spoiler','sillL','sillR'];
  let t=0,jumps=0,deep=-9,who='',kick=0,rough='',ms=0,top=0,frames=0;
- for(let f=0;f<sec*60*slow;f++){
-  const dt=DT/slow;let M;for(let i=0;i<2;i++){const r=C.move(c,m,a,dt/2,w);for(const h of r.hits)for(const e of h.events)if(e.what==='lost')wait.push([t+.1,e]);if(!m.run){const k=Math.exp(-dt/2*(c.hits.length?1.5:0));a.v*=k;a.side*=k;a.spin*=k}}t+=dt;if(force&&c.hits.length){if(!c.lost.includes(force)){c.lost.push(force);wait.push([t+.1,{part:force,with:[],v:[0,2.5,-V*.5],w:[-3,.5,.5]}])}force=null}
+ // Колесо катится дольше, чем ложится лист.
+ for(let f=0;f<sec*60*slow||slow===1&&f<1200&&born.some(b=>!(b.o.still>.5));f++){
+  const dt=DT/slow;let M;for(let i=0;i<2;i++){const r=C.move(c,m,a,dt/2,w);for(const h of r.hits)for(const e of h.events)if(e.what==='lost')wait.push([t+(C.CORNERS.includes(e.part)?.06:.1),e]);if(!m.run){const k=Math.exp(-dt/2*(c.hits.length?1.5:0));a.v*=k;a.side*=k;a.spin*=k}}t+=dt;if(force&&c.hits.length){if(!c.lost.includes(force)){c.lost.push(force);wait.push([t+.1,{part:force,with:[],v:[0,2.5,-V*.5],w:[-3,.5,.5]}])}force=null}
   if(m.run)M=matrix(m.pose.q,[m.pose.x,m.pose.y,m.pose.z]);else M=stand(a.x,a.z,a.yaw);
   W.follow('car',{form,c,M});
-  while(wait.length&&wait[0][0]<=t){const e=wait.shift()[1],tri=dentedTri(c,[e.part,...e.with]),q=m.run?m.pose.q:[0,Math.sin(a.yaw/2),0,Math.cos(a.yaw/2)],spin=v=>turn(q,v);
-   const o=W.add({part:e.part,m:C.PARTS[0].parts[e.part].m,tri,p:[M[12],M[13],M[14]],q:[...q],v:spin(e.v),w:spin(e.w),car:'car'}),S=skin(tri,700,rnd);for(const p of S)for(let i=0;i<3;i++)p[i]-=o.mid[i];born.push({o,S,t,was:[...o.p],sunk:worstIn(o,S,L)>.02})}
+  while(wait.length&&wait[0][0]<=t){const e=wait.shift()[1],own=C.PARTS[0].parts[e.part],tri=own?dentedTri(c,[e.part,...e.with]):corner(e.part),q=m.run?m.pose.q:[0,Math.sin(a.yaw/2),0,Math.cos(a.yaw/2)],spin=v=>turn(q,v);
+   const o=W.add({part:e.part,m:own?own.m:17,tri,p:[M[12],M[13],M[14]],q:[...q],v:spin(e.v),w:spin(e.w),car:'car'}),S=skin(tri,700,rnd);for(const p of S)for(let i=0;i<3;i++)p[i]-=o.mid[i];born.push({o,S,t,fast:Math.hypot(...o.v),was:[...o.p],sunk:worstIn(o,S,L)>.02})}
   const from=performance.now();W.step(dt);const spent=performance.now()-from;ms+=spent;top=Math.max(top,spent);frames++;
   for(const b of born){if(b.o.still<.6){const d=worstIn(b.o,b.S,L);if(d>deep){deep=d;who=b.o.part+' на '+t.toFixed(2)+' с'}if(slow>1){const at=out(b.o,b.S);if(b.at)jumps+=crossed(b.at,at,L);b.at=at}}
    // Рывок: на сколько метров за кадр деталь ушла дальше, чем велит её скорость и скорость машины. Если нос машины в этот миг
@@ -96,7 +100,7 @@ function accident({solid,x=0,z=0,yaw=0,slip=0,kmh,slow=1,sec=7,seed=1,force=null
   const X=Math.sin(way)*(far+(b.hw||0)),Z=Math.cos(way)*(far+(b.hw||0));all.push({n,...accident({solid:[b],x:X+Math.cos(way)*off,z:Z-Math.sin(way)*off,yaw,slip,kmh:50+rnd()*60,seed:n,slow:n%8===7?4:1,sec:n%8===7?3:7})})}
  const bits=all.reduce((a,r)=>a+r.born.length,0),worst=(k,l=all)=>l.reduce((a,b)=>b[k]>a[k]?b:a),d=worst('deep'),j=worst('kick'),s=worst('sunk'),full=all.filter(r=>r.n%8!==7);
  if(process.argv.includes('--tell'))for(const r of all)console.log(String(r.n).padStart(3),r.name.padEnd(28),'деталей',r.born.length,'спят',r.still,'глубже всего',cm(r.deep),r.who,'| рывок',cm(r.kick),r.rough,'| в кузове',cm(r.sunk),r.stuck,'| мс',r.ms.toFixed(2),r.top.toFixed(1),'| низ',r.born.map(b=>cm(b.low)).join());
- ok('детали летят',bits>75,bits+' деталей, '+all.filter(r=>r.born.length).length+' аварий из '+all.length+', '+((performance.now()-from)/1000).toFixed(0)+' с');
+ const wheels=all.flatMap(r=>r.born).filter(b=>C.CORNERS.includes(b.o.part)).length;ok('детали летят, и колёса тоже',bits>75&&wheels>2,bits+' деталей, колёс '+wheels+', '+all.filter(r=>r.born.length).length+' аварий из '+all.length+', '+((performance.now()-from)/1000).toFixed(0)+' с');
  ok('ни одна не входит в ствол или стену глубже 4 см',d.deep<.04,cm(d.deep)+' см: '+d.who+', '+d.name);
  ok('обломок выходит из кузова без рывка',j.kick<.12,cm(j.kick)+' см за кадр: '+j.rough+', '+j.name);
  ok('улеглись все',full.every(r=>r.still===r.born.length),full.reduce((a,r)=>a+r.born.length-r.still,0)+' не спят');
@@ -140,9 +144,12 @@ console.log('\nЗажало, сдвинули, убрали');
 }
 {
  // Оторванное колесо: катится на ободе, потом ложится.
- const tri=[],R=.32,H=.1;for(let i=0;i<32;i++){const a=i/16*Math.PI,b=(i+1)/16*Math.PI,p=(x,t,r=R)=>[x,Math.cos(t)*r,Math.sin(t)*r];tri.push(...p(-H,a),...p(-H,b),...p(H,a),...p(H,a),...p(-H,b),...p(H,b),...p(-H,a),...p(-H,b),...p(-H,a,.05),...p(H,a),...p(H,b),...p(H,a,.05))}
- const L=solids([tree(.1,-9,.16)])(0,0,99),W=D.world({solids:()=>L}),o=W.add({part:'wheelFL',m:17,tri:Float32Array.from(tri),p:[0,.5,0],v:[0,0,-9],w:[-20,0,0]}),S=skin(tri,1500,dice(3));let deep=-9,up=0,t=0,hop=0;for(;t<20&&!(o.still>.5);t+=DT){W.step(DT);deep=Math.max(deep,worstIn(o,S,L));if(o.p[2]<-3&&o.v[2]<0&&!o.hit)hop=Math.max(hop,Math.abs(o.p[1]-R));if(o.v[2]>0)o.hit=true;if(t>.3&&!o.hit)up=Math.max(up,Math.abs(turn(o.q,[1,0,0])[1]))}
- ok('колесо катится стоя и не подпрыгивает на гранях',hop<.03&&up<.35,cm(hop)+' см');ok('в ствол не входит и ложится',deep<.04&&t<20,cm(deep)+' см, '+t.toFixed(1)+' с')
+ const R=.32,tri=rim([0,0,0],R);
+ const L=solids([tree(.1,-9,.16)])(0,0,99),W=D.world({solids:()=>L}),o=W.add({part:'wheelFL',m:17,tri,p:[0,.5,0],v:[0,0,-9],w:[-20,0,0]}),S=skin(tri,1500,dice(3));let deep=-9,up=0,t=0,hop=0;for(;t<20&&!(o.still>.5);t+=DT){W.step(DT);deep=Math.max(deep,worstIn(o,S,L));if(o.p[2]<-3&&o.v[2]<0&&!o.hit)hop=Math.max(hop,Math.abs(o.p[1]-R));if(o.v[2]>0)o.hit=true;if(t>.3&&!o.hit)up=Math.max(up,Math.abs(turn(o.q,[1,0,0])[1]))}
+ ok('колесо катится стоя и не подпрыгивает на гранях',hop<.03&&up<.35,cm(hop)+' см');ok('в ствол не входит и ложится',deep<.04&&t<20,cm(deep)+' см, '+t.toFixed(1)+' с');
+ // На чистом месте: докатилось, потеряло ход и упало набок, а не стоит монетой и не ползёт минуту.
+ const runs=[4,9,16].map(V=>{const W=D.world(),o=W.add({part:'wheelFL',m:17,tri,p:[0,.4,0],v:[.3,0,-V],w:[-V/R,0,0]});let t=0;for(;t<40&&!(o.still>.5);t+=DT)W.step(DT);return{t,far:-o.p[2],flat:Math.abs(turn(o.q,[1,0,0])[1])}});
+ ok('на чистом месте катится недолго и падает набок',runs.every((r,i)=>r.flat>.9&&r.t<22&&r.far>[2,8,20][i]&&r.far<[15,35,75][i]),runs.map(r=>r.far.toFixed(0)+' м за '+r.t.toFixed(0)+' с'+(r.flat>.9?'':', стоит')).join('; '))
 }
 console.log('\nПорядок');
 {
@@ -160,7 +167,7 @@ console.log('\nКрошка');
  for(let t=0;t<4;t+=DT){W.follow('car',{form,M});W.step(DT);for(const o of l){for(const b of L)deep=Math.max(deep,into(b,o.p));if(core(back(M,o.p))>.12)inside++}}
  for(const [i,o] of l.entries())if(i%3<2&&o.p[2]<-3.4&&Math.abs(o.p[0]-[0,3][i%3])<[.1,.5][i%3])far++;
  ok('осколки не проходят сквозь ствол и стену',deep<.01&&far<4,cm(deep)+' см, за препятствием '+far);ok('и сквозь машину',!inside,'внутри '+inside);ok('улеглись',l.every(o=>!o.on),l.filter(o=>o.lie).length+' лежат на машине');
- const n=l.filter(o=>o.lie).length;for(let t=0;t<3;t+=DT){M[14]-=3*DT;W.follow('car',{form,M});W.step(DT)}for(let t=0;t<3;t+=DT){W.follow('car',{form,M});W.step(DT)}const to=p=>{const q=back(M,p);let d=9;for(const a of shell)d=Math.min(d,Math.hypot(a[0]-q[0],a[1]-q[1],a[2]-q[2]));return d},far=l.filter(o=>o.p[1]>.03&&!(into(L[1],o.p)>-.05&&o.p[1]>2.9)).map(o=>to(o.p)),top=Math.max(0,...far);ok('машина уехала — осколки с неё не повисли в воздухе',n>3&&top<.06,n+' было на ней, осталось '+far.length+', до металла не дальше '+cm(top)+' см')
+ const n=l.filter(o=>o.lie).length;for(let t=0;t<3;t+=DT){M[14]-=3*DT;W.follow('car',{form,M});W.step(DT)}for(let t=0;t<3;t+=DT){W.follow('car',{form,M});W.step(DT)}const to=p=>{const q=back(M,p);let d=9;for(const a of shell)d=Math.min(d,Math.hypot(a[0]-q[0],a[1]-q[1],a[2]-q[2]));return d},left=l.filter(o=>o.p[1]>.03&&!(into(L[1],o.p)>-.05&&o.p[1]>2.9)).map(o=>to(o.p)),top=Math.max(0,...left);ok('машина уехала — осколки с неё не повисли в воздухе',n>3&&top<.06,n+' было на ней, осталось '+left.length+', до металла не дальше '+cm(top)+' см')
 }
 {
  // Осколки падают на капот, крышу и багажник: лежат на металле, а не над ним и не под ним.
