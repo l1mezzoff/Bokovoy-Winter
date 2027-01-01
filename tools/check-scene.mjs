@@ -38,8 +38,9 @@ const tools=()=>{
    if(now>sec*1000||end&&now-end>more*1000){window.after=null;done({log,pics,zones:{...carDamage().zones},long:start?((end||now)-start)/1000:0,ended:!!end})}
   }
  });
- // Поставить машину боком: path — куда едет, slip — на сколько градусов развёрнута от пути.
- window.put=({x,z,yaw,kmh,slip=0,spin=0})=>{const b=slip*Math.PI/180,V=kmh/3.6;Object.assign(state,{x,z,yaw:yaw+b,v:V*Math.cos(b),side:V*Math.sin(b),spin,steer:0});held={};last=null;calm03();settle46();look=0;chain=0};
+ // Поставить машину боком: path — куда едет, slip — на сколько градусов развёрнута от пути. Обломки прошлых случаев убираем:
+ // дерево у трёх случаев одно, и капот от прошлого удара закрывал бы машину.
+ window.put=({x,z,yaw,kmh,slip=0,spin=0})=>{const b=slip*Math.PI/180,V=kmh/3.6;Object.assign(state,{x,z,yaw:yaw+b,v:V*Math.cos(b),side:V*Math.sin(b),spin,steer:0});held={};last=null;calm03();settle46();look=0;chain=0;debris.clear()};
 };
 // Тонкое дерево, за ним по прямой толстое: первое машина ломает, и оно падает уже в сцене. Берётся место, где чужих стволов
 // вокруг меньше всего, а сломанное дерево крупнее: густой лес проверяет check-shot.mjs.

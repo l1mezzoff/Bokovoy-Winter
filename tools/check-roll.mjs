@@ -46,10 +46,9 @@ await withGame({w:960,h:540},async game=>{
  console.log('Боком на настоящий вал');
  const places=await game.run(straight);let at=places[0];ok('нашлись прямые с валом',places.length>2,places.length+', первая '+JSON.stringify(at));
  // На одной прямой машина ложится, на другой делает полный оборот и встаёт на колёса. Нужна та, где она ложится.
- const lay=async()=>{let log;for(const [n,q] of places.entries()){at=q;await game.run(()=>carCrash.mend(carDamage()));log=await game.run(slide,q,115,40,80,9,{limit:40});log.tries=n+1;if(log.at(-1).stage==='lying'&&Math.min(...log.map(q=>q.up))<.25)break}return log};
+ const lay=async()=>{let log;for(const [n,q] of places.entries()){at=q;await game.run(()=>carCrash.mend(carDamage()));await game.wait(.3);log=await game.run(slide,q,115,40,80,9,{limit:40});log.tries=n+1;if(log.at(-1).stage==='lying'&&Math.min(...log.map(q=>q.up))<.25)break}return log};
  await game.seat(0,{...at,speed:0});
  {
-  const slow=await game.run(slide,at,45,40,80,2.5,{limit:30});ok('на 45 км/ч стоит на колёсах, руль у игрока',slow.every(q=>!q.run&&q.up>.9));
   const log=await lay(),end=log.at(-1),side=Math.min(...log.map(q=>q.up)),stages=[...new Set(log.map(q=>q.stage))].join(' → ');
   ok('на 115 км/ч ложится',side<.25&&end.stage==='lying',stages+', до '+Math.round(Math.acos(side)*57.3)+'°, за '+end.t.toFixed(1)+' с, прямая '+log.tries);
   ok('авария сжигает серию заноса',log.find(q=>q.stage==='crash')?.chain===0);
@@ -60,7 +59,10 @@ await withGame({w:960,h:540},async game=>{
   const p=await game.run(parked),now=await game.run(()=>JSON.stringify(carDamage().zones));
   ok('R ставит на дорогу на колёса, подсказки больше нет',good(p)&&await game.run(()=>Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z))<.05&&!await game.run(tip));
   ok('повреждения остались',was===now&&/[1-4]/.test(was),now);
-  const go=await game.drive('KeyW',1.5);ok('после R машина едет',go.kmh>8,go.kmh.toFixed(0)+' км/ч')
+  const go=await game.drive('KeyW',1.5);ok('после R машина едет',go.kmh>8,go.kmh.toFixed(0)+' км/ч');
+  // На той же прямой, где легла на 115.
+  await game.run(()=>carCrash.mend(carDamage()));
+  const slow=await game.run(slide,at,45,40,80,2.5,{limit:30});ok('на 45 км/ч там же стоит на колёсах, руль у игрока',slow.every(q=>!q.run&&q.up>.9),JSON.stringify(at));
  }
 
  console.log('\nЗастряла');

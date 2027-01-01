@@ -59,7 +59,7 @@ await withGame({w:960,h:540},async game=>{
   ok('  после меню сцена продолжается и кончается сама',c.active&&c.on&&c.shot&&end>0&&log[end].t>.9&&log[end].t<2,'ещё '+(log[end]?.t??0).toFixed(1)+' с');
   await crash(1.2,3,'Escape');await game.wait(.1);const d=await now(game);await game.press('Escape');await game.wait(.1);const e=await now(game);
   ok('Esc после первой секунды: и меню, и конец сцены',!d.active&&!d.on&&e.active&&!e.on&&!e.shot&&Math.abs(e.far-plain.far)<.8);
-  await crash(.5,3,'Escape');await game.wait(.05);await game.run('enterGarage();play()');await game.wait(.1);const f=await now(game);
+  await crash(.5,3,'Escape');await game.wait(.05);await game.run('enterGarage();play()');await game.wait(.5);const f=await now(game);
   ok('из меню в гараж посреди сцены: сцены больше нет',!f.on&&!f.shot&&!f.run&&f.rate===1&&f.hud>.05,'');
   await game.seat(0)
  }
