@@ -288,14 +288,15 @@ function take44(n){
  Object.assign(state,{x,z,yaw:auto.root.rotation.y,v:0,side:0,steer:0,spin:0});calm03();
  held={};walking=false;motor=true;cranking=0;manual=false;gear=1;view=0;look=0;hoodOpen=false;chain=0;settle46();
  const drop=loop[310];spots[5]=[drop.x,drop.z,'Точка передачи'];lastUI=0;
- notice('Замок открыт  ·  Вези Chaser по лесному кольцу')
+ notice('Вези Chaser к метке  ·  За побитый снимут до 3 000 ₽')
 }
 function finish44(n,paid){
  if(!n||night44!==n)return;
+ const cut=harm10();
  if(paid){
   if(n.stage!==2||n.target!==auto||walking||n.wait<2)return;
   const s=n.original,old=s.cash,num=s.jobs;
-  s.cash+=25000;s.jobs=(num||0)+1;
+  s.cash+=25000-cut;s.jobs=(num||0)+1;
   if(!persist()){s.cash=old;s.jobs=num;n.wait=0;notice('Не удалось сохранить выплату. Попробуй ещё раз.');return}
  }
  release49();night44=null;jobActive=false;job=1;spots[5]=n.previous;
@@ -303,7 +304,7 @@ function finish44(n,paid){
  Object.assign(state,n.parked);calm03();walk.copy(n.pos);heading=n.heading;pitch=n.pitch;
  walking=true;manual=n.manual;chosen=n.chosen;held={};view=0;motor=false;cranking=0;chain=0;
  settle46();lastUI=0;
- notice(paid?'Тихий рейс  ·  +25 000 ₽  ·  Машина передана':'Заказ отменён  ·  Ты у торговца')
+ notice(paid?'Тихий рейс  ·  +'+rub05(25000-cut)+'  ·  '+(cut?fine19(cut,'Chaser'):'Машина передана'):'Заказ отменён  ·  Ты у торговца')
 }
 const lock49=document.createElement('canvas');
 lock49.width=800;lock49.height=554;lock49.hidden=true;
@@ -388,7 +389,7 @@ function hint44(){
 function tick44(dt){
  const n=night44;if(n.stage!==2||auto!==n.target||walking)return;
  const [x,z]=spots[5];
- n.wait=Math.hypot(state.x-x,state.z-z)<7&&Math.hypot(state.v,state.side)<.55?n.wait+dt:0;
+ n.wait=Math.hypot(state.x-x,state.z-z)<7&&Math.hypot(state.v,state.side)<.55&&!moves.stage?n.wait+dt:0;
  if(n.wait>=2)finish44(n,true)
 }
 
@@ -2947,11 +2948,11 @@ let truckMode=false,stage10=0,stops10=[],parcel10=[],wait10=0;
 const jobs10=document.createElement('section');
 jobs10.id='jobs';jobs10.className='ui';jobs10.hidden=true;document.body.appendChild(jobs10);
 const work10=[
- ['Дальнобойщик','5 000','Рабочий грузовик, круг через лес и обратно. После разгрузки вернёшься в гараж.','M1 4h13v11.5H1ZM15.2 7.5h4.3L23 11.6v3.9h-7.8ZM5.5 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4ZM18 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z'],
+ ['Дальнобойщик','5 000','Рабочий грузовик, круг через лес и обратно. После разгрузки вернёшься в гараж. За побитый грузовик снимут до 1 500 ₽.','M1 4h13v11.5H1ZM15.2 7.5h4.3L23 11.6v3.9h-7.8ZM5.5 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4ZM18 14.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z'],
  ['Курьер','1 500','Забери посылку у кассы и отнеси в другой магазин. Можно пешком или на своей машине.','M12 1.5 21 5.6 12 9.7 3 5.6ZM2 7.3l9.2 4.2v11L2 18.3ZM22 7.3v11l-9.2 4.2v-11Z']
 ];
 let secure50=false;
-work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
+work10.push(['Ценный груз','250 000','На грузовике пройди лесное кольцо. На двух постах остановись на 2 секунды, затем верни груз на склад. За побитый грузовик снимут до 1 500 ₽.','M12 1 3 5v6q0 8 9 12 9-4 9-12V5ZM10 17l-5-5 2-2 3 3 6-7 2 2Z']);
 // Перевозка соли. Патруль едет по следу, поэтому не срезает повороты сквозь дома.
 const saltPay=750000,saltPassChance=.35;
 work10.push(['Перевозка соли',saltPay.toLocaleString('ru'),'Руслан выдаёт ВАЗ-2107. Вези соль без накладной. На кольце два патруля. Оторвись на 100 м. На каждом досмотре шанс, что соль не найдут, — '+Math.round(saltPassChance*100)+'%.','M3 9 12 2l9 7-3 12H6ZM6 10l2 8h8l2-8-6-4Z']);
@@ -3002,6 +3003,20 @@ function startSalt(){
  stops10.at(-1)[2]='Сдать соль • 2 секунды';
  notice('ВАЗ-2107 · Соль в багажнике  ·  X смотреть назад  ·  Отрыв 100 м')
 }
+// Точка следа на отметке d, м, и поворот машины, которая едет по нему.
+const spot19=(trail,d)=>{let i=1;while(i<trail.length-1&&trail[i].d<=d)i++;const a=trail[i-1],b=trail[i],t=clamp((d-a.d)/(b.d-a.d),0,1);return{x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),yaw:Math.atan2(a.x-b.x,a.z-b.z)}};
+// Машина легла или осталась без колеса: сама не уедет. Только тогда R работает и в погоне, и то пока ДПС не остановила.
+const wreck19=()=>moves.stage==='lying'||carCrash.CORNERS.some(k=>carCrash.bare(carDamage(),k)),may19=()=>!saltRun?.active||!saltRun.stop&&wreck19();
+// R после аварии в погоне: погоня начинается заново, патруль в 40 м позади, как в её начале. Ближе он остановил бы машину раньше, чем
+// она тронется, а дальше нельзя: возврат помогал бы уйти. Путь к месту аварии из следа убираем, иначе патруль поедет туда.
+function rechase19(){
+ const q=saltRun,{trail}=q,far=p=>Math.hypot(p.x-state.x,p.z-state.z);let n=0;trail.forEach((p,i)=>{if(far(p)<far(trail[n]))n=i});
+ trail.splice(n+1,trail.length,{x:state.x,z:state.z,d:trail[n].d+Math.max(.5,far(trail[n]))});
+ // След короче — патруль выезжает из-за спины.
+ if(far(trail[0])<40)trail.unshift({x:state.x+42*Math.sin(state.yaw),z:state.z+42*Math.cos(state.yaw),d:trail[0].d-42});
+ q.pos=trail.at(-1).d;while(q.pos>trail[0].d&&far(spot19(trail,q.pos))<40)q.pos--;
+ q.speed=8;q.hold=0
+}
 function tickSalt(dt){
  const q=saltRun, trail=q.trail, last=trail.at(-1),ds=Math.hypot(state.x-last.x,state.z-last.z);
  if(ds>Math.max(5,dt*Math.hypot(state.v,state.side)+2)){
@@ -3011,8 +3026,9 @@ function tickSalt(dt){
  }
  if(ds>=.5)trail.push({x:state.x,z:state.z,d:last.d+ds});
  const head=trail.at(-1).d;
+ // След помним на 120 м назад: по нему едет патруль, на него же он встаёт после R.
+ while(trail.length>2&&trail[1].d<=Math.min(head-120,q.active?q.pos:head))trail.shift();
  if(!q.active){
-  while(trail.length>2&&trail[1].d<head-60)trail.shift();
   if(stage10<q.next||head<42||stage10===stops10.length-1)return false;
   q.next=q.next===2?Math.floor(stops10.length*.56):Infinity;
   q.active=true;q.pos=head-40;q.speed=8;q.time=q.hold=0;
@@ -3022,9 +3038,7 @@ function tickSalt(dt){
  q.speed=Math.min(12,q.speed+dt*1.35);
  const prev=q.pos;
  q.pos=Math.max(prev,Math.min(head-7,prev+dt*q.speed));
- while(trail.length>2&&trail[1].d<=q.pos)trail.shift();
- const [a,b]=trail,t=clamp((q.pos-a.d)/(b.d-a.d),0,1);
- const x=mix(a.x,b.x,t),z=mix(a.z,b.z,t),yaw=Math.atan2(a.x-b.x,a.z-b.z);
+ const {x,z,yaw}=spot19(trail,q.pos);
  const gap=Math.hypot(x-state.x,z-state.z);
  roll33(patrol,q.pos-prev,0,0,0,false);
  display(patrol,x,z,yaw,0,0,false,dt);patrol.root.position.y=terrain46(x,z);
@@ -3034,10 +3048,14 @@ function tickSalt(dt){
   notice('Погоня окончена · Вези соль на склад');return false
  }
  const speed=Math.hypot(state.v,state.side);
- q.hold=gap<=13?q.hold+dt:0;
- if(q.hold>=3||gap<=13&&speed<.4)q.stop=true;
- // Пока машину ведёт удар, досмотра нет: он поставил бы её на место посреди записи.
- const stopped=q.stop&&speed<.4&&(!moves.run||moves.lying);
+ // Пока машину ведёт удар, ДПС её не останавливает: досмотр поставил бы её на место посреди записи. Машина легла или осталась без
+ // колеса — ДПС ждёт рядом, авария заказ не срывает. Но и не спасает: дальше 15 м без колеса не уползти, и груз при ДПС не сдать.
+ const flying=!!moves.run&&!moves.lying,broken=!flying&&wreck19();
+ q.wreck=broken?q.wreck||{x:state.x,z:state.z}:null;
+ const waits=flying||broken&&Math.hypot(state.x-q.wreck.x,state.z-q.wreck.z)<15;
+ q.hold=gap<=13?q.hold+(waits?0:dt):0;
+ if(!waits&&(q.hold>=3||gap<=13&&speed<.4))q.stop=true;
+ const stopped=q.stop&&speed<.4&&!flying;
  if(stopped){
   if(!q.inspect){state.v=state.side=state.spin=state.steer=0;carPhysics.reset(state);motor=false}
   q.inspect+=dt;
@@ -3052,9 +3070,9 @@ function tickSalt(dt){
   }
  }
  chasePanel.hidden=false;
- chasePanel.querySelector('span').textContent=stopped?'Досмотр багажника · '+Math.ceil(3-q.inspect)+' с':q.stop?'ДПС останавливает машину':q.hold?'Прижмитесь! Остановка через '+(3-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
+ chasePanel.querySelector('span').textContent=stopped?'Досмотр багажника · '+Math.ceil(3-q.inspect)+' с':q.stop?'ДПС останавливает машину':broken&&waits&&gap<=13?'ДПС ждёт рядом':q.hold?'Прижмитесь! Остановка через '+(3-q.hold).toFixed(1)+' с':'Погоня  ·  '+Math.round(gap)+' / 100 м';
  chasePanel.style.setProperty('--caught',stopped?q.inspect/3:Math.min(1,q.hold/3));
- return q.stop
+ return q.stop||broken
 }
 // Заказы выдаются лично. Номер здесь совпадает с индексом в work10.
 const dispatchers63=[
@@ -3183,21 +3201,23 @@ function start10(truck,secure=false,salt=false,store=null){
 }
 function end10(paid){
  if(!jobActive)return;
- const reward=saltRun?saltPay:secure50?250000:truckMode?5000:1500,t=truckMode;secure50=false;resetSalt();
+ const cut=harm10(),reward=(saltRun?saltPay:secure50?250000:truckMode?5000:1500)-cut,t=truckMode;secure50=false;resetSalt();
  truckMode=jobActive=false;job=1;freight10.visible=false;
  if(t){motor=false;enterGarage()}
  if(paid){save.cash+=reward;save.jobs=(save.jobs||0)+1;persist()}
- notice(paid?'Заказ выполнен   +'+reward.toLocaleString('ru')+' ₽':'Заказ отменён');carCrash.mend(truckDamage)
+ notice(paid?'Заказ выполнен   +'+rub05(reward)+(cut?'   ·   '+fine19(cut,'грузовик'):''):'Заказ отменён');carCrash.mend(truckDamage)
 }
-// Во сколько обойдутся повреждения грузовика, 0…1500 ₽. Они живут до конца рейса: end10() их стирает, поэтому спрашивать до того.
-const harm10=()=>big73()?carCrash.repair(truckDamage)?.price||0:0;
+// Сколько снимут из награды за побитую чужую машину: грузовик — до 1 500 ₽, Chaser «Тихого рейса» — до 3 000 ₽. Её повреждения живут
+// до конца заказа, поэтому спрашивать до него. Курьер бьёт свою машину и чинит её сам. За ВАЗ с солью пока не снимают ничего.
+const harm10=()=>big73()||night44?.stage===2?carCrash.repair(carDamage())?.price||0:0;
+const fine19=(cut,what)=>'За побитый '+what+' −'+rub05(cut);
 function step10(dt){
  if(night44)return tick44(dt);
  if(!truckMode)return;
  if(saltRun&&tickSalt(dt))return;
  let [x,z]=spots[5],dist=Math.hypot(state.x-x,state.z-z);
  if(stage10<stops10.length-1&&!spots[5][3]){if(dist<17){stage10++;aim10()}return}
- wait10=dist<9&&Math.hypot(state.v,state.side)<.55&&!(big73()&&moves.stage)?wait10+dt:0;
+ wait10=dist<9&&Math.hypot(state.v,state.side)<.55&&!moves.stage?wait10+dt:0;
  if(wait10>=2){
   if(stage10===stops10.length-1)end10(true);
   else{wait10=0;stage10++;aim10();notice('Проверка пройдена · Следуй к следующей метке')}
@@ -5617,7 +5637,8 @@ const FAR26=180;
 function dents03(dt,now){
  {const o=mine73(),c=big73()?truckDamage:saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
+ // В «Тихом рейсе» save временно чужой, и номера машин в нём не те: своя в гараже стоит, как стояла.
+ const parked=night44?.stage!==2&&stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
  for(const p of guests.values()){
   // Вмятины готовятся по очереди, с ближней машины, а у далёкой их не видно и память она не занимает. Запас — чтобы на границе не собирать заново.
   const far=Math.max(1,Math.hypot(p.x-cam.position.x,p.z-cam.position.z)),{auto:o,c}=p;o.lamps=carCrash.lamps(c);
@@ -5893,7 +5914,7 @@ if(walking&&inBay()){
  if(e.code==='KeyF'&&project&&Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;motor=false;manual=true;chosen=0;carPhysics.reset(state);document.exitPointerLock?.();notice('I — ключ  ·  1 — первая  ·  C — салон'+(auto.iris?'  ·  Z — педали S13':''));return}
 }
 if(carry!==-1&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code)){carry=-1;refreshBay()}
-if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');const spares=nearest();notice('Возврат на дорогу'+(spares?spares>1?' · Стоят докатки, до 60 км/ч':' · Стоит докатка, до 60 км/ч':''))}
+if(e.code==='KeyR'){if(!may19())return notice('Во время погони возврат недоступен');const spares=nearest(),chased=saltRun?.active;if(chased)rechase19();notice((chased?'ДПС в 40 м позади':'Возврат на дорогу')+(spares?spares>1?' · Стоят докатки, до 60 км/ч':' · Стоит докатка, до 60 км/ч':''))}
 if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Лесное кольцо  ·  Справа — 720S':'Берёзовка  ·  MC20 по дороге на север, слева перед кольцом')}
 if(e.code==='KeyH'){if(inBay())pause('tune');else enterGarage()}
 if(e.code==='KeyC')view=(view+1)%4;
