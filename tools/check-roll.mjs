@@ -136,7 +136,10 @@ await withGame({w:960,h:540},async game=>{
   ok('новый рейс — целый грузовик, в сохранение ничего не попало',await game.run(()=>!truckDamage.hits.length&&!truckDamage.lost.length&&Object.values(truckDamage.zones).every(v=>!v)&&!harm10())&&await cars()===stood);
   // Побитый грузовик слушается хуже: те же правила, что у легковых.
   const limp=await game.run(()=>{const whole=rideCar(),a=[whole.tune,whole.cap];for(const k of ['front'])truckDamage.zones[k]=4;const q=rideCar(),b=[q.tune,q.cap*3.6];carCrash.mend(truckDamage);return{a,b}});ok('с разбитой мордой слабее и не быстрее 80 км/ч',limp.b[0]<limp.a[0]*.6&&Math.abs(limp.b[1]-80)<1&&!limp.a[1]);
-  await game.run('end10(false)')
+  // Отказ от рейса, пока грузовик лежит: своя машина стоит ровно, и ей ничего не досталось.
+  for(const q of places){log=await game.run(slide,q,75,40,70,9,{limit:40});if(log.at(-1).stage==='lying')break}
+  const fell=await game.run(()=>moves.stage==='lying'&&truckDamage.hits.length>0);await game.run('end10(false)');await game.wait(.3);
+  ok('отказ от рейса лёжа: своя машина цела и стоит ровно',fell&&await game.run(()=>!moves.run&&!moves.stage&&!truckMode&&!freight10.visible&&!carDamage().hits.length&&Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z)<.05)&&await cars()===stood)
  }
 
  console.log('\nR на работе');

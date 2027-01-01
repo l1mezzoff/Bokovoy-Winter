@@ -74,6 +74,11 @@ console.log('\nКабина грузовика');
  const grow=[20,32,50,70].map(v=>gap(shape(tree(.9)(v)),R));ok('дальше вмятина растёт со ступенью',grow[0]>.005&&grow.every((v,i)=>!i||v>grow[i-1]+.02),grow.map(cm).join(' → ')+' см');
  const front=shape(tree(.9)(60)),left=shape(side(60)),top=shape(roof(40));
  ok('мнётся там, куда ударили',gap(front,R,(x,y,z)=>x<-.5)<.06&&gap(left,R,x=>x>.6)<.04&&gap(top,R,(x,y)=>y<1.9)<.03&&[front,left,top].every(X=>gap(X,R)>.12),[front,left,top].map(X=>cm(gap(X,R))).join(', ')+' см');
+ {
+  // Глубина у расчёта и у вида одна: иначе кабина остановится в воздухе или в стволе.
+  const at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.07&&Math.abs(X[i+1]-p[1])<.25)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(.9)(40)],[tree(.9)(60)],[tree(.9)(45),tree(.9)(45)],[wall(60)]].map(l=>{const c=list(...l),h={...c.hits.at(-1)};if(h.kind==='wall')h.p=[.85,1,-3.75];return[C.dented(c,h.p)[2]-h.p[2],at(metal(c.hits).S.X,h.p)-at(R,h.p)]});
+  ok('глубина у физики и у вида одна',rows.every(([a,b])=>a>.1&&Math.abs(a-b)<.08),rows.map(r=>r.map(cm).join('/')).join(', ')+' см')
+ }
  const many=list(tree(.9)(45),side(40),wall(50),roof(30)).hits,one=metal(many);ok('один список — одна и та же форма',same(one.S.X,metal(JSON.parse(JSON.stringify(many))).S.X));one.reset();ok('новый рейс — кабина цела',same(one.S.X,R));
  // Всё, что не листы кабины: бампер, решётка, стёкла, фары, зеркала, фургон, надписей здесь нет.
  const c=list(wall(60)),m=metal(c.hits),way=M.trim.map(b=>{const t=m.tail(b.key,b,false);t.update(m.fields);let d=0;for(let i=0;i<b.R.length;i++)d=Math.max(d,Math.abs(t.X[i]-b.R[i]));return[b.finish,d,t.X.every(Number.isFinite)]});

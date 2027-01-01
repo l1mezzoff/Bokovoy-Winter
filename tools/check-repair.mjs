@@ -62,7 +62,10 @@ for(const [i,lo,hi] of [[0,10,90],[0,16,25],[5,10,90]]){
 }
 {const c=C.car(0);for(let k=0;k<300;k++)C.hit(c,blow(4,14));ok('царапин тоже ограниченное число',c.hits.length<40&&same(shape(c),SKIN),c.hits.length+'')}
 {
- const c=C.car(8);let died='';try{for(let k=0;k<150;k++)C.hit(c,blow(10,90))}catch(e){died=e.message}ok('грузовик считается так же',!died&&c.hits.length<90&&same(state(c),state(reopen(c))),died||c.hits.length+' ударов')
+ const many=i=>{const c=C.car(i);let died='';try{for(let k=0;k<150;k++)C.hit(c,blow(10,90))}catch(e){died=e.message}return{c,died,info:died||c.hits.length+' ударов'}};
+ {const {c,died,info}=many(7);ok('MC20 считается так же',!died&&c.hits.length<90&&same(state(c),state(reopen(c))),info)}
+ // Грузовик в сохранение не попадает, но удары забывает так же.
+ {const {c,died,info}=many(8);ok('и грузовик',!died&&c.hits.length<90&&C.repair(c).price<=1500&&Object.values(state(c).zones).some(v=>v>2),info)}
 }
 console.log('\nЦена и время ремонта');
 {
