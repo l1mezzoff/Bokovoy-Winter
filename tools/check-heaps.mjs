@@ -89,7 +89,7 @@ console.log('\nВмятина');
 }
 console.log('\nГрузовик');
 {
- const r=[30,60].map(kmh=>plow(I.TRUCK,{kmh,sec:6})),v=r.map(r=>r.row.at(-1).V);ok('вязнет, но не бьётся, руль у игрока',r.every(r=>r.dug>1&&!r.hits.length&&r.row.every(q=>!q.run))&&v[0]<.3&&r[1].row.some(q=>q.V<45/3.6),'в снегу '+r.map(r=>(9-r.a.z).toFixed(1)+' м').join(', '))
+ const r=[20,30,60].map(kmh=>plow(I.TRUCK,{kmh,sec:6})),v=r.map(r=>r.row.at(-1).V);ok('вязнет, но не бьётся, руль у игрока',r.every(r=>r.dug>1&&!r.m.run&&!r.m.lying&&r.lean<25&&r.row.every(q=>q.stage!=='crash'))&&!r[0].hits.length&&!r[1].hits.length&&r[0].row.every(q=>!q.run)&&r[2].hits.every(h=>h.step<2)&&v[1]<.3&&r[2].row.some(q=>q.V<45/3.6),'в снегу '+r.map(r=>(9-r.a.z).toFixed(1)+' м').join(', '))
 }
 console.log('\nМашина друга');
 {

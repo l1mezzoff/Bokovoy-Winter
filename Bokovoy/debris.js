@@ -475,8 +475,8 @@ function* metal(auto,i){
  const list=[],piece=carParts.cars[i]?.piece,pack=dents.sourceOf(i);yield;
  if(pack){
   // У моделей с известными панелями карта знает, где чья деталь. Обвес, номера и салон ей не нужны.
-  for(const r of pack.rows){const [p,k,,ni]=r;if(p>18&&p!==20)continue;const {v,ix}=dents.rowOf(pack.bytes,r);
-   for(let from=0;from<ni;from+=1500){const sets=new Map();for(let q=from;q<Math.min(ni,from+1500);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*1e-4,v[a+1]*1e-4,v[a+2]*1e-4)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
+  for(const r of pack.rows){const [p,k,,ni]=r;if(p>18&&p!==20)continue;const {v,ix}=dents.rowOf(pack.bytes,r),u=pack.unit||1e-4;
+   for(let from=0;from<ni;from+=1500){const sets=new Map();for(let q=from;q<Math.min(ni,from+1500);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*u,v[a+1]*u,v[a+2]*u)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
  }else{
   auto.body.updateWorldMatrix(true,true);const skip=new Set([auto.driver,...auto.halos||[]]),all=[];(function walk(g){if(skip.has(g)||OWN.test(g.userData.detail)||!g.visible)return;if(g.isMesh&&!g.isInstancedMesh&&g.geometry.attributes.position)all.push(g);g.children.forEach(walk)})(auto.body);
   const back=auto.body.matrixWorld.clone().invert(),own=all.map(g=>[g.geometry,new T.Matrix4().multiplyMatrices(back,g.matrixWorld)]);

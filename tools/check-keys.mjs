@@ -22,7 +22,7 @@ const tools=()=>{
   let hit=-1;clock(t=>{if(hit<0&&moves.run)hit=t;if(hit>=0&&(scene05.on?scene05.real>=sec:t-hit>=sec)||t>5){const at=look05();tap(code);done(at);return true}})
  });
  // Что сейчас на экране. ahead — камера перед машиной (1) или сзади (−1), far — как далеко.
- window.look05=()=>{const x=cam.position.x-state.x,z=cam.position.z-state.z,far=Math.hypot(x,z);return{on:scene05.on,shot:!!scene05.shot,rate:scene05.rate,run:!!moves.run,stage:moves.stage,active,view,walking,far,ahead:-(x*Math.sin(state.yaw)+z*Math.cos(state.yaw))/far,v:state.v,side:state.side,x:state.x,z:state.z,tau:moves.run?moves.run.tau:-1,seen:auto.root.visible,hud:+getComputedStyle(document.querySelector('#hud')).opacity,zones:JSON.stringify(carDamage().zones),job:!jobs10.hidden,up:moves.run?moves.pose.up:1}};
+ window.look05=()=>{const x=cam.position.x-state.x,z=cam.position.z-state.z,far=Math.hypot(x,z);return{on:scene05.on,shot:!!scene05.shot,rate:scene05.rate,run:!!moves.run,stage:moves.stage,active,view,walking,far,ahead:-(x*Math.sin(state.yaw)+z*Math.cos(state.yaw))/far,v:state.v,side:state.side,x:state.x,z:state.z,tau:moves.run?moves.run.tau:-1,seen:mine73().root.visible,hud:+getComputedStyle(document.querySelector('#hud')).opacity,zones:JSON.stringify(carDamage().zones),job:!jobs10.hidden,up:moves.run?moves.pose.up:1}};
  // Записывает каждый кадр sec секунд.
  window.watch=sec=>new Promise(done=>{const log=[];clock(t=>{log.push({t,...look05()});if(t<sec)return false;done(log);return true})})
 };
@@ -81,7 +81,9 @@ await withGame({w:960,h:540},async game=>{
   ok('окно заказа по J после сцены открывается и закрывается',a.job&&!b.job&&b.active);await game.run('end10(false)')
  }
  {
-  await game.seat('truck');const a=await crash(.6,8);ok('у грузовика и погони своя камера: сцены нет',!a.on&&!a.run&&a.rate===1);await game.seat(0)
+  // Кабина не влезает в камеру легковой: снаружи грузовик виден с 6 м и дальше.
+  await game.seat('truck');await game.wait(.3);const was=await now(game),a=await crash(.9,8);ok('у грузовика та же сцена, камера дальше',a.on&&a.run&&a.shot&&a.seen&&a.far>5,a.far.toFixed(1)+' м');
+  await game.run("real05(1.05,'KeyC')");await game.wait(.1);const b=await now(game);ok('  после пропуска снова его камера, заказ на месте',!b.on&&!b.shot&&b.view===0&&Math.abs(b.far-was.far)<1&&b.ahead<-.8&&await game.run('truckMode&&jobActive'),b.far.toFixed(1)+' м, было '+was.far.toFixed(1));await game.seat(0)
  }
  {
   await game.run(()=>{let n=0;const p=[...Array(21).fill(0)];window.friend=setInterval(()=>{const d=[state.x+30,state.z+30,0,0,1,0xff0000,0,0,0,0,0,0,-1,0xffffff,-1,1,0,0,0,1,0];receive('друг',++n,0,d)},40)});

@@ -95,10 +95,9 @@ await withGame({w:960,h:540,storage:{bokScene:'0'}},async game=>{
   ok('в гараж посреди удара: машина стоит ровно',was&&!at.run&&at.bay&&at.tilt<.05,'наклон '+at.tilt.toFixed(3))
  }
  {
-  // Грузовик бьётся по-прежнему, без записи: его очередь позже.
-  await game.seat('truck',{x:tree.x,z:tree.z+14,yaw:0,speed:14});await game.wait(3);
+  await game.seat('truck',{x:tree.x,z:tree.z+14,yaw:0,speed:14});const hit=await game.run(()=>new Promise(done=>{const from=performance.now(),f=()=>moves.run||performance.now()-from>6000?done(!!moves.run):requestAnimationFrame(f);f()}));await game.wait(3);
   const at=await game.run(t=>({truck:truckMode,v:Math.hypot(state.v,state.side),far:Math.hypot(state.x-t.x,state.z-t.z),fine:Number.isFinite(state.x+state.z+state.yaw)}),tree);
-  ok('грузовик в дерево: остановился, не насквозь',at.truck&&at.fine&&at.v<4&&at.far>1.5,at.far.toFixed(1)+' м до дерева, '+(at.v*3.6).toFixed(0)+' км/ч')
+  ok('грузовик в дерево: остановился, не насквозь',hit&&at.truck&&at.fine&&at.v<4&&at.far>3,at.far.toFixed(1)+' м до дерева, '+(at.v*3.6).toFixed(0)+' км/ч')
  }
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
 });

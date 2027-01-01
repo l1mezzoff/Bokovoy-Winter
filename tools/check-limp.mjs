@@ -1,7 +1,7 @@
 // Езда побитой машины, оторванное колесо и докатка: node tools/check-limp.mjs. Первая часть, только расчёт, — с --calc, полминуты; вторая — настоящая игра.
 // Числа — из таблицы «Как повреждения меняют езду» плана аварий, а не из кода.
 import {createRequire} from 'node:module';
-import {D,NAMES,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
+import {D,NAMES,TRUCK,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
 const C=createRequire(import.meta.url)('../Bokovoy/crash.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+text);return good};
 const REAR=[4,5,7]; // мотор сзади: Porsche, McLaren и MC20
@@ -28,6 +28,8 @@ console.log('Таблица плана');
  for(const [where,k] of [['ЗЛ',1],['ЗП',-1]])test('колесо '+where+': ничего, 0,4° и ×0,96, 0,8° и ×0,9 и 80 км/ч',where,[[20,WHOLE],[30,row(1,.4*k,1,.96,0,false)],[45,row(1,.8*k,1,.9,80,true)]]);
  // Потолок: как ни бей, ниже этого не падает.
  const all=CARS.map(i=>told(beat(i,...['перед','зад','борт','днище','ПЛ','ЗЛ','крыша'].flatMap(w=>[[w,58],[w,58]]))));
+ // Грузовик слабеет по той же таблице, а целый едет ровно как прежде: те же числа, а не похожие.
+ ok('грузовик: целый — как прежде, с разбитой мордой ×0,55 и 80 км/ч',(()=>{const e=C.limp(C.car(TRUCK)),p=make(TRUCK),g={f:{mu:1,drag:0},r:{mu:1,drag:0}};return C.weaken(p,e)===p&&C.drag(g,e,20)===g&&same(told(beat(TRUCK,['перед',45])),FRONT[2][1])})());
  ok('потолок на всё вместе',all.every(e=>e.power===.55&&e.bent===1.5&&e.front===.92&&e.rear===.9&&e.cap===80),JSON.stringify(all[0]))
 }
 console.log('\nЕзда побитой машины');
@@ -48,7 +50,7 @@ console.log('\nЛесное кольцо');
 // Край дороги водитель задевает и на целой машине, обычно не больше двух раз за круг: так же считает check-drive.mjs.
 // Снег в игре случайный, здесь он каждый раз один и тот же, чтобы ошибку можно было повторить.
 {let q=7919;Math.random=()=>(q=q*16807%2147483647)/2147483647}
-for(const i of CARS){
+for(const i of [...CARS,TRUCK]){
  const out=Object.entries(SETS).map(([name,z])=>({name,...lap(i,hurt(i,zones(i,z)))}));
  ok(NAMES[i]+(i===6?' — отдельно':'')+' проезжает с любыми повреждениями',out.every(r=>r.ok&&r.hits<=2),out.map(r=>r.t.toFixed(0)+' с'+(r.hits?', край '+r.hits:'')).join('; '))
 }
@@ -171,6 +173,9 @@ await withGame({w:960,h:540,life:420},async game=>{
  const a=await say(0,[L]);ok('погнута подвеска: сказано куда тянет и один раз',a.told==='|Погнута подвеска · Тянет влево'&&!a.again&&!a.steam,a.told);
  const b=await say(0,[front]);ok('пробит радиатор: подсказка и пар',b.told==='|Пробит радиатор'&&b.steam&&!b.again,b.told);
  const c=await say(4,[back]);ok('у Porsche удар сзади: мотор и пар',c.told==='|Повреждён мотор'&&c.steam,c.told);const d=await say(4,[front]);ok('у Porsche удар спереди мотора не касается',!d.told&&!d.steam,d.told);
+ // У грузовика мотор под кабиной: пар идёт из решётки, а не сквозь сиденья.
+ const e=await say('truck',[[[0,1.2,-3.75],[0,0,1],70,'wall',2.5]]),out=await game.run(()=>{const g=scene.getObjectByName('steam')?.geometry,P=g?.attributes.position,L=g?.attributes.life,D=g?.attributes.soot,v=V(),l=[];window.sooty=0;freight10.updateMatrixWorld(true);for(let i=0;P&&i<P.count;i++)if(L.getX(i)>0)sooty=Math.max(sooty,D.getX(i)),l.push(freight10.worldToLocal(v.fromBufferAttribute(P,i)).z);return l});
+ ok('у грузовика пробит радиатор: белый пар перед кабиной',/радиатор/.test(e.told)&&await game.run('sooty===0')&&e.steam&&!e.again&&out.length>5&&out.every(z=>z<-3.1),e.told+', '+out.length+' клубов не дальше '+Math.max(...out).toFixed(1)+' м');await game.run('end10(false)');
  // Дым на снегу: сколько процентов кадра из-за машины он заметно меняет. Бледный пар давал днём 1,6, ночью 1,2.
  const smoke=i=>game.seat(i,{x:-300,z:-400,yaw:0,speed:0}).then(()=>game.run(async()=>{
   const tick=()=>new Promise(requestAnimationFrame),out=[],noon=mskHour;

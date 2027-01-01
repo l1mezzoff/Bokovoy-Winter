@@ -22,8 +22,8 @@ const slide=(at,kmh,path,slip,sec)=>new Promise(done=>{
  const R=Math.PI/180,V=kmh/3.6;Object.assign(state,{x:at.x,z:at.z,yaw:at.yaw-path*R+slip*R,v:V*Math.cos(slip*R),side:V*Math.sin(slip*R),spin:0});calm03();settle46();chain=50;grace=9;
  const log=[],own=Object.hasOwn(performance,'now'),real=performance.now,frame=animate;let clock=performance.now(),crashed=0;performance.now=()=>clock;animate=()=>{clock+=1000/60;frame(clock)};const from=clock,up=V3();function V3(){return new THREE.Vector3()}
  const look=()=>{
-  auto.root.updateMatrixWorld();up.setFromMatrixColumn(auto.root.matrixWorld,1);
-  log.push({t:(performance.now()-from)/1000,stage:moves.stage,run:!!moves.run,up:up.y,x:state.x,z:state.z,y:auto.root.position.y,chain,tip:tip()});
+  const {root}=mine73();root.updateMatrixWorld();up.setFromMatrixColumn(root.matrixWorld,1);
+  log.push({t:(performance.now()-from)/1000,stage:moves.stage,run:!!moves.run,up:up.y,x:state.x,z:state.z,y:root.position.y,chain,tip:tip(),scene:!!scene05.shot,seen:root.visible});
   if(moves.stage==='crash')crashed=1;else if(crashed&&!moves.run&&!moves.stage)crashed++;
   if(performance.now()-from<sec*1000&&crashed<20&&!(moves.stage==='lying'&&log.at(-20)?.stage==='lying'))return requestAnimationFrame(look);
   animate=frame;if(own)performance.now=real;else delete performance.now;done(log)
@@ -112,6 +112,35 @@ await withGame({w:960,h:540},async game=>{
   }));
   ok('друг въехал в лежащую: она сдвинулась, а не осталась стоять насквозь',was.stage==='lying'&&r.ok&&r.shift>.4,'на '+r.shift.toFixed(1)+' м, теперь «'+(r.stage||'едет сама')+'»');
   await game.press('KeyR');await game.wait(.1);ok('и после этого R ставит на свободное место',good(await game.run(parked)));await game.run(()=>drop('друг'))
+ }
+
+ console.log('\nГрузовик лёг');
+ {
+  const job=()=>game.run(()=>JSON.stringify([jobActive,truckMode,job,stage10,stops10.length,spots[5],save.cash,save.jobs])),hurt=()=>game.run(()=>JSON.stringify(carDamage())),pose=()=>game.run(()=>{const {root}=mine73();return JSON.stringify([state.x,state.z,...root.quaternion.toArray(),...root.position.toArray()].map(v=>+v.toFixed(4)))});
+  const cars=()=>game.run(()=>{persist();return JSON.stringify(JSON.parse(localStorage.bok3).cars)}),stood=await cars(),mine=()=>game.run(()=>JSON.stringify(wear11(save.index).hits)),whole=await mine();await game.seat('truck',{...at,speed:0});const order=await job();
+  let log;for(const q of places){log=await game.run(slide,q,75,40,70,9,{limit:40});if(log.at(-1).stage==='lying'&&Math.min(...log.map(q=>q.up))<.3)break;await game.run(()=>carCrash.mend(carDamage()))}
+  const end=log.at(-1),side=Math.min(...log.map(q=>q.up));
+  ok('боком на вал: ложится, и это видно на самом грузовике',side<.3&&end.stage==='lying'&&log.every(q=>q.seen)&&await game.run(()=>mine73().root===freight10&&freight10.visible),'до '+Math.round(Math.acos(Math.max(-1,side))*57.3)+'°');
+  ok('сцена аварии есть, потом подсказка про R',log.some(q=>q.scene)&&log.every(q=>q.stage==='lying'||!q.tip)&&/лежит/i.test(await game.run(tip))&&/R/.test(await game.run(tip)),await game.run(tip));
+  await game.wait(2);const dents=await hurt(),lies=await pose(); // ещё немного сползает
+  await game.press('Escape');await game.wait(.6);const board=await game.run(()=>!jobs10.hidden);await game.press('KeyJ');await game.wait(.3);ok('окно заказа: грузовик лежит, как лежал, груз и заказ те же',board&&await pose()===lies&&await job()===order&&await hurt()===dents);
+  await game.run('pause()');await game.wait(.6);await game.run('play()');await game.wait(.3);ok('выход в меню и назад — то же самое',await pose()===lies&&await job()===order&&await hurt()===dents&&await game.run(()=>truckMode&&moves.stage==='lying'));
+  await game.press('KeyR');await game.wait(.4);const p=await game.run(parked);
+  ok('R ставит на дорогу на колёса, груз и заказ на месте',good(p)&&await job()===order&&await game.run(()=>freight10.visible&&Math.abs(freight10.quaternion.x)+Math.abs(freight10.quaternion.z)<.06)&&!await game.run(tip));
+  ok('  а повреждения остались',await hurt()===dents&&/[1-4]/.test(JSON.stringify(Object.values(JSON.parse(dents).zones))));
+  const go=await game.drive('KeyW',2.5);ok('  и он едет дальше',go.kmh>8,go.kmh.toFixed(0)+' км/ч');
+  ok('оценка ущерба готова: до 1 500 ₽',await game.run(()=>{const v=harm10();return v>=100&&v<=1500}),await game.run('harm10()')+' ₽');
+  // Лежа у ворот склада груз не сдать.
+  const gate=await game.run(async()=>{stage10=stops10.length-1;aim10();const was=moves.stage,[x,z]=spots[5];Object.assign(state,{x,z,v:0,side:0,spin:0});calm03();moves.stage='lying';for(let k=0;k<30;k++)step10(.1);const still=jobActive;moves.stage=was;return still});ok('лёжа груз не сдать',gate);
+  await game.run('end10(false)');await game.seat('truck',{...at,speed:0});
+  ok('новый рейс — целый грузовик, в сохранение ничего не попало',await game.run(()=>!truckDamage.hits.length&&!truckDamage.lost.length&&Object.values(truckDamage.zones).every(v=>!v)&&!harm10())&&await cars()===stood);
+  // Побитый грузовик слушается хуже: те же правила, что у легковых.
+  const limp=await game.run(()=>{const whole=rideCar(),a=[whole.tune,whole.cap];for(const k of ['front'])truckDamage.zones[k]=4;const q=rideCar(),b=[q.tune,q.cap*3.6];carCrash.mend(truckDamage);return{a,b}});ok('с разбитой мордой слабее и не быстрее 80 км/ч',limp.b[0]<limp.a[0]*.6&&Math.abs(limp.b[1]-80)<1&&!limp.a[1]);
+  // Отказ от рейса, пока грузовик лежит: своя машина стоит ровно, и ей ничего не досталось.
+  for(const q of places){log=await game.run(slide,q,75,40,70,9,{limit:40});if(log.at(-1).stage==='lying')break}
+  const fell=await game.run(()=>moves.stage==='lying'&&truckDamage.hits.length>0);await game.run('end10(false)');await game.wait(.3);
+  const own=await game.run(()=>({авария:!!moves.run||!!moves.stage,рейс:truckMode||freight10.visible,наклон:+(Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z)).toFixed(3)})),same=await cars()===stood&&await mine()===whole;
+  ok('отказ от рейса лёжа: своя машина цела и стоит ровно',fell&&!own.авария&&!own.рейс&&own.наклон<.05&&same,fell?JSON.stringify(own)+(same?'':', своя машина изменилась'):'грузовик не лёг: '+log.at(-1).stage)
  }
 
  console.log('\nR на работе');
