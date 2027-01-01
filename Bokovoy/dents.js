@@ -23,7 +23,7 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,
 // Не у каждой машины: model — откуда её сетка, если она не из sedans-data.js; near — что на панели гнётся вместе с листами, а не
 // едет целым куском: {панель: листы}; under — листы, под которыми прячется чёрная подкладка панели 0; lips — края панелей
 // подвёрнуты внутрь: [градусы, метры] — что завёрнуто круче, чем лист вокруг, в лист не входит, а держится на нём. Иначе ровная сетка рвёт кромку.
-// details — деталь держится не за тот лист, что в PARTS ниже.
+// parts — деталь держится не за тот лист, что в PARTS ниже.
 const CARS={0:{
  sheets:{
   0:{hold:.1,tent:.04,wave:.12,facet:.18,fine:.045},nose:{hold:.03,tent:.1,wave:.6,facet:.09},16:{hold:.006,tent:.8,wave:.25,facet:.165},13:{hold:.008,tent:.62,wave:.3,facet:.16},
@@ -38,7 +38,7 @@ const CARS={0:{
   '5a':{hold:.015,tent:.16,wave:.7,facet:.11},'5b':{hold:.015,tent:.16,wave:.7,facet:.11},'6a':{hold:.015,tent:.16,wave:.7,facet:.11},'6b':{hold:.015,tent:.16,wave:.7,facet:.11},14:{hold:.02,facet:.14},15:{hold:.03,facet:.1}},
  cut:{nose:-9,doors:.275},
  // Задний номер у него на крышке багажника.
- details:{plateR:{panel:13,near:['13'],cut:.05}}
+ parts:{plateR:{panel:13,near:['13'],cut:.05}}
 },6:{
  // Supra: алюминиевый капот складывается крупными гранями, крылья и двери из прочной стали почти не идут гармошкой.
  sheets:{
@@ -678,7 +678,7 @@ class Look{
   const points=(m,M4)=>{const a=m.geometry.attributes.position,P=[];for(let q=0;q<a.count;q++){v.fromBufferAttribute(a,q).applyMatrix4(M4);P.push(v.x,v.y,v.z)}return P},order=(m,P)=>m.geometry.index?Array.from(m.geometry.index.array):[...Array(P.length/3).keys()];
   function* bondOf(key,make){let b=M.bonds.get(key);if(!b)M.bonds.set(key,b=yield* bond(M,make()));return b}
   for(const [m,part] of extra){
-   const o=CARS[this.c.i].details?.[part]||PARTS[part];if(!o)continue;within(m,body);
+   const o=PARTS[part]&&{...PARTS[part],...CARS[M.i].parts?.[part]};if(!o)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
    // Мелочи салона и багажника слиты в одну сетку, у каждой точки свой цвет.
    const P=points(m,at),dye=m.material.vertexColors&&m.geometry.attributes.color,flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),C:dye&&Array.from(dye.array),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
