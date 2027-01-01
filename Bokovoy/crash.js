@@ -20,6 +20,7 @@
 // Запись делает один расчёт: begin() ставит машину, extend() считает дальше, sample() даёт позу в любой миг. Кувырок,
 // сцена и повтор берут их же, второго расчёта не нужно. Наперёд известно: run.flip — на какой секунде машина ляжет
 // на бок, −1 — не ляжет; run.done — досчитано до конца; run.still — когда замрёт; run.tau — какая секунда идёт сейчас.
+// run.keep — до какой секунды не отдавать руль, даже если машина уже встала на колёса: так ждёт сцена аварии, scene.js.
 // Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже.
 //
 // удар = { p, dir, speed, kind, r, panel }, оси кузова: +X вправо, +Y вверх, −Z вперёд, метры, дорога на нуле
@@ -977,7 +978,7 @@ function begin(i,m,a,W,broke,c){
  if(c){s.off=sunken(c);s.skin=outline(c);shapes.set(s.own.hits,shapes.get(c.hits))}
  // Помятое место, в котором препятствие ещё стоит.
  for(const {o,n:[x,z],k} of m.nest){const N=[x,0,z],A=box(i,a),P=touch(A,o)?.P||[],at=P.length?tmul(M,[(P[0].x+P.at(-1).x)/2-s.p[0],0,(P[0].z+P.at(-1).z)/2-s.p[2]]):[0,0,0];s.dent.push({os:[o],t:-1,N,n:tmul(M,N),face:null,r:at,at,here:at,half:P.length>1?hyp(P[0].x-P[1].x,P[0].z-P[1].z)/2:0,a:k,depth:k,from:0,done:true})}
- return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,hits:s.hits,said:0,tau:0,hold:.25,flip:-1,still:0,done:false}
+ return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,hits:s.hits,said:0,tau:0,hold:.25,keep:0,flip:-1,still:0,done:false}
 }
 function extend(r,steps){
  const s=r.s,f=r.f;
@@ -1187,8 +1188,9 @@ function play(c,m,a,dt,W){
  a.x=m.x=p.x;a.z=m.z=p.z;a.yaw+=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.v=-S*p.v[0]-C*p.v[2];a.side=C*p.v[0]-S*p.v[2];a.spin=p.w[1];
  if(pile)out.dug=mark(r.B,pile,W.piles.press,M,p.p,p.comp);
  // Руль возвращается, когда машина стоит на колёсах, а качка затихает. hold — раньше этого события рано.
+ // keep — раньше этой секунды рано даже для той, что уже встала: так сцена аварии держит её до своего конца.
  const end=r.done&&r.tau>=r.n*DT;
- if(p.stand&&r.tau>r.hold&&r.flip<=r.tau||end&&stands(r))drop(c,m,a,W,M);
+ if(r.tau>=r.keep&&(p.stand&&r.tau>r.hold&&r.flip<=r.tau||end&&stands(r)))drop(c,m,a,W,M);
  else if(r.done&&r.tau>=r.still&&!stands(r)){m.lying=true;m.stage='lying';if(end)a.v=a.side=a.spin=0}
  if(m.run)shove(c,m,a,dt,W);
  return out
