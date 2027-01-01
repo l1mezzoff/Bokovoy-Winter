@@ -30,10 +30,13 @@ const look=id=>{
  const has=l=>l.includes(o.solid);
  return{at,low,away:Math.hypot(X/n-o.x,Z/n-o.z),firm:has(solidsNear(o.x,o.z)),map:has(obstacles)||has(village.walls),blocks:collision(o.x,o.z,.3),down:fragile20.down.get(id)||null}
 };
-// Держит скорость до удара, потом отпускает и записывает sec секунд.
-const run=(id,sec)=>new Promise(done=>{
- const from=performance.now(),heard=state.hitAt||0,log=[];
- const step=()=>{log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,stage:moves.stage,down:fragile20.down.has(id)});if(performance.now()-from<sec*1000)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
+// Записывает sec секунд езды. Долгий кадр игра считает за 0,06 с, поэтому и здесь он не длиннее.
+// at — откуда и с какой скоростью v машина трогается вместе с записью: на занятом компьютере она успевает сбить предмет раньше
+// записи, а стоя на обочине — сползти в сторону.
+const run=(id,sec,at)=>new Promise(done=>{
+ if(at){Object.assign(state,at,{side:0,spin:0});calm03();settle46()}
+ const heard=state.hitAt||0,log=[];let last,t=0;
+ const step=now=>{t+=Math.min(.06,(now-(last??now))/1000);last=now;log.push({v:Math.hypot(state.v,state.side),chain,run:!!moves.run,stage:moves.stage,down:fragile20.down.has(id)});if(t<sec)requestAnimationFrame(step);else done({log,chain,heard:(state.hitAt||0)>heard,speed:state.hitSpeed||0})};
  requestAnimationFrame(step)
 });
 // Заборы и дворы. Предмет с ровным подъездом в восемь метров и пустотой за ним. tilt — стоит наискось: щит от заносов.
@@ -70,8 +73,8 @@ await withGame({w:960,h:540},async game=>{
   console.log('\n'+name+' на 60 км/ч');
   const to=await game.run(open,kind);if(!ok('нашёлся подъезд',!!to))continue;
   const was=await game.run(look,to.id);
-  await game.seat(0,{x:to.x,z:to.z,yaw:to.yaw,speed:60/3.6});await game.run(()=>{chain=50;grace=9});
-  const r=await game.run(run,to.id,1.2),took=await game.run(id=>took.filter(t=>t[0]===id),to.id),now=await game.run(look,to.id),i=r.log.findIndex(q=>q.down);
+  await game.seat(0,{x:to.x,z:to.z,yaw:to.yaw,speed:0});await game.run(()=>{chain=50;grace=9});
+  const r=await game.run(run,to.id,1.2,{x:to.x,z:to.z,yaw:to.yaw,v:60/3.6}),took=await game.run(id=>took.filter(t=>t[0]===id),to.id),now=await game.run(look,to.id),i=r.log.findIndex(q=>q.down);
   ok('сбит с первого касания',took.length===1&&i>0);
   ok('отнимает '+(kind==='sign'?'2–5':'не больше 1')+' км/ч',took[0]?.[1]<=most&&took[0][1]>=(kind==='sign'?2:0),took[0]?.[1].toFixed(2)+' км/ч, скорость в кадре удара '+(r.log[i-1]?.v*3.6).toFixed(0)+' → '+(r.log[i]?.v*3.6).toFixed(0));
   ok('серия заноса цела, машину не закрутило в аварию',r.chain>=50&&r.log.every(q=>!q.run),'серия '+Math.round(r.chain));
