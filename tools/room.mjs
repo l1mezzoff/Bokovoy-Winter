@@ -5,7 +5,7 @@
 //   L.join(a,b,'имя')                    связь; письма доходят все, но не по порядку, а три пакета езды из ста теряются
 //   L.run([a,b],сек,(p,i,dt)=>{…})       время идёт, у каждого свои часы и 60 кадров в секунду; tick сам зовёт p.networking()
 //   L.sent                               всё отправленное: [{from,to,text,at}]
-// У игрока: state, guests — как в игре, c — повреждения, cfg — настройка машины, drive({run}) — запись удара, seat(i) — другая
+// У игрока: state, guests — как в игре, c — повреждения, cfg — настройка машины, drive({run}) — запись удара, salt({damage}) — рейс с солью на чужом ВАЗе, seat(i) — другая
 // машина, live(да) — открыто ли меню, torn и heard — что у него оторвалось и прозвучало на чужих машинах, notes — что показано.
 //
 // Настоящие игры в скрытых окнах соединяются через этот же компьютер, код входа в комнату — сам игровой connect():
@@ -15,7 +15,7 @@ import fs from 'node:fs';import http from 'node:http';import {createRequire} fro
 const load=createRequire(import.meta.url),I=load('../Bokovoy/impact.js'),physics=load('../Bokovoy/drive.js'),C=load('../Bokovoy/crash.js'),S=load('../Bokovoy/share.js'),game=fs.readFileSync(new URL('../Bokovoy/game.js',import.meta.url),'utf8');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const source='let saltRun=null,project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0,truckMode=false,night44=null,moves=carCrash.motion();\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
- '\nreturn{state,guests,links,link,networking,receive,NET43,leave,start(isHost,own){host=isHost;peer=own},live(on){active=on},drive(m){moves=m}}';
+ '\nreturn{state,guests,links,link,networking,receive,NET43,leave,start(isHost,own){host=isHost;peer=own},live(on){active=on},drive(m){moves=m},salt(run){saltRun=run}}';
 export function lobby(rnd){
  const queue=[],sent=[];let time=0;const later=(ms,go)=>queue.push({at:time+ms,go});
  const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};
@@ -24,8 +24,8 @@ export function lobby(rnd){
  function player(isHost,index=0){
   const skew=rnd()*1e6,rate=1+(rnd()-.5)*1e-4,own={destroy(){}},state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},save={index},cars={},torn=[],heard=[],notes=[];
   const cfg={color:'#f4f3ef',rim:0,lower:4,wing:0,kit:1,rimPaint:'',headColor:'#fff1d2',under:false,neon:'#25caff',right:0},none=['spoiler'],damageOf=i=>cars[i]??=Object.assign(C.car(i),{none:[...none]});
-  const outer={state,save,cfg:()=>cfg,auto:{headlights:false},clamp,pi:Math.PI,carImpact:I,carPhysics:physics,carCrash:C,carShare:S,flatSix:4,mcID:5,mc20ID:7,models:physics.CARS,jobs10:{hidden:true},performance:{now:()=>skew+time*rate},damageOf,
-   roll33(){},display(){},car:()=>({headlights:false,root:{position:{},userData:{}},wheels:[]}),disposeCar(){},notice:s=>notes.push(s),gameMenu:{net(){}},$:()=>null,terrain46:()=>0,
+  const outer={saltSpec:cfg,saltCar:{headlights:false},state,save,cfg:()=>cfg,auto:{headlights:false},clamp,pi:Math.PI,carImpact:I,carPhysics:physics,carCrash:C,carShare:S,flatSix:4,mcID:5,mc20ID:7,models:physics.CARS,jobs10:{hidden:true},performance:{now:()=>skew+time*rate},damageOf,
+   roll33(){},display(){},car:()=>({headlights:false,root:{position:{},userData:{}},wheels:[]}),disposeCar(){},notice:s=>notes.push(s),gameMenu:{net(){}},$:()=>null,terrain46:()=>0,lacks11:({kit,wing})=>[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']],
    torn07:(auto,e)=>torn.push(e),crashSound:{hit:h=>heard.push(h)},cam:{position:state}};
   const p=new Function(...Object.keys(outer),source)(...Object.values(outer));p.start(isHost,own);
   Object.defineProperty(p,'c',{get:()=>damageOf(save.index)});

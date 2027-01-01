@@ -87,7 +87,7 @@ const names=l=>{const lost=new Set(l.flatMap(e=>e.what==='lost'?[e.part,...e.wit
  // Письмо уходит после одного, двух или трёх ударов.
  let alike=0,told=0,news=0,n=0,parts=0;const cost=[];
  for(let k=0;k<24;k++){
-  const i=k%4?0:k/4%7,mine=C.car(i),his=C.car(i);if(k%5===0)mine.none=his.none=['spoiler','sillL','sillR'];
+  const i=k%4?0:k/4%8,mine=C.car(i),his=C.car(i);if(k%5===0)mine.none=his.none=['spoiler','sillL','sillR'];
   for(let q=0;q<14;q++){
    const events=[],hits=[];for(let e=0;e<=q%3;e++){const r=C.hit(mine,blow(15,90));events.push(...r.events);if(r.mark)hits.push(r.mark.seed)}
    if(q===9)C.fitSpares(mine);const d=wire(C.pack(mine)),t=performance.now(),r=C.renew(his,d);cost.push(performance.now()-t);n++;
@@ -150,6 +150,9 @@ console.log('\nКомната: сетевой код игры, задержка 
  C.mend(one.c);idle(1);ok('ремонт виден всем',alike()&&!see(late,'one').hits.length&&!see(two,'one').lost.length);
  host.seat(1);idle(1);ok('другая машина — другие повреждения',alike()&&see(one,'host').i===1&&!see(one,'host').hits.length);
  host.seat(0);idle(1);ok('и снова прежняя, побитая',alike()&&see(one,'host').hits.length>3);
+ // Рейс с солью: под хозяином чужой ВАЗ, у него свои повреждения.
+ const salt=C.car(3);salt.none=[...host.c.none];for(let k=0;k<3;k++)C.hit(salt,blow(50,80));host.salt({damage:salt});idle(1);ok('в рейсе с солью друзья видят побитым тот ВАЗ',see(one,'host').i===3&&same(look(see(one,'host')),look(salt)));
+ host.salt(null);idle(1);ok('а после рейса — снова свою машину',alike());
  host.cfg.color='#225588';idle(1.5);ok('перекраска повреждений не трогает',alike()&&see(one,'host').hits.length>3);
  // Авария: путь машины хозяина у остальных.
  const c=C.car(0),m=C.motion(),W=C.world({height:BANK}),a=host.state;Object.assign(a,{x:3,z:40,v:130/3.6*.17,side:130/3.6*.98,yaw:.7});host.drive(m);let far=0,lean=0,seen=0;
@@ -206,10 +209,13 @@ if(!process.argv.includes('--calc')){
   await a.wait(.5);ok('вмятины на экране у обоих',(await Promise.all([a,b].map(g=>until(g,'[...guests.values()].every(p=>dents.shown(p.auto))',5)))).every(v=>v!==null));await snap('удар');
   // Кувырок.
   const at=await a.run(straight);
-  await place(b,{x:at.x+Math.sin(at.yaw)*4,z:at.z+Math.cos(at.yaw)*4,yaw:at.yaw});await place(a,{x:at.x,z:at.z,yaw:at.yaw});await a.wait(1);
-  const mine=film(a,false,6.5),his=film(b,true,6.5);
-  await a.run(at=>{const R=Math.PI/180,V=115/3.6;Object.assign(state,{yaw:at.yaw-40*R+80*R,v:V*Math.cos(80*R),side:V*Math.sin(80*R),spin:0});settle46()},at);
-  const own=await mine,seen=await his,diff=[];let lean=0;
+  await place(b,{x:at.x+Math.sin(at.yaw)*4,z:at.z+Math.cos(at.yaw)*4,yaw:at.yaw});
+  // Кувырок иногда кончается на колёсах, тогда пробуем ещё раз, чуть медленнее.
+  let own,seen;for(const kmh of [115,108,122]){
+   await place(a,{x:at.x,z:at.z,yaw:at.yaw});await a.wait(1);const mine=film(a,false,6.5),his=film(b,true,6.5);
+   await a.run((at,kmh)=>{const R=Math.PI/180,V=kmh/3.6;Object.assign(state,{yaw:at.yaw-40*R+80*R,v:V*Math.cos(80*R),side:V*Math.sin(80*R),spin:0});settle46()},at,kmh);
+   own=await mine;seen=await his;if(await a.run(()=>moves.stage==='lying'))break}
+  const diff=[];let lean=0;
   for(const q of seen){const k=own.findIndex(p=>p[0]>=q[0]);if(k<1||own[k][0]-own[0][0]<400)continue;const p=own[k-1],n=own[k],u=(q[0]-p[0])/(n[0]-p[0]);if(u>1)continue;lean=Math.max(lean,Math.acos(1-2*(q[4]**2+q[6]**2))*57.3);diff.push([Math.hypot(...[1,2,3].map(e=>p[e]+(n[e]-p[e])*u-q[e])),2*Math.acos(Math.min(1,Math.abs([4,5,6,7].reduce((s,e)=>s+p[e]*q[e],0))))*57.3])}
   const top=k=>diff.map(d=>d[k]).sort((a,b)=>a-b)[Math.floor(diff.length*.95)]??99;
   ok('кувырок у друга тот же и в тот же миг',diff.length>100&&lean>75&&top(0)<.35&&top(1)<12,'наклон '+lean.toFixed(0)+'°, 95 % кадров не дальше '+(top(0)*100).toFixed(0)+' см и '+top(1).toFixed(0)+'°');

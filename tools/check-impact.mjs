@@ -83,7 +83,7 @@ const slider=phase=>{let key=0,next=0,steer=0,beta=0,h=0;return(a,dt,t)=>{if(t>n
  steer+=clamp(key-steer,-dt*4,dt*4);const V=12+4*Math.sin(t*.5+phase),b=beta;beta+=(.6*steer-beta)*(1-Math.exp(-dt*3.5));const d=4.5*steer/V*dt;h+=d;
  a.steer=steer;a.yaw=h+beta;a.spin=(d+beta-b)/dt;a.v=V*Math.cos(beta);a.side=V*Math.sin(beta)}};
 {
- const host=player(true),one=player(false,1),two=player(false,2),all=[host,one,two];join(host,one,'one');join(host,two,'two');
+ const host=player(true),one=player(false,1),two=player(false,7),all=[host,one,two];join(host,one,'one');join(host,two,'two');
  const drive=all.map((_,i)=>slider(i*2)),err={},add=(k,v,w)=>{(err[k]??=[]).push([v,w])},was=chaser(),begin=L.time;let sent=0;
  run(all,60,(p,i,dt)=>{
   const a=p.state;for(let k=0;k<2;k++){drive[i](a,dt/2,L.time/1000);a.x+=dt/2*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side);a.z+=dt/2*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side)}

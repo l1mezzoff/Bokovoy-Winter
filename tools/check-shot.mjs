@@ -3,7 +3,7 @@
 // сколько длится сцена, когда возвращается руль, что закрывает машину. Сцена в настоящей игре: node tools/check-scene.mjs.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js'),S=load('../Bokovoy/scene.js');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4'],DT=1/120;
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20'],DT=1/120;
 // Ракурс ищется по кусочку за кадр, пока не вышло время. Чтобы проверка не зависела от занятости компьютера, часы свои:
 // за каждый взгляд на них проходит lag мс. 0 — быстрый компьютер, .5 — медленный: поиск не успевает к смене камеры.
 const clock=performance.now.bind(performance);let lag=0,ticks=0;performance.now=()=>ticks+=lag;
@@ -41,7 +41,7 @@ const TREE=[trunk(1,0,-8)],into=(kmh,o={})=>({x:0,z:4,v:kmh/3.6,...o});
 const roll=(kmh=110)=>{const V=kmh/3.6,b=1.4;return[{x:3,z:0,yaw:-.7+b,v:V*Math.cos(b),side:V*Math.sin(b)},{height:VAL}]};
 
 console.log('Время');
-for(let i=0;i<7;i++){
+for(let i=0;i<NAMES.length;i++){
  const {long,slow,log,end}=film(i,into(90),{solids:TREE}),back=log.find(q=>q.t>0&&!q.run);
  ok(NAMES[i]+', в дерево на 90: сцена 2–2,5 с',long>=2&&long<=2.55&&slow<.4&&end.v<1,long.toFixed(2)+' с, самое медленное время ×'+slow.toFixed(2));
  ok('  руль возвращается вместе с концом сцены',back&&Math.abs(back.t-long)<.06,back?.t.toFixed(2)+' с')
@@ -131,7 +131,7 @@ lag=ms;console.log(' '+name);
  let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,rows=[];
  for(let k=0;k<24;k++){
   const wood=[...TREE];for(let i=0,n=2;i<400&&n<90;i++){const x=(rnd()-.5)*44,z=-34+rnd()*44;if((Math.abs(x)>2||z<-9.2)&&wood.every(o=>Math.hypot(o.x-x,o.z-z)>1.9))wood.push(trunk(n++,x,z,{r:.1+rnd()*.1}))}
-  const q=film(k%7,into(65+k*1.5,{x:(rnd()-.5)*1.2}),{solids:wood});if(q.seen.length)rows.push(judge(q,wood))
+  const q=film(k%NAMES.length,into(65+k*1.5,{x:(rnd()-.5)*1.2}),{solids:wood});if(q.seen.length)rows.push(judge(q,wood))
  }
  const m=k=>rows.map(q=>q[k]).sort((a,b)=>a-b);ok('в густом лесу, '+rows.length+' аварий: ствол не закрывает машину',rows.length>=15&&rows.every(q=>q.mean>.75&&q.cut<=.04&&!q.buried),'у худших видно '+m('mean').slice(0,4).map(pct).join(', ')+' % кузова, хуже всего '+m('least').slice(0,4).map(pct).join(', ')+' %')
  ok('  и место удара видно',rows.filter(q=>q.wound>.6).length>=rows.length*.8,rows.map(q=>pct(q.wound)).join(' ')+' % времени');
@@ -141,7 +141,7 @@ lag=ms;console.log(' '+name);
  let seed=5;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,rows=[];
  for(let k=0;k<8;k++){
   const wood=[];for(let i=0,n=2;i<400&&n<120;i++){const x=11+rnd()*24,z=-50+rnd()*64;if(wood.every(o=>Math.hypot(o.x-x,o.z-z)>2.1))wood.push(trunk(n++,x,z,{r:.1+rnd()*.1}))}
-  const [a,w]=roll(95+k*4),q=film(k%7,a,{...w,solids:wood});if(q.seen.length)rows.push(judge(q,wood,VAL))
+  const [a,w]=roll(95+k*4),q=film(k%NAMES.length,a,{...w,solids:wood});if(q.seen.length)rows.push(judge(q,wood,VAL))
  }
  // Быстрая машина может на миг пройти за стволом: это не страшно.
  ok('переворот через вал в лес',rows.length>=5&&rows.every(q=>q.mean>.8&&q.cut<=.04&&!q.buried&&q.close>3),rows.length+' сцен, видно '+rows.map(q=>pct(q.mean)).join(' ')+' % кузова, меньше половины — '+rows.map(q=>pct(q.cut)).join(' ')+' % времени, до машины не ближе '+Math.min(...rows.map(q=>q.close)).toFixed(1)+' м, в предметах '+rows.map(q=>q.buried).join(' '))
@@ -150,10 +150,10 @@ lag=ms;console.log(' '+name);
  // Забор на пути кувыркающейся машины: она его снесёт, но до этого он стоит и может загородить кадр.
  const rows=[];
  for(let k=0;k<6;k++){
-  const [a,w]=roll(100+k*4),free=film(k%7,a,w);if(!free.seen.length)continue;
+  const [a,w]=roll(100+k*4),free=film(k%NAMES.length,a,w);if(!free.seen.length)continue;
   // Ряд поперёк пути, в последней трети сцены.
   const at=free.seen[Math.floor(free.seen.length*.55)],to=free.seen.at(-1),yaw=Math.atan2(to.x-at.x,to.z-at.z),fence=Array.from({length:8},(_,i)=>({id:500+i,kind:'wall',row:1,top:1.45,hw:1.875,hl:.15,yaw,x:at.x+Math.cos(yaw)*(i-3.5)*3.75,z:at.z-Math.sin(yaw)*(i-3.5)*3.75,breaks:(v,mass)=>({lost:Math.min(1.1*1300/mass,v/2),turn:.4})}));
-  const q=film(k%7,a,{...w,solids:fence});if(q.seen.length&&q.down.size)rows.push(judge(q,fence,VAL))
+  const q=film(k%NAMES.length,a,{...w,solids:fence});if(q.seen.length&&q.down.size)rows.push(judge(q,fence,VAL))
  }
  ok('забор, который машина снесёт в кувырке, её не закрывает',rows.length>=3&&rows.every(q=>q.mean>.8&&q.stands<=.04&&q.cut<=.06&&!q.buried),rows.length+' сцен, видно '+rows.map(q=>pct(q.mean)).join(' ')+' % кузова, меньше половины — '+rows.map(q=>pct(q.cut)).join(' ')+' % времени, пока забор стоит — '+rows.map(q=>pct(q.stands)).join(' ')+' %')
 }

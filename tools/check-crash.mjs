@@ -4,7 +4,7 @@
 // Числа взяты из плана аварий и docs/решения-аварии.md, а не из кода. Новые проверки дописывай разделами ниже.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20','Грузовик'];
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(50)+text)};
 // Удар в середину переда, если не сказано другое. Скорость в км/ч.
 const blow=(kmh,o={})=>({p:[0,.5,-2.2],dir:[0,0,1],kind:'wall',r:3,panel:-1,...o,speed:kmh/3.6});
@@ -22,7 +22,7 @@ for(const [name,zone,p,dir] of [
  ['крышей о снег','roof',[.4,1.35,.2],[0,-1,0]],['днищем о кочку','floor',[0,.15,.3],[0,1,0]]
 ]){const r=C.hit(C.car(0),blow(30,{p,dir}));ok(name,r.zone===zone&&!r.wheel,r.zone)}
 // Центры колёс измерены на моделях игры, tools/check-game.mjs сверяет их с самими моделями.
-for(const [i,x,z] of [[0,.77,1.37],[2,.79,1.24],[3,.69,1.2],[5,.83,1.3],[7,1.07,2.6]]){
+for(const [i,x,z] of [[0,.77,1.37],[2,.79,1.24],[3,.69,1.2],[5,.83,1.3],[7,.83,1.35],[I.TRUCK,1.07,2.6]]){
  const got=[[-x,-z],[x,-z],[-x,z],[x,z]].map(([x,z])=>C.hit(C.car(i),blow(30,{p:[x*1.1,.35,z],dir:[-Math.sign(x),0,0]})).wheel);
  ok(NAMES[i]+': бок у каждого колеса',same(got,['wheelFL','wheelFR','wheelRL','wheelRR']),got.join(' '))
 }
@@ -68,7 +68,7 @@ console.log('\nГлубина и во что упёрлось');
 // ---------- Удар с весом ----------
 // Машина i едет в препятствие и считается до конца удара. o: kmh, off — сдвиг вбок, yaw — поворот, slip — угол заноса, solids.
 // row — по строке на шаг: время, поза и скорость центра масс. Землю и снег заменяет ровная площадка.
-const DT=1/120,cars7=[0,1,2,3,4,5,6];
+const DT=1/120,cars7=I.bodies.slice(0,I.TRUCK).map((_,i)=>i);
 const TREE=(x=0,z=-4)=>({x,z,r:.15,top:8,kind:'tree',id:1}),POST=(x=0,z=-4)=>({x,z,r:.13,top:7,kind:'post',id:2}),WALL=(x=0,z=-6)=>({x,z,hw:6,hl:2,top:3,kind:'wall',id:3});
 const turn=([x,y,z,w],[a,b,c])=>{const p=2*(y*c-z*b),q=2*(z*a-x*c),r=2*(x*b-y*a);return[a+w*p+y*r-z*q,b+w*q+z*p-x*r,c+w*r+x*q-y*p]};
 function ram(i,o){
@@ -124,7 +124,7 @@ for(const i of cars7){
  // 700 ударов как попало: любое место, угол, занос и скорость до 140 км/ч.
  let seed=11;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647);let through=0,energy=0,broken=0,slow=0,none=0;const t0=performance.now();
  for(let n=0;n<700;n++){
-  const i=n%7,k=n%3,o=k?k===1?TREE():POST():{...WALL(0,-7),yaw:rnd(-1,1)},r=ram(i,{kmh:rnd(15,140),off:rnd(-1,1),slip:rnd(-3.1,3.1),solids:[o],sec:3,z:2});
+  const i=n%I.TRUCK,k=n%3,o=k?k===1?TREE():POST():{...WALL(0,-7),yaw:rnd(-1,1)},r=ram(i,{kmh:rnd(15,140),off:rnd(-1,1),slip:rnd(-3.1,3.1),solids:[o],sec:3,z:2});
   if(!r.hits.length)none++;if(!sane(r)&&r.m.run&&r.row.at(-1).run&&Math.hypot(r.a.v,r.a.side)>40)broken++;if(r.row.some(q=>!Number.isFinite(q.x+q.z+q.yaw+q.y)))broken++;
   energy=Math.max(energy,grows(r));
   if(r.row.some(q=>{const [x,z]=local(q,o);return o.r?!(q.q&&turn(q.q,[0,1,0])[1]<.8)&&Math.abs(x)<.15&&Math.abs(z-I.bodies[i].off)<1.1:Math.hypot(q.x-o.x,q.z-o.z)<1.5}))through++
@@ -204,7 +204,7 @@ console.log('\nНа снегу и на кочках');
  let seed=5;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647);let energy=0,broken=0,big=0;
  for(let n=0;n<140;n++){
   // Склон, кочки и вал высотой до 60 см за дорогой: потенциальная энергия входит в счёт.
-  const i=n%7,c=C.car(i),m=C.motion(),k=rnd(.3,1.2),H=(x,z)=>.12*Math.sin(x*k)*Math.cos(z*.7)+.5*Math.max(0,1-Math.abs(z+3)/1.2)+.02*x,w=C.world({height:H,solids:()=>[TREE(rnd(-1,1)*0,-5)]});
+  const i=n%I.TRUCK,c=C.car(i),m=C.motion(),k=rnd(.3,1.2),H=(x,z)=>.12*Math.sin(x*k)*Math.cos(z*.7)+.5*Math.max(0,1-Math.abs(z+3)/1.2)+.02*x,w=C.world({height:H,solids:()=>[TREE(rnd(-1,1)*0,-5)]});
   const yaw=rnd(-3,3),V=rnd(20,110)/3.6,a={x:rnd(-1,1),z:3,yaw,v:V*Math.cos(yaw),side:V*Math.sin(yaw),spin:0};let low=1/0,e0=0;
   for(let s=0;s<480;s++){C.move(c,m,a,DT,w);if(m.run){const e=C.energy(i,m.pose);e0||=e;low=Math.min(low,e);energy=Math.max(energy,(e-low)/e0);big=Math.max(big,Math.abs(m.pose.y))}if(!Number.isFinite(a.x+a.z+a.yaw+a.v))broken++}
  }
@@ -215,7 +215,7 @@ console.log('\nУглы домов, тонкие стены и лавки');
  // Машину разворачивает об угол, она бьётся вторым концом, за тонкой стеной стоит ещё одна. Глубже смятия и надолго не заходит.
  let seed=21,through=0,energy=0,broken=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rnd(0,a.length))];
  for(let n=0;n<350;n++){
-  const i=n%7,hw=pick([.1,.12,.5,1.2,5]),hl=pick([.3,1.7,4,9]),yaw=rnd(-1.6,1.6),list=[{x:0,z:0,hw,hl,yaw,top:pick([1.1,1.4,3.3,9]),kind:'wall',id:1}];
+  const i=n%I.TRUCK,hw=pick([.1,.12,.5,1.2,5]),hl=pick([.3,1.7,4,9]),yaw=rnd(-1.6,1.6),list=[{x:0,z:0,hw,hl,yaw,top:pick([1.1,1.4,3.3,9]),kind:'wall',id:1}];
   if(hw<.2)list.push({x:.4*Math.cos(yaw),z:-.4*Math.sin(yaw),hw:.2,hl:hl*.8,yaw,top:4,kind:'wall',id:2});
   const q=rnd(0,6.283),R=Math.hypot(hw,hl)+4,slip=rnd(0,1)<.6?rnd(-.3,.3):rnd(-3.1,3.1);
   const r=ram(i,{kmh:rnd(25,115),x:Math.sin(q)*R,z:Math.cos(q)*R,yaw:q,slip,solids:list,sec:4});let deep=0,worst=0;
@@ -406,7 +406,7 @@ console.log('\nСколько стоит кувырок');
  const pass=()=>{
   let ms=0,n=0;const list=[];
   for(let k=0;k<28;k++){
-   const i=k%7,c=C.car(i),m=C.motion(),w=C.world({height:VAL,solids:(x,z,r)=>wood.filter(o=>Math.hypot(o.x-x,o.z-z)<r+o.r)}),V=(95+k)/3.6,b=1.4,a={x:3,z:0,yaw:-.7+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};
+   const i=k%I.TRUCK,c=C.car(i),m=C.motion(),w=C.world({height:VAL,solids:(x,z,r)=>wood.filter(o=>Math.hypot(o.x-x,o.z-z)<r+o.r)}),V=(95+k)/3.6,b=1.4,a={x:3,z:0,yaw:-.7+b,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};
    for(let f=0;f<480&&m.stage!=='lying';f++){const t=performance.now();C.move(c,m,a,DT,w);C.move(c,m,a,DT,w);const d=performance.now()-t;if(m.run||m.test){ms+=d;n++;list.push(d)}}
   }
   list.sort((a,b)=>a-b);return{mean:ms/n,top:list[Math.floor(list.length*.99)]}

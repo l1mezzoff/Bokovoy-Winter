@@ -7,10 +7,10 @@ import {createRequire} from 'module';
 const dir=new URL('../Bokovoy/',import.meta.url),require=createRequire(dir),warn=console.warn;
 console.warn=()=>{};const T=require('./three.min.js');console.warn=warn;
 const D=require('./drive.js'),src=fs.readFileSync(new URL('game.js',dir),'utf8');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'],TRUCK=7,CARS=[0,1,2,3,4,5,6];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20','Грузовик'],TRUCK=D.CARS.length,CARS=D.CARS.map((_,i)=>i);
 const HP=JSON.parse(src.match(/function hp\(i,c\)\{return (\[.*?\])/)[1]),TURBO=JSON.parse(src.match(/\[i\]\+(\[.*?\])/)[1]);
 const stock={gear:3.9,grip:62,lower:4},deg=180/Math.PI;
-const make=(i,c={},turbo=i===4||i===5?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);
+const make=(i,c={},turbo=i===4||i===5||i===7?0:1)=>D.car(i,{...stock,...c},HP[i]+TURBO[turbo],i===TRUCK);
 const start=(v=0)=>{const s={x:0,z:0,yaw:0,v,side:0,spin:0,steer:0};D.reset(s);return s};
 const slip=s=>Math.atan2(s.side,s.v)*deg,kmh=s=>Math.hypot(s.v,s.side)*3.6;
 const move=(s,dt)=>{s.x+=dt*(Math.cos(s.yaw)*s.side-Math.sin(s.yaw)*s.v);s.z-=dt*(Math.cos(s.yaw)*s.v+Math.sin(s.yaw)*s.side)};
@@ -32,10 +32,10 @@ function ride(p,s,keys,T,o={}){
 // Настоящий снег с колеёй и накатом.
 const snowCode=src.slice(src.indexOf('const snowPatches=[]'),src.indexOf('// Split the ribbon into small'));
 function snowWorld(i,p,s,high=0){
- const z=i===TRUCK?[-2.49,1.72,2.84]:i===4?[-1.2225,1.2225]:[-1.237,1.237],x=i===TRUCK?1.066:.738;
+ const z=i===TRUCK?[-2.49,1.72,2.84]:i===7?[-1.32,1.38]:i===4?[-1.2225,1.2225]:[-1.237,1.237],x=i===TRUCK?1.066:i===7?.826:.738;
  const wheels=z.flatMap(z=>[-1,1].map(q=>({a:z<0?-1:i===TRUCK?.5:1,mount:{position:{x:q*x,y:.33,z}}})));
  const stub={Vector2:class{constructor(x,y){this.set(x,y)}set(x,y){this.x=x;this.y=y}},DataTexture:class{}};
- return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},isShopPoint=()=>false,rideCar=()=>car,ground46=()=>${high},heaps22={firm:()=>0};${snowCode}
+ return new Function('T','carPhysics','truckMode','wheels','car','state',`const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,active=true,walking=false,project=true,economy=false,tires10=wheels,auto={wheels},roadWheels=()=>wheels,saltRun=null,isShopPoint=()=>false,rideCar=()=>car,ground46=()=>${high},heaps22={firm:()=>0};${snowCode}
  return{ground:(s,dt,road=true)=>snowForces(s,dt,road),press:pressSnow}`)(stub,D,i===TRUCK,wheels,p,s)
 }
 

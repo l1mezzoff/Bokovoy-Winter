@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {D,NAMES,CARS,deg,make,start,slip,kmh,ride,lap} from './lap.mjs';
 const C=createRequire(import.meta.url)('../Bokovoy/crash.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+text);return good};
-const REAR=[4,5]; // мотор сзади: Porsche и McLaren
+const REAR=[4,5,7]; // мотор сзади: Porsche, McLaren и MC20
 // Удары с одной стороны света. Скорость поперёк препятствия, км/ч: 20 — слабый, 30 — средний, 45 — сильный.
 const WALL={kind:'wall',r:.5,panel:-1},side=(i,s,a)=>{const w=C.WHEELS[i][a<0?0:1];return{p:[s*w[0],.35,w[1]],dir:[-s,0,0]}};
 const PLACE={перед:()=>({p:[0,.5,-2.2],dir:[0,0,1]}),зад:()=>({p:[0,.5,2.2],dir:[0,0,-1]}),борт:()=>({p:[-.85,.5,0],dir:[1,0,0]}),днище:()=>({p:[0,.15,0],dir:[0,1,0]}),крыша:()=>({p:[0,1.3,.2],dir:[0,-1,0]}),
@@ -20,8 +20,8 @@ console.log('Таблица плана');
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),test=(name,where,rows,cars=CARS)=>{
   const wrong=cars.flatMap(i=>rows.filter(([v,want])=>!same(told(beat(i,[where,v])),want)).map(([v])=>NAMES[i]+' '+v+' км/ч '+JSON.stringify(told(beat(i,[where,v])))));ok(name,!wrong.length,wrong.slice(0,2).join('; '))};
  ok('целая машина едет как прежде',CARS.every(i=>same(told(C.car(i)),WHOLE)));
- test('перед: ×0,85, потом ×0,55 и 80 км/ч','перед',FRONT,CARS.filter(i=>!REAR.includes(i)));test('у Porsche и McLaren то же делает удар сзади','зад',FRONT,REAR);
- test('зад: тормозит только сильный','зад',TAIL,CARS.filter(i=>!REAR.includes(i)));test('у Porsche и McLaren впереди мотора нет','перед',TAIL,REAR);
+ test('перед: ×0,85, потом ×0,55 и 80 км/ч','перед',FRONT,CARS.filter(i=>!REAR.includes(i)));test('у Porsche, McLaren и MC20 то же делает удар сзади','зад',FRONT,REAR);
+ test('зад: тормозит только сильный','зад',TAIL,CARS.filter(i=>!REAR.includes(i)));test('у Porsche, McLaren и MC20 впереди мотора нет','перед',TAIL,REAR);
  test('борт: тормозит только сильный','борт',TAIL);test('днище: тормозит только сильный','днище',TAIL);test('крыша на езду не влияет','крыша',[[20,WHOLE],[30,WHOLE],[45,WHOLE],[90,WHOLE]]);
  // Сильный удар в колесо — это ещё и сильный удар в борт, крыло трёт.
  for(const [where,k] of [['ПЛ',1],['ПП',-1]])test('колесо '+where+': 0,4°, 0,8° и ×0,96, 1,5° и ×0,92 и 80 км/ч',where,[[20,row(1,.4*k,1,1,0,false)],[30,row(1,.8*k,.96,1,0,false)],[45,row(1,1.5*k,.92,1,80,true)]]);
@@ -79,7 +79,7 @@ function crash(i,o){
  // Сотни случайных ударов и кувырков: колесо теряется, только если была авария.
  let n=0,torn=0,rolls=0,off=0,most=0;const wrong=[];let q=7;const R=()=>(q=q*16807%2147483647)/2147483647;
  for(let k=0;k<240;k++){
-  const i=k%7,roll=k%2,o=roll?{kmh:60+R()*90,x:3,yaw:-(20+R()*25)*Math.PI/180,slip:1.2+R()*.4,height:VAL,sec:5}:{kmh:15+R()*85,slip:(R()-.5)*2*(R()<.5?.3:3.1),solids:[{...TREE,x:(R()-.5)*1.8,z:-4-R()}],sec:2.5},r=crash(i,o);
+  const i=k%CARS.length,roll=k%2,o=roll?{kmh:60+R()*90,x:3,yaw:-(20+R()*25)*Math.PI/180,slip:1.2+R()*.4,height:VAL,sec:5}:{kmh:15+R()*85,slip:(R()-.5)*2*(R()<.5?.3:3.1),solids:[{...TREE,x:(R()-.5)*1.8,z:-4-R()}],sec:2.5},r=crash(i,o);
   n++;if(r.lost.length){torn++;if(r.stage!=='crash')wrong.push(NAMES[i]+' '+o.kmh.toFixed(0))}if(r.flip){rolls++;if(r.lost.length)off++}most=Math.max(most,r.lost.length)
  }
  ok('во всех случайных ударах — только в аварии',!wrong.length&&torn>8,n+' ударов, колесо теряли '+torn+(wrong.length?'; '+wrong.slice(0,3):''));
@@ -153,7 +153,7 @@ await withGame({w:960,h:540,life:420},async game=>{
  ok('пересобрали машину: докатка на месте, новых обломков нет',kept.a==='докатка'&&!kept.born);ok('ремонт вернул своё колесо и прежнюю езду',Object.values(kept.at).every(o=>o.kind==='своё')&&kept.own);
 
  console.log('\nУ всех машин, на заводских и покупных дисках');
- for(const i of [0,1,2,3,4,5,6])for(const rim of [0,2]){
+ for(const i of CARS)for(const rim of [0,2]){
   await game.seat(i,{x:-300,z:-400,yaw:0,speed:0});const r=await game.run(async(rim,W)=>{
    const tick=()=>new Promise(requestAnimationFrame),was=cfg().rim,out=[];cfg().rim=rim;rebuild();mended();await tick();await tick();
    for(const [n,k] of carCrash.CORNERS.entries()){

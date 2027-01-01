@@ -82,4 +82,19 @@ for(const i of [...CARS,TRUCK]){
  const both=['WA','WD'].map(k=>{const s=start(50/3.6);let sum=0,n=0;ride(bent(1.5),s,k,8,{each:(s,t)=>{if(t>3){sum+=slip(s);n++}}});return sum/n});
  check('  занос держится в обе стороны, °',both.map(v=>v.toFixed(0)).join(' и '),both[0]>12&&both[1]< -12&&both.every(v=>Math.abs(v)<65))
 }
+console.log('\nТорможение 80–0 км/ч на укатанном снегу и выворот · уровни 0–III');
+for(const i of CARS){
+ const levels=[0,1,2,3],locks=levels.map(steering=>make(i,{steering}).lock*deg);
+ check(NAMES[i]+' · выворот',locks.map(x=>Math.round(x)+'°').join(' → '),locks.every((x,j)=>x<=65.01&&(!j||x>locks[j-1])));
+ for(const studs of [false,true]){
+  const stops=levels.map(brakes=>{
+   const p=make(i,{brakes,studs}),s=start(80/3.6);let distance=0;
+   ride(p,s,'S',10,{each:s=>{if(!distance&&s.v<.25)distance=-s.z}});
+   return distance
+  });
+  check(NAMES[i]+(studs?' · шипы':' · без шипов'),stops.map(x=>x.toFixed(1)).join(' → ')+' м',stops.every((x,j)=>x>0&&(!j||x<stops[j-1])))
+ }
+}
+const hauler=make(TRUCK,{brakes:3,steering:3});
+check('Тюнинг не переносится на грузовик',Math.round(hauler.lock*deg)+'°',hauler.lock===make(TRUCK).lock&&hauler.brakeBoost===0);
 console.log('\n'+(bad?'Не прошло: '+bad:'Всё в порядке'));process.exitCode=bad?1:0;

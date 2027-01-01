@@ -23,14 +23,15 @@ const open=(kind,skip=0)=>{
  }
 };
 // Что игра знает о предмете прямо сейчас. at — вершины его кусков, low и away — нижняя точка над снегом и расстояние от своего места.
+// Снег — средняя высота под предметом: лежит он ровно, а бугры под ним до 10 см, и на каком он окажется, зависит от номера предмета.
 const look=id=>{
- const o=fragile20.items.get(id),at=[],v=V();let low=1e9,X=0,Z=0,n=0;
+ const o=fragile20.items.get(id),at=[],v=V();let low=1e9,snow=0,X=0,Z=0,n=0;
  for(const {mesh,from=0,count=mesh.geometry.attributes.position.count} of o.pieces){
   const p=mesh.geometry.attributes.position;mesh.updateWorldMatrix(true,false);
-  for(let i=from;i<from+count;i++){v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);at.push(v.x,v.y,v.z);low=Math.min(low,v.y-village.surface(v.x,v.z));X+=v.x;Z+=v.z;n++}
+  for(let i=from;i<from+count;i++){v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);at.push(v.x,v.y,v.z);low=Math.min(low,v.y);snow+=village.surface(v.x,v.z);X+=v.x;Z+=v.z;n++}
  }
  const has=l=>l.includes(o.solid);
- return{at,low,away:Math.hypot(X/n-o.x,Z/n-o.z),firm:has(solidsNear(o.x,o.z)),map:has(obstacles)||has(village.walls),blocks:collision(o.x,o.z,.3),down:fragile20.down.get(id)||null}
+ return{at,low:low-snow/n,away:Math.hypot(X/n-o.x,Z/n-o.z),firm:has(solidsNear(o.x,o.z)),map:has(obstacles)||has(village.walls),blocks:collision(o.x,o.z,.3),down:fragile20.down.get(id)||null}
 };
 // Записывает sec секунд езды. Долгий кадр игра считает за 0,06 с, поэтому и здесь он не длиннее.
 // at — откуда и с какой скоростью v машина трогается вместе с записью: на занятом компьютере она успевает сбить предмет раньше
@@ -57,7 +58,7 @@ const way=(kind,tilt)=>{
  return best
 };
 // Части предмета: на какой высоте над снегом нижняя точка каждой.
-const parts=id=>{const v=V();return fragile20.items.get(id).bits.filter(b=>!b.gone).map(b=>{let low=1e9;for(const {mesh,from,count} of b.pieces)for(let i=from;i<from+count;i++){v.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld);low=Math.min(low,v.y-village.surface(v.x,v.z))}return low})};
+const parts=id=>{const v=V();return fragile20.items.get(id).bits.filter(b=>!b.gone).map(b=>{let low=1e9,snow=0,n=0;for(const {mesh,from,count} of b.pieces)for(let i=from;i<from+count;i++){v.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld);low=Math.min(low,v.y);snow+=village.surface(v.x,v.z);n++}return low-snow/n})};
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 
 let first,record,lies;

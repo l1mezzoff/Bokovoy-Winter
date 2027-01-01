@@ -50,7 +50,7 @@ await withGame({w:960,h:540,storage:{bokScene:'0'}},async game=>{
   ok('на выходе из удара машина не прыгает',jump[1]<.08,jump.map(d=>Math.round(d*100)+' см').join(', '))
  }
  console.log('\nВсе легковые в дерево на 60 км/ч');
- for(let i=0;i<7;i++){
+ for(let i=0,all=await game.run(()=>models.length);i<all;i++){
   const {log,zones}=await crash(i,60,1.8),name=await game.run(i=>models[i],i),z=Math.min(...log.map(q=>q.z));
   ok(name,zones.front>=3&&z>tree.z+1&&log.at(-1).chain===0&&!log.at(-1).run,'ступень '+zones.front+', корма вверх на '+Math.round((Math.max(...log.map(q=>q.tail))-log[0].tail)*100)+' см')
  }
