@@ -29,13 +29,13 @@ function sign(){
  }
  return [p.z<-176?'Лесное кольцо':'Берёзовка',(walking?'Пешком':car)+' · '+hourText12]
 }
-// ---------- Машине не выбраться самой: лежит, застряла или осталась без колеса. Во время погони R не работает, поэтому подсказки нет ----------
-const jam=()=>big73()?'Застрял':'Застряла',help=()=>walking||!jobs10.hidden||saltRun?.active?'':moves.stage==='lying'?moves.pose.up<.5?big73()?'Грузовик лежит':'Машина лежит':jam():moves.run?'':carDamage().lost.some(k=>carCrash.CORNERS.includes(k)&&!carDamage().spare.includes(k))?'Оторвало колесо':stuck03?jam():'';
+// ---------- Машине не выбраться самой: лежит, застряла или осталась без колеса. Если R сейчас не работает, подсказки нет: см. may19() ----------
+const jam=()=>big73()?'Застрял':'Застряла',help=()=>walking||!jobs10.hidden||!may19()?'':moves.stage==='lying'?moves.pose.up<.5?big73()?'Грузовик лежит':'Машина лежит':jam():moves.run?'':carDamage().lost.some(k=>carCrash.CORNERS.includes(k)&&!carDamage().spare.includes(k))?'Оторвало колесо':stuck03?jam():'';
 // ---------- Две–четыре клавиши, которые нужны прямо сейчас. Полный список в «Настройках» ----------
 function hints(){
  if(!jobs10.hidden)return [];
  if(night44)return night44.stage===2?[['W','Газ'],['C','Камера'],['J','×2 Отмена']]:night44.stage===1?[['A D','Отмычка'],['E','Фиксация'],['Esc','Назад']]:[['E','Замок'],['J','×2 Отмена']];
- if(truckMode)return [saltRun?.active?['X','Назад']:['R','На дорогу'],['C','Камера'],['J','Заказ']];
+ if(truckMode)return [may19()?['R','На дорогу']:['X','Назад'],['C','Камера'],['J','Заказ']];
  if(help())return [['C','Камера'],['F','Выйти'],['Esc','Меню']];
  if(walking&&inBay()){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
