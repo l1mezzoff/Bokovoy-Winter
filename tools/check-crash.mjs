@@ -288,6 +288,35 @@ console.log('\nСписок ударов и повторный удар');
  const a=load(),b=JSON.parse(JSON.stringify(a)),next=blow(50,{kind:'tree',r:.15,p:[.2,.5,-2.2]});ok('записанная и прочитанная машина мнётся дальше так же',same(C.hit(a,next).mark,C.hit(b,next).mark)&&same(a,b));
  const list=a.hits.filter(h=>h.depth);ok('форма не зависит от царапин в списке',same(C.dented({...a,hits:list},[.1,.5,-2.2]),C.dented(a,[.1,.5,-2.2])));
 }
+console.log('\nБыстрый сдвиг точек: carry() против at()');
+{
+ // Листы двигает field().at(), мотор и салон — field().carry(): формула записана дважды, и менять её надо в обоих местах.
+ // Разница должна быть одна: at() умножает расстояния на неровность. Поэтому сравниваем точки, где множитель равен единице.
+ // Он виден по ответу at(), а сама точка находится делением отрезка пополам.
+ let seed=11;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),o={},hot=new Uint8Array(1);
+ const rough=(f,q)=>{if(f.at(...q,o)===-1)return NaN;if(!o.g&&!o.q)return 1;return o.s>0?o.g*f.L/o.s:f.flat?NaN:o.q*f.w/(Math.abs(o.a)-f.core)};
+ const even=(f,at)=>{
+  let a=at(),x=rough(f,a);if(x===1)return a;let b=at(),y=rough(f,b);if(!((x-1)*(y-1)<0))return;
+  for(let n=0;n<60;n++){const c=a.map((v,e)=>(v+b[e])/2),z=rough(f,c);if(Number.isNaN(z))return;if((z-1)*(x-1)>0){a=c;x=z}else b=c}
+  return Math.abs(x-1)<1e-9?a:undefined
+ };
+ const KINDS=[['дерево в нос','tree',.15,[0,.5,-1],[0,0,1]],['столб в дверь','post',.13,[-1,.55,0],[1,0,0]],['стена','wall',1.2,[0,.5,-1],[0,0,1]],['машина в борт','car',.8,[1,.75,.1],[-1,0,0]],['снег на крышу','snow',.5,[.3,1.35,.1],[0,-1,0]],['днищем о землю','ground',.5,[.2,.15,.2],[0,1,0]]];
+ const seen={'у жёсткого места':0,'перед листом':0,'верх при ударе в бок':0};let worst=0,same1=0,all=0,lost=0;
+ for(const [name,kind,r,at,dir] of KINDS)for(let i=0;i<NAMES.length;i++)for(const depth of [.06,.2,.45]){
+  const B=I.bodies[i],p=[at[0]*(Math.abs(at[0])===1?B.hw:1),at[1],at[2]===-1?B.off-B.hl:B.off+at[2]],f=C.field(i,{p,dir,kind,r,depth,from:0,seed:rnd(1,99)|0,speed:20,panel:-1});
+  const near=()=>p.map((v,e)=>v+rnd(-1,1)*(e===1?.5:.9)+dir[e]*.3);
+  for(let n=0;n<160;n++){
+   // С неровностями carry() зовёт at() и обязан дать то же самое.
+   const q=near(),u=Math.max(0,f.at(...q,o)),z=Float64Array.from(q);f.carry(z,[0],false,hot);all++;if(q.every((v,e)=>z[e]===v+dir[e]*f.D*u||Math.abs(z[e]-v-dir[e]*f.D*u)<1e-12))same1++;
+   const m=even(f,near);if(!m)continue;const k=Math.max(0,f.at(...m,o)),Y=Float64Array.from(m);hot[0]=0;const any=f.carry(Y,[0],true,hot);
+   worst=Math.max(worst,...m.map((v,e)=>Math.abs(Y[e]-v-dir[e]*f.D*k)||0));if(!Y.every(Number.isFinite)||any!==!!hot[0]||any!==k>0&&k>1e-9)lost++;
+   if(k>0){seen[name]=(seen[name]||0)+1;if(o.k>0)seen['у жёсткого места']++;if(o.s<=0)seen['перед листом']++;if(m[1]>.92&&Math.abs(dir[0])>.6)seen['верх при ударе в бок']++}
+  }
+ }
+ ok('с неровностями — то же, что at()',same1===all,same1+' точек из '+all);
+ ok('без неровностей формула та же',worst<1e-7&&!lost,'расходятся не больше чем на '+(worst*1000).toFixed(6)+' мм');
+ ok('сравнили все виды ударов',Object.values(seen).every(n=>n>=60)&&Object.keys(seen).length===9,Object.entries(seen).map(([k,n])=>k+' '+n).join(', '))
+}
 // ---------- Переворот ----------
 // Прямая дорога вдоль z, по краям снежный вал высотой 30 см, как у лесной дороги.
 const VAL=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs(x))/3.4));return .3*u*u*(3-2*u)};
