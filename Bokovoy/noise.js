@@ -131,8 +131,8 @@ function rig(ctx,out){
   const own=made[what]?.[Math.random()*made[what].length|0];if(db<-45)return null;
   const name=COUNT[what]?take(what):what,b=own||bank[name];if(!b)return null;
   const live=[...voices].filter(v=>!v.over);
-  // Мест 24: новый звук вытесняет самый тихий, если сам громче него.
-  if(live.length>=MAX){const q=live.reduce((a,v)=>v.db-6*(ctx.currentTime-v.t0)<a.db-6*(ctx.currentTime-a.t0)?v:a);if(q.db>db+3)return null;end(q,.008);if(voices.size>=MAX+4)return null}
+  // Мест 24: новый звук вытесняет самый тихий, если сам громче него. Вытесненные ещё миг гаснут, для них свой запас: в один шаг бьются и фары, и стекло.
+  if(live.length>=MAX){const q=live.reduce((a,v)=>v.db-6*(ctx.currentTime-v.t0)<a.db-6*(ctx.currentTime-a.t0)?v:a);if(q.db>db+3)return null;end(q,.008);if(voices.size>=MAX*2)return null}
   const t=ctx.currentTime+at,s=ctx.createBufferSource(),g=vol(amp(db+=rnd(1,-1))),p=ctx.createStereoPanner(),base=rate*rnd(1.045,.957);
   s.buffer=b;p.pan.value=lim(pan,-1);s.connect(g);let tail=g;if(lp)tail=tail.connect(filt('lowpass',lp,.5));if(hp)tail=tail.connect(filt('highpass',hp,.5));tail.connect(p).connect(to);
   const v={s,g,db,t0:t,base,bend,fade,fall,hold:t+hold,k:slow};s.playbackRate.setValueAtTime(base*Math.max(.86,slow**(.12*bend)),0);if(slow<.99)s.playbackRate.setTargetAtTime(base*stretch(v),v.hold,.06);
