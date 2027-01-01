@@ -617,7 +617,7 @@ class Shards extends Sheets{
  // Нормали точек поворачиваются вместе с осколком, раскрошенному они не нужны.
  settle(){
   const {when,fresh,fn,bits:{q,gone,set:{own}},M:{f:{n,N}}}=this;this.turn++;
-  for(let v=0;v<n;v++){if(!fresh[v])continue;const c=own[v],s=c*4,i=v*3,t=gone[c]?[0,0,0]:turn([q[s],q[s+1],q[s+2],q[s+3]],[N[i],N[i+1],N[i+2]]);when[v]=this.turn;fn[i]=t[0];fn[i+1]=t[1];fn[i+2]=t[2]}
+  for(let v=0;v<n;v++){if(!fresh[v])continue;const c=own[v],i=v*3;when[v]=this.turn;if(gone[c])fn[i]=fn[i+1]=fn[i+2]=0;else rolled(q,c*4,N,i,fn,i)}
  }
 }
 const sheetsOn=M=>M.shards?new Shards(M):new Sheets(M);
@@ -630,8 +630,8 @@ class Skin{
  constructor(S){this.S=S;const B=S.M.base,mk=(k,w)=>S.M.parts.map((p,q)=>B?B[k][q].slice():new Float32Array(p.m*3*w));this.P=mk('P',3);this.N=mk('N',3);this.wear=mk('wear',1);this.cave=mk('cave',1)}
  // Осколок не гнётся: нормали целого кузова поворачиваются вместе с ним.
  rigid(q){
-  const {M:{f:{tri},parts,base,shards:{own}},X,wear,fresh,bits}=this.S,p=parts[q],P=this.P[q],N=this.N[q],W=this.wear[q],B=base.N[q],Q=[0,0,0,1],n=[0,0,0];
-  for(let c=0;c<p.m*3;c++){const v=tri[p.from*3+c];if(!fresh[v])continue;const k=c*3,r=v*3,s=own[v]*4;for(let e=0;e<4;e++)Q[e]=bits.q[s+e];for(let e=0;e<3;e++){n[e]=B[k+e];P[k+e]=X[r+e]}const t=turn(Q,n);N[k]=t[0];N[k+1]=t[1];N[k+2]=t[2];W[c]=wear[v]}
+  const {M:{f:{tri},parts,base,shards:{own}},X,wear,fresh,bits}=this.S,p=parts[q],P=this.P[q],N=this.N[q],W=this.wear[q],B=base.N[q];
+  for(let c=0;c<p.m*3;c++){const v=tri[p.from*3+c];if(!fresh[v])continue;const k=c*3,r=v*3;P[k]=X[r];P[k+1]=X[r+1];P[k+2]=X[r+2];rolled(bits.q,own[v]*4,B,k,N,k);W[c]=wear[v]}
   fresh.fill(0,p.base,p.base+p.n)
  }
  // hurt — null, пока машина цела: тогда считаются все углы, иначе только те, у которых что-то поменялось.
@@ -658,6 +658,8 @@ function spin(Q,P,n,cq,cp){
   q[0]=W*a+x*d+y*c-z*b;q[1]=W*b+y*d+z*a-x*c;q[2]=W*c+z*d+x*b-y*a;q[3]=W*d-x*a-y*b-z*c;const e=1/Math.sqrt(q[0]**2+q[1]**2+q[2]**2+q[3]**2);for(let i=0;i<4;i++)q[i]*=e}
  return q
 }
+// Поворот точки прямо в массивах: от A с места i в O с места o, поворот — в Q с места s. Без новых списков: точек десятки тысяч.
+function rolled(Q,s,A,i,O,o){const x=Q[s],y=Q[s+1],z=Q[s+2],w=Q[s+3],a=A[i],b=A[i+1],c=A[i+2],u=2*(y*c-z*b),v=2*(z*a-x*c),t=2*(x*b-y*a);O[o]=a+w*u+y*t-z*v;O[o+1]=b+w*v+z*u-x*t;O[o+2]=c+w*t+x*v-y*u}
 const turn=([x,y,z,w],[a,b,c])=>{const u=2*(y*c-z*b),v=2*(z*a-x*c),t=2*(x*b-y*a);return[a+w*u+y*t-z*v,b+w*v+z*u-x*t,c+w*t+x*v-y*u]};
 // Ставит точки привязанного куска на листы: F и N — точки листов и нормали. when и seen — только те, чей лист менялся после раза seen.
 function hang({n,to,k,h,e,lost,loose,R},X,F,N,when=null,seen=0){
@@ -836,7 +838,7 @@ const BALL=T&&new T.Sphere(new T.Vector3(0,.7,0),3.2),still=(a,w)=>new T.BufferA
 // Удары для прогона: четыре стороны и крыша. Места — по габариту машины, иначе удар её не достанет.
 const drills=i=>{const {hw,hl,off}=carImpact.bodies[i],{top}=carCrash.SHELL[i];return[[[.25,.5,off-hl],[0,0,1],18.3,'tree',.2,.45],[[-hw,.5,-.25],[1,0,0],13.1,'tree',.2,.3],[[.2,.5,off+hl],[0,0,-1],20.2,'wall',.9,.25],[[-.5,top-.04,-.1],[.287,-.958,0],9.1,'snow',.45,.2]].map(([p,dir,speed,kind,r,depth])=>({p,dir,speed,kind,r,depth,from:0,seed:7}))};
 // flows — откуда и куда идёт каждый массив видеокарты, PRESS — сколько мнётся металл, когда удар обошёлся без записи, с.
-const flows=new WeakMap(),PRESS=.08,keep=[];let drilled=null;
+const flows=new WeakMap(),PRESS=.08,keep=[],drilled=[];
 const flowOf=a=>{let b=flows.get(a);if(!b)flows.set(a,b={from:new Float32Array(a.array.length),to:null,copy:null,up:false});return b};
 // То, что сейчас на экране, становится началом пути. Массивы меняются местами, а не переписываются; новый в том же кадре заполнит flowing().
 function lift(a){const b=flowOf(a);if(b.up)return;const A=a.array;a.array=b.from;b.from=A;b.up=true}
@@ -852,7 +854,7 @@ class Look{
  // ready — копия собрана; linked — можно показывать; primed — все её шейдеры готовы, и салона, и крошки; busy — металл посчитан наполовину; quiet — удары из прошлого, показать сразу.
  // past — сколько ударов пришло из сохранения; veiled — они посчитаны, но на экране ещё целая машина, её подменит reveal().
  // rig — детали, стёкла и нутро, см. parts.js.
- constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,veiled:false,far:0,past:metals.has(c)?0:c.hits.length,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});const ball=CARS[c.i].ball;this.ball=ball?new T.Sphere(new T.Vector3(...ball),ball[3]):BALL;this.rig=new carParts.Rig(this);this.job=this.prepare()}
+ constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,veiled:false,far:0,past:metals.has(c)?0:c.hits.length,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],spill:[],flow:{on:false,list:new Set()}});const ball=CARS[c.i].ball;this.ball=ball?new T.Sphere(new T.Vector3(...ball),ball[3]):BALL;this.rig=new carParts.Rig(this);this.job=this.prepare()}
  *prepare(){
   this.own.push(this.paint=(SHELL[this.c.i].carbon?cracked:worn)(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
   yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true);if(this.metal.done.length===this.c.hits.length)this.rig.step(0,1,true)}
@@ -946,20 +948,20 @@ class Look{
   if(deep&&!this.quiet){for(const a of flow.list)lift(a);Object.assign(flow,{on:true,t:0,k:0,was:-1,led:false,f:deep})}
   // Вмятина из прошлого появляется сразу целиком: пока не сошлось всё, видна прежняя машина.
   if(!this.quiet)this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
-  if(deep?.lost?.length&&!this.quiet)this.chips(deep);
   if(deep){this.lean();if(!flow.on)this.ease(1);squeeze(this);yield;for(const a of this.tails){if(a.t.update(metal.fields)){this.pour(a.position,a.t.X,true);this.pour(a.normal,a.t.N,true)}yield}}
   // Новый удар ждать не даёт: он покажет машину сразу.
   this.veiled=!this.far&&this.quiet&&!this.shown&&this.past>0&&this.c.hits.length<=this.past;if(!this.veiled)this.show(true);
-  if(this.quiet)this.rig.step(0,1,true);this.busy=this.quiet=false
+  if(this.quiet)this.rig.step(0,1,true);else if(deep?.lost?.length)this.spill.push(this.chips(deep));this.busy=this.quiet=false
  }
- // Раскрошенный углепластик: чёрные чешуйки, а несколько осколков покрупнее ложатся на снег вместе с краской.
- chips({h:{dir,p,speed},lost}){
-  const {M:{shards,f,parts,base},S,scar}=this.metal,body=this.auto.body,v=speed*.45,at=c=>[0,1,2].map(e=>S.bits.at[c*3+e]);body.updateWorldMatrix(true,false);
+ // Раскрошенный углепластик: чёрные чешуйки, а несколько осколков покрупнее ложатся на снег вместе с краской. В кадре удара и без
+ // того много работы, поэтому крошка вылетает двумя кадрами позже, а осколки — по одному за кадр.
+ *chips({h:{dir,p,speed},lost}){
+  const {M:{shards,f,parts,base},S,scar}=this.metal,{body}=this.auto,v=speed*.45,at=c=>[0,1,2].map(e=>S.bits.at[c*3+e]);yield;yield;body.updateWorldMatrix(true,false);
   const fly=c=>{const a=at(c),k=hash(c+p[2]);return{p:a,v:[-dir[0]*v+(a[0]-p[0])*2+(k-.5)*2,-dir[1]*v+1+k*1.5,-dir[2]*v],w:[k*9-4,hash(c+1)*9-4,hash(c+2)*9-4],voice:'carbon'}};
   for(const c of lost.slice(0,16))debris.shatter('carbon',fly(c),body.matrixWorld);
   const own=new Map(lost.map(c=>[c,[]]));for(let t=0;t<f.m;t++)own.get(shards.own[f.tri[t*3]])?.push(t);
   for(const [c,l] of [...own].sort((a,b)=>b[1].length-a[1].length).slice(0,3)){
-   if(l.length<6)continue;const n=l.length*3,A={position:3,normal:3,wear:1,scar:3,rest:3,edge:1},q=f.part[f.tri[l[0]*3]],P=parts[q],g=new T.BufferGeometry();for(const k in A)A[k]=new T.BufferAttribute(new Float32Array(n*A[k]),A[k]);
+   if(l.length<6)continue;yield;body.updateWorldMatrix(true,false);const n=l.length*3,A={position:3,normal:3,wear:1,scar:3,rest:3,edge:1},q=f.part[f.tri[l[0]*3]],P=parts[q],g=new T.BufferGeometry();for(const k in A)A[k]=new T.BufferAttribute(new Float32Array(n*A[k]),A[k]);
    const Q=[...S.bits.q.subarray(c*4,c*4+4)],C=at(c);l.forEach((t,i)=>{for(let w=0;w<3;w++){const r=((t-P.from)*3+w)*3,j=i*3+w,x=[0,1,2].map(e=>P.rest[r+e]);
     A.position.array.set(turn(Q,x.map((v,e)=>v-shards.C[c*3+e])).map((v,e)=>v+C[e]),j*3);A.normal.array.set(turn(Q,[0,1,2].map(e=>base.N[q][r+e])),j*3);A.rest.array.set(x,j*3);A.wear.array[j]=.85;A.edge.array[j]=P.edge[r/3];for(let e=0;e<3;e++)A.scar.array[j*3+e]=scar[q][r+e]}});
    for(const k in A)g.setAttribute(k,A[k]);g.setIndex([...Array(n).keys()]);debris.add({part:'shard',m:.3,event:fly(c),body:body.matrixWorld,meshes:[{geometry:g,material:this.paint,name:'paint',castShadow:true,renderOrder:0,matrix:body.matrixWorld.clone()}]});g.dispose()
@@ -972,7 +974,7 @@ class Look{
   lift(a);const b=flows.get(a);if(mine)b.to=to;else(b.to=b.copy??=new Float32Array(to.length)).set(to);w.list.add(a);w.was=-1
  }
  step(dt){
-  this.paint?.color.copy(this.auto.paint.color);this.flowing(dt);
+  this.paint?.color.copy(this.auto.paint.color);this.flowing(dt);if(this.spill.length&&this.spill[0].next().done)this.spill.shift();
   // Деталь отрывается, когда металл под ней уже дошёл до своего места.
   if(this.shown&&!this.busy&&!this.job&&this.metal.done.length===this.c.hits.length)this.rig.step(dt,this.flow.on?this.flow.k:1);
   // Сломанное антикрыло на своих стойках больше не стоит.
@@ -1060,7 +1062,7 @@ function frame(dt,now,calm,gpu){
  const all=[...looks.values()].sort((a,b)=>turnOf(a)-turnOf(b)),due=all.filter(L=>L.job&&L.c.hits.length&&(!L.far||L.far<CLOSE&&L.linked&&!L.quiet)),from=performance.now(),end=due.length?Math.max(now+HURRY,from+(calm&&due.some(L=>L.quiet)?WAIT:IDLE)):from+(calm?IDLE:SPARE);
  for(const L of due.length?due:all)while(L.job&&performance.now()<end)if(L.job.next().done)L.job=null;
  for(const L of all)if(!L.primed)L.link(gpu,end);
- const able=!due.length&&drilled!==true&&all.find(L=>L.ready);if(able){drilled??=drill(able);while(drilled!==true&&performance.now()<end)if(drilled.next().done)drilled=true}
+ const kind=L=>L.metal.M.shards?1:0,able=!due.length&&all.find(L=>L.ready&&drilled[kind(L)]!==true);if(able){const k=kind(able);drilled[k]??=drill(able);while(drilled[k]!==true&&performance.now()<end)if(drilled[k].next().done)drilled[k]=true}
  for(const L of all)L.step(dt)
 }
 const waiting=auto=>{const L=looks.get(auto);return !L||L.shown||!L.past||!L.c.hits.length?0:L.veiled?2:1},reveal=auto=>{const L=looks.get(auto);if(L?.veiled)L.show(true)};
