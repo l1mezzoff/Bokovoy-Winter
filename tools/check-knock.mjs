@@ -4,8 +4,8 @@
 import {withGame} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(62)+' '+text);return good};
 
-// Все ломкие предметы: номер, вид, место и сколько у предмета кусков картинки.
-const list=()=>[...fragile20.items].map(([id,o])=>[id,o.kind,+o.x.toFixed(3),+o.z.toFixed(3),o.pieces.length]).sort((a,b)=>a[0]-b[0]);
+// Все ломкие предметы: номер, вид, место и сколько у предмета кусков картинки. Деревья рисует свой код, их проверяет check-trees.mjs.
+const list=()=>[...fragile20.items].map(([id,o])=>[id,o.kind,+o.x.toFixed(3),+o.z.toFixed(3),o.pieces.length||+o.kind.startsWith('tree')]).sort((a,b)=>a[0]-b[0]);
 // Предмет вида kind, к которому можно разогнаться: дорога ровная и на ней нет ничего, кроме такой же мелочи. skip — сколько таких пропустить.
 const open=(kind,skip=0)=>{
  for(const o of fragile20.items.values()){
@@ -14,7 +14,7 @@ const open=(kind,skip=0)=>{
    // Можно задеть и краем капота: урны стоят у самых стен.
    for(const w of [0,.65,-.65]){
    const yaw=k*Math.PI/16,s=Math.sin(yaw),c=Math.cos(yaw),X=o.x+c*w,Z=o.z-s*w;let free=true;
-   for(let d=-4;d<=9&&free;d+=.7)if(solidsNear(X+s*d,Z+c*d,1.15).some(b=>!b.breaks)||isShopPoint(X+s*d,Z+c*d)||Math.abs(terrain46(X+s*d,Z+c*d)-terrain46(o.x,o.z))>.3)free=false;
+   for(let d=-4;d<=9&&free;d+=.7)if(solidsNear(X+s*d,Z+c*d,1.15).some(b=>!b.breaks||b.kind==='tree')||isShopPoint(X+s*d,Z+c*d)||Math.abs(terrain46(X+s*d,Z+c*d)-terrain46(o.x,o.z))>.3)free=false;
    if(free&&!skip--)return{id:o.solid.id,x:X+s*6.5,z:Z+c*6.5,yaw}
    }
   }
