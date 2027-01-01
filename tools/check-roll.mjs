@@ -117,7 +117,7 @@ await withGame({w:960,h:540},async game=>{
  console.log('\nГрузовик лёг');
  {
   const job=()=>game.run(()=>JSON.stringify([jobActive,truckMode,job,stage10,stops10.length,spots[5],save.cash,save.jobs])),hurt=()=>game.run(()=>JSON.stringify(carDamage())),pose=()=>game.run(()=>{const {root}=mine73();return JSON.stringify([state.x,state.z,...root.quaternion.toArray(),...root.position.toArray()].map(v=>+v.toFixed(4)))});
-  const cars=()=>game.run(()=>{persist();return JSON.stringify(JSON.parse(localStorage.bok3).cars)}),stood=await cars();await game.seat('truck',{...at,speed:0});const order=await job();
+  const cars=()=>game.run(()=>{persist();return JSON.stringify(JSON.parse(localStorage.bok3).cars)}),stood=await cars(),mine=()=>game.run(()=>JSON.stringify(wear11(save.index).hits)),whole=await mine();await game.seat('truck',{...at,speed:0});const order=await job();
   let log;for(const q of places){log=await game.run(slide,q,75,40,70,9,{limit:40});if(log.at(-1).stage==='lying'&&Math.min(...log.map(q=>q.up))<.3)break;await game.run(()=>carCrash.mend(carDamage()))}
   const end=log.at(-1),side=Math.min(...log.map(q=>q.up));
   ok('боком на вал: ложится, и это видно на самом грузовике',side<.3&&end.stage==='lying'&&log.every(q=>q.seen)&&await game.run(()=>mine73().root===freight10&&freight10.visible),'до '+Math.round(Math.acos(Math.max(-1,side))*57.3)+'°');
@@ -139,7 +139,8 @@ await withGame({w:960,h:540},async game=>{
   // Отказ от рейса, пока грузовик лежит: своя машина стоит ровно, и ей ничего не досталось.
   for(const q of places){log=await game.run(slide,q,75,40,70,9,{limit:40});if(log.at(-1).stage==='lying')break}
   const fell=await game.run(()=>moves.stage==='lying'&&truckDamage.hits.length>0);await game.run('end10(false)');await game.wait(.3);
-  ok('отказ от рейса лёжа: своя машина цела и стоит ровно',fell&&await game.run(()=>!moves.run&&!moves.stage&&!truckMode&&!freight10.visible&&!carDamage().hits.length&&Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z)<.05)&&await cars()===stood)
+  const own=await game.run(()=>({авария:!!moves.run||!!moves.stage,рейс:truckMode||freight10.visible,наклон:+(Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z)).toFixed(3)})),same=await cars()===stood&&await mine()===whole;
+  ok('отказ от рейса лёжа: своя машина цела и стоит ровно',fell&&!own.авария&&!own.рейс&&own.наклон<.05&&same,fell?JSON.stringify(own)+(same?'':', своя машина изменилась'):'грузовик не лёг: '+log.at(-1).stage)
  }
 
  console.log('\nR на работе');

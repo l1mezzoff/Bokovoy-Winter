@@ -93,7 +93,7 @@ console.log('\nНа ходу');
 }
 console.log('\nПравила — данные машины');
 {
- const own=k=>!k.startsWith('wheel'),none=[1,2,3,4,5,6,7,8].map(i=>{const c=C.car(i);return Object.values(HIT).flatMap(h=>C.hit(c,h(90)).events).filter(e=>own(e.part)).length+c.lost.filter(own).length});ok('машина без своих данных теряет только колёса',none.every(n=>!n));
+ const own=k=>!k.startsWith('wheel'),none=[1,2,3,4,5,6,7,8].map(i=>{const was=C.PARTS[i],c=C.car(i);delete C.PARTS[i];const n=Object.values(HIT).flatMap(h=>C.hit(c,h(90)).events).filter(e=>own(e.part)).length+c.lost.filter(own).length;if(was)C.PARTS[i]=was;return n});ok('машина без своих данных теряет только колёса',none.every(n=>!n));
  // Своя запись у другой машины: металлический бампер, который держится крепче, и единственная фара.
  C.PARTS[3]={parts:{bumperF:{at:[[0,.45,-1.8]],ties:[[-.6,.45,-1.6],[.6,.45,-1.6]],give:.2,last:2,jolt:40,m:9,fly:[.16,.07,.03,.4]}},glass:{lampL:{at:[[-.6,.65,-1.75]],give:.03}},screen:null};
  const row=[30,50,110].map(v=>step(beat([['дерево в середину',v]],3).c,'bumperF'));ok('другая машина — только другая запись',row[0]===0&&row[1]===1&&row[2]===2&&beat([['дерево в левый угол',60]],3).c.lost.includes('lampL'),row.join(' '));delete C.PARTS[3]
