@@ -1,11 +1,25 @@
-// Машины друзей: повреждения, авария и удар двух машин. node tools/check-friends.mjs, около двух минут: три игры в скрытых окнах,
-// связанные напрямую, без серверов. С ключом --calc — только расчёт в Node.js, несколько секунд.
+// Машины друзей: повреждения, авария и удар двух машин. node tools/check-friends.mjs, около минуты: две игры в скрытых окнах,
+// связанные через этот же компьютер, без серверов. С ключом --calc — только расчёт в Node.js, две секунды.
+// С ключом --shots=папка кладёт туда снимки обоих окон.
 // Ожидания — из плана аварий и docs/решения-аварии.md, а не из кода.
 import {createRequire} from 'node:module';
 const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),I=need('../Bokovoy/impact.js'),S=need('../Bokovoy/share.js');
-import {lobby} from './room.mjs';
+import {lobby,relay} from './room.mjs';import {open} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(70)+' '+text);return good};
 let seed=7;const rnd=(a=0,b=1)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647);
+
+// Прямой кусок лесной дороги с высоким валом справа, где за валом меньше всего деревьев. Столбики-отражатели не мешают: они ломаются.
+const straight=()=>{
+ let best=null;
+ for(let k=40;k<loop.length-60;k++){
+  const p=loop[k],f=curveFrame(loop,k,true),at=(s,d)=>[p.x+f.x*s-Math.sin(f.yaw)*d,p.z+f.z*s-Math.cos(f.yaw)*d],right=f.x*Math.cos(f.yaw)-f.z*Math.sin(f.yaw)>0?1:-1;
+  const a=curveFrame(loop,k+20,true).yaw-f.yaw,bend=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(bend>.12)continue;
+  let free=true;for(let d=-6;d<34&&free;d+=2)if(terrain46(...at(8.1*right,d))<.25||[0,5].some(s=>solidsNear(...at(s*right,d),1.6).some(o=>!o.breaks)))free=false;
+  if(!free)continue;const trees=new Set();for(let d=4;d<34;d+=3)for(const s of [9,12,15])for(const o of solidsNear(...at(s*right,d),2))if(!o.breaks)trees.add(o);
+  if(!best||trees.size<best.trees){const [x,z]=at(1.5*right,0);best={x,z,yaw:f.yaw,trees:trees.size}}
+ }
+ return best
+};
 
 console.log('Две машины: каждый хозяин считает свою');
 // Каждый видит другого по пакетам: раз в 50 мс, с задержкой lat. set — откуда и как едут, до встречи около секунды.
@@ -163,5 +177,55 @@ console.log('\nКомната: сетевой код игры, задержка 
 {
  const L=lobby(rnd),p=L.player(true),note=v=>{const [a]=L.join(p,L.player(false),'старый'+v);const n=p.notes.length;a.on_data([v,1,-1,0,[]]);a.on_data([v,1,-1,0,[]]);return p.notes.slice(n)};const old=note(p.NET43-1),fresh=note(p.NET43+1);
  ok('со старой игрой понятно, кому обновиться, и сказано один раз',old.length===1&&fresh.length===1&&/У друга старая версия/.test(old[0])&&/Обнови/.test(fresh[0]),old[0]+' · '+fresh[0]);
+}
+
+if(!process.argv.includes('--calc')){
+ console.log('\nДве настоящие игры');
+ const shots=process.argv.find(a=>a.startsWith('--shots='))?.slice(8),net=await relay();let a,b;
+ const snap=async name=>{if(shots)for(const [k,g] of [['хозяин',a],['гость',b]])await g.shot(shots+'/'+name+'-'+k+'.png')};
+ // Повреждения машины: своей или единственного друга.
+ const hurt=(g,his)=>g.run(his=>{const c=his?[...guests.values()][0]?.c:carDamage();return c?{i:c.i,hurt:carCrash.pack(c),parts:carCrash.parts(c),lamps:carCrash.lamps(c),none:c.none}:null},his),twins=async()=>{const [x,y,u,v]=await Promise.all([hurt(a),hurt(b,true),hurt(b),hurt(a,true)]);return same(x,y)&&same(u,v)};
+ const until=(g,test,sec=20)=>g.run((test,sec)=>new Promise(ok=>{const t=performance.now(),f=()=>eval(test)?ok((performance.now()-t)/1000):performance.now()-t>sec*1000?ok(null):setTimeout(f,30);f()}),test,sec,{limit:sec+30});
+ const place=(g,at)=>g.run(at=>{walking=false;play();calm03();Object.assign(state,{v:0,side:0,spin:0},at);settle46()},at);
+ // Путь машины кадр за кадром по общим часам: своей или друга.
+ const film=(g,his,sec)=>g.run((his,sec)=>new Promise(done=>{const log=[],from=performance.now(),f=()=>{const o=his?[...guests.values()][0].auto:auto;if(his||moves.run)log.push([performance.timeOrigin+performance.now(),...o.root.position.toArray(),...o.root.quaternion.toArray()]);performance.now()-from<sec*1000?requestAnimationFrame(f):done(log)};requestAnimationFrame(f)}),his,sec,{limit:sec+30});
+ try{
+  a=await open({w:960,h:540});b=await open({w:960,h:540});await net.plug(a);await net.plug(b);for(const g of [a,b])await g.run('mskHour=()=>12;0');
+  await a.seat(0,{x:-300,z:-378});await b.seat(0,{x:-300,z:-400,yaw:Math.PI/2});await net.meet(a,b);ok('обе машины целы и у себя, и у друга',await twins());
+  // Сквозь машину с открытым меню и без водителя.
+  const through=async()=>{await place(a,{x:-300,z:-378,yaw:0});await a.wait(.4);await a.run(()=>{state.v=14});await a.wait(2.2);const r=await a.run(()=>({z:state.z,hits:carDamage().hits.length,lost:carDamage().lost.length}));return{...r,his:await b.run(()=>carDamage().hits.length)}};
+  await b.run(()=>pause());const menu=await through();ok('сквозь машину с открытым меню можно проехать',menu.z<-402&&!menu.hits&&!menu.his,'доехала до '+menu.z.toFixed(0));
+  await b.run(()=>{play();outside()});const empty=await through();ok('сквозь машину без водителя тоже',empty.z<-402&&!empty.hits&&!empty.his,'доехала до '+empty.z.toFixed(0));
+  // Хозяин вернулся за руль, пока в нём стоят: его не выкидывает.
+  await place(a,{x:-300,z:-399,yaw:0});await a.wait(.5);await place(b,{x:-300,z:-400,yaw:Math.PI/2});await b.wait(1);const back=await b.where();ok('сел обратно, пока в его машине стоит друг: ничего не бьётся',Math.hypot(back.x+300,back.z+400)<.05&&await twins()&&!(await hurt(b)).hurt);
+  // Удар: мнутся обе.
+  await place(a,{x:-300,z:-378,yaw:0});const ready=await until(b,'[...guests.values()].every(p=>dents.ready(p.auto))',60);await until(a,'[...guests.values()].every(p=>dents.ready(p.auto))',60);
+  ok('машина друга рядом готовится к вмятинам заранее',ready!==null,'через '+ready?.toFixed(1)+' с');
+  await a.run(()=>{state.v=17});await a.wait(2.5);const [x,y]=[await hurt(a),await hurt(b)];
+  ok('при ударе мнутся обе',!!x.hurt&&!!y.hurt&&x.hurt.zones.some(v=>v>1)&&y.hurt.zones.some(v=>v>1),JSON.stringify([x.hurt?.zones,y.hurt?.zones]));ok('и у друга каждая такая же, как у хозяина',await twins());
+  await a.wait(.5);ok('вмятины на экране у обоих',(await Promise.all([a,b].map(g=>until(g,'[...guests.values()].every(p=>dents.shown(p.auto))',5)))).every(v=>v!==null));await snap('удар');
+  // Кувырок.
+  const at=await a.run(straight);
+  await place(b,{x:at.x+Math.sin(at.yaw)*4,z:at.z+Math.cos(at.yaw)*4,yaw:at.yaw});await place(a,{x:at.x,z:at.z,yaw:at.yaw});await a.wait(1);
+  const mine=film(a,false,6.5),his=film(b,true,6.5);
+  await a.run(at=>{const R=Math.PI/180,V=115/3.6;Object.assign(state,{yaw:at.yaw-40*R+80*R,v:V*Math.cos(80*R),side:V*Math.sin(80*R),spin:0});settle46()},at);
+  const own=await mine,seen=await his,diff=[];let lean=0;
+  for(const q of seen){const k=own.findIndex(p=>p[0]>=q[0]);if(k<1||own[k][0]-own[0][0]<400)continue;const p=own[k-1],n=own[k],u=(q[0]-p[0])/(n[0]-p[0]);if(u>1)continue;lean=Math.max(lean,Math.acos(1-2*(q[4]**2+q[6]**2))*57.3);diff.push([Math.hypot(...[1,2,3].map(e=>p[e]+(n[e]-p[e])*u-q[e])),2*Math.acos(Math.min(1,Math.abs([4,5,6,7].reduce((s,e)=>s+p[e]*q[e],0))))*57.3])}
+  const top=k=>diff.map(d=>d[k]).sort((a,b)=>a-b)[Math.floor(diff.length*.95)]??99;
+  ok('кувырок у друга тот же и в тот же миг',diff.length>100&&lean>75&&top(0)<.35&&top(1)<12,'наклон '+lean.toFixed(0)+'°, 95 % кадров не дальше '+(top(0)*100).toFixed(0)+' см и '+top(1).toFixed(0)+'°');
+  await a.wait(1);const lie=async()=>{const [p,q]=await Promise.all([a.run(()=>[moves.stage,...auto.root.position.toArray(),...auto.root.quaternion.toArray()]),b.run(()=>{const o=[...guests.values()][0].auto.root;return[0,...o.position.toArray(),...o.quaternion.toArray()]})]);return p[0]==='lying'&&Math.hypot(p[1]-q[1],p[2]-q[2],p[3]-q[3])<.03&&Math.abs([4,5,6,7].reduce((s,e)=>s+p[e]*q[e],0))>.9999};
+  ok('и лежит так же',await lie());ok('повреждения после кувырка те же',await twins());await snap('лежит');
+  // Вышел и вошёл снова: друг для него — новичок.
+  await b.run(()=>leave());await b.wait(.3);await net.meet(a,b);await b.wait(1.2);ok('зашедший позже видит её побитой и лежащей',await lie()&&await twins());
+  const late=await until(b,'[...guests.values()].every(p=>dents.shown(p.auto))',40);ok('и вмятины на ней появляются сами',late!==null,'через '+late?.toFixed(1)+' с');await snap('новичок');
+  await a.press('KeyR');await a.wait(1);ok('после R машина у друга снова на колёсах',await b.run(()=>{const q=[...guests.values()][0].auto.root.quaternion;return 1-2*(q.x**2+q.z**2)>.97&&![...guests.values()][0].ride.pose}));
+  await a.run(()=>{carCrash.mend(carDamage());persist()});await a.wait(1);ok('ремонт виден другу',await twins()&&!(await hurt(b,true)).hurt&&await until(b,'[...guests.values()].every(p=>!dents.shown(p.auto))',5)!==null);await snap('ремонт');
+  // Машина, которую ещё не научили мяться на экране: расчёт и детали у неё есть, вмятин не видно.
+  await a.seat(3,{x:-300,z:-378});await place(b,{x:-300,z:-400,yaw:Math.PI/2});await a.wait(1.5);await a.run(()=>{state.v=17});await a.wait(2.5);ok('машина без вмятин на экране: ошибок нет, повреждения те же',!!(await hurt(a)).hurt&&await twins());
+  // Испорченное письмо и слишком большое.
+  await a.run(()=>{for(const c of links)for(const d of [null,{},{i:3,hurt:{v:1}},{i:3,hurt:{v:1,zones:[],hits:Array(9000).fill([1]),lost:[],spare:[]}}]){c.send([NET43,1,'car','host',1e6,0,d]);c.send([NET43,1,'run','host',1e6,0,d]);c.send([NET43,1,'хлам','host',1e6,0,d])}});await a.wait(.6);ok('испорченное письмо ничего не ломает',await twins());
+  const most=await a.run(()=>Math.max(...[...links].map(c=>c.sent.most)));ok('пакет езды одной машины не вырос',most<190,most+' знаков');
+  ok('ошибок на страницах нет',!a.errors.length&&!b.errors.length,[...a.errors,...b.errors].slice(0,3).join(' | '))
+ }catch(e){ok('игры дошли до конца',false,e.message)}finally{await a?.close();await b?.close();net.stop()}
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё прошло');process.exit(bad?1:0);

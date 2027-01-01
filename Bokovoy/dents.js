@@ -713,8 +713,8 @@ const waiting=auto=>{const L=looks.get(auto);return !L||L.shown||!L.past||!L.c.h
 const mend=(auto,k)=>looks.get(auto)?.mend(k)||0;
 // Машину убирают с экрана. Её металл остаётся: повреждения принадлежат самой машине.
 const release=auto=>looks.get(auto)?.release();
-// Готова ли копия машины к удару.
-const ready=auto=>!!looks.get(auto)?.linked;
+// Готова ли копия машины к удару. shown — видна ли она вместо целой.
+const ready=auto=>!!looks.get(auto)?.linked,shown=auto=>!!looks.get(auto)?.shown;
 // Готовая копия один раз рисуется вместо обычной машины: так её сетки уходят в видеокарту до удара.
 // Разницы не видно, пока машина цела. Если есть непоказанные удары, копию не трогаем: она мятая наполовину.
 function warm(auto){
@@ -737,7 +737,7 @@ function squeeze(L){
  if(!man)return;if(!g){man.position.set(0,0,0);man.rotation.set(0,0,0);return}
  man.rotation.set(-g.a*.55,0,g.a*.8*k);const hip=new T.Vector3(0,.72,0);man.position.copy(hip).sub(hip.clone().applyEuler(man.rotation)).add(hip.set(-k*side,-sit,0))
 }
-return{show,frame,release,ready,waiting,reveal,mend,warm,bonnet,duck,
+return{show,frame,release,ready,shown,waiting,reveal,mend,warm,bonnet,duck,
  // Для parts.js: шум для шейдеров и материал, который рисуется чуть дальше, чем лежит.
  kit:{GLSL,behind},
  // Без экрана, для проверок: заготовка модели и металл одной машины.
