@@ -1,8 +1,8 @@
 // Вид повреждений: кузов мнётся по списку ударов из carCrash.car().hits. Расчёт решает, где и насколько вдавлено,
 // здесь тот же удар показан на металле: складки, гармошка капота, ободранная краска. Сам файл ничего не решает и не помнит:
 // один и тот же список всегда даёт одну и ту же форму. Оси кузова как в carCrash: +X вправо, +Y вверх, −Z вперёд, метры.
-//   dents.show(auto,c,m,kit)  каждый кадр для машины на экране: auto — из car(), c — её повреждения, m — движение из motion(),
-//                             kit — мотор и балки под кузовом. Металл сам догоняет список c.hits
+//   dents.show(auto,c,m,kit,far)  каждый кадр для машины на экране: auto — из car(), c — её повреждения, m — движение из motion(),
+//                             kit — мотор и балки под кузовом, far — у машины друга: сколько до неё метров. Металл сам догоняет c.hits
 //   dents.frame(dt,now,calm,gpu)  раз в кадр: движение металла и подготовка в фоне, по нескольку миллисекунд
 //   dents.release(auto)       машину убирают
 //   dents.waiting(auto)       вмятины из сохранения: 1 — готовятся, это несколько секунд после запуска, пока видна целая машина;
@@ -524,7 +524,7 @@ class Look{
  // ready — копия собрана; linked — можно показывать; primed — все её шейдеры готовы, и салона, и крошки; busy — металл посчитан наполовину; quiet — удары из прошлого, показать сразу.
  // past — сколько ударов пришло из сохранения; veiled — они посчитаны, но на экране ещё целая машина, её подменит reveal().
  // rig — детали, стёкла и нутро, см. parts.js.
- constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,veiled:false,past:metals.has(c)?0:c.hits.length,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
+ constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,veiled:false,far:0,past:metals.has(c)?0:c.hits.length,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
  *prepare(){
   this.own.push(this.paint=worn(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
   yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true);if(this.metal.done.length===this.c.hits.length)this.rig.step(0,1,true)}
@@ -611,7 +611,7 @@ class Look{
   if(!this.quiet)this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
   if(deep){this.lean();if(!flow.on)this.ease(1);squeeze(this);yield;for(const a of this.tails){if(a.t.update(metal.fields)){this.pour(a.position,a.t.X);this.pour(a.normal,a.t.N)}yield}}
   // Новый удар ждать не даёт: он покажет машину сразу.
-  this.veiled=this.quiet&&!this.shown&&this.past>0&&this.c.hits.length<=this.past;if(!this.veiled)this.show(true);
+  this.veiled=!this.far&&this.quiet&&!this.shown&&this.past>0&&this.c.hits.length<=this.past;if(!this.veiled)this.show(true);
   if(this.quiet)this.rig.step(0,1,true);this.busy=this.quiet=false
  }
  sheet(q){const {K}=this.metal,a=this.skin[q];this.pour(a.position,K.P[q]);this.pour(a.normal,K.N[q]);this.pour(a.wear,K.wear[q]);this.pour(a.cave,K.cave[q])}
@@ -690,18 +690,20 @@ class Look{
 // Сколько миллисекунд кадра отдаётся работе: в пути и пока машина стоит. Когда на экране ждут новую вмятину, работа идёт,
 // пока кадру не исполнится HURRY: в кадре удара время нужно и расчёту. Что не успело, доделает следующий кадр.
 // WAIT — сразу после запуска, пока побитой машины в меню ещё не видно.
-const SPARE=4,IDLE=8,HURRY=30,WAIT=24;
-function show(auto,c,m=null,kit=null){
+// Машины друзей ждут своей очереди: сначала свои, потом побитые друзья от ближней к дальней, потом целые. Спешить стоит, только
+// когда друг ударился в двух шагах, ближе CLOSE метров: остальным хватает запаса, и восемь машин кадра не тормозят.
+const SPARE=4,IDLE=8,HURRY=30,WAIT=24,CLOSE=30,turnOf=L=>L.far&&L.far+(L.c.hits.length?0:1e4);
+function show(auto,c,m=null,kit=null,far=0){
  if(!CARS[c.i]||!auto.lamp||!sedanPacks[c.i])return;let L=looks.get(auto);
  if(L&&(L.c!==c||L.kit!==kit)){L.release();L=null}
  if(!L){looks.set(auto,L=new Look(auto,c,kit));
-  // Мятую машину перекрасили или сменили обвес: металл готов, новая копия нужна сразу.
-  if(metals.has(c))while(!L.ready)L.job.next()}
- L.m=m;L.follow()
+  // Мятую машину перекрасили или сменили обвес: металл готов, новая копия нужна сразу. Друг подождёт.
+  if(metals.has(c)&&!far)while(!L.ready)L.job.next()}
+ L.m=m;L.far=far;L.follow()
 }
 // now — начало кадра, calm — машина стоит: можно готовиться быстрее, gpu — сборка шейдеров игры (shaders03).
 function frame(dt,now,calm,gpu){
- const all=[...looks.values()],due=all.filter(L=>L.job&&L.c.hits.length),from=performance.now(),end=due.length?Math.max(now+HURRY,from+(calm&&due.some(L=>L.quiet)?WAIT:IDLE)):from+(calm?IDLE:SPARE);
+ const all=[...looks.values()].sort((a,b)=>turnOf(a)-turnOf(b)),due=all.filter(L=>L.job&&L.c.hits.length&&(!L.far||L.far<CLOSE&&L.linked&&!L.quiet)),from=performance.now(),end=due.length?Math.max(now+HURRY,from+(calm&&due.some(L=>L.quiet)?WAIT:IDLE)):from+(calm?IDLE:SPARE);
  for(const L of due.length?due:all)while(L.job&&performance.now()<end)if(L.job.next().done)L.job=null;
  for(const L of all)if(!L.primed)L.link(gpu,end);
  const able=!due.length&&drilled!==true&&all.find(L=>L.ready);if(able){drilled??=drill(able);while(drilled!==true&&performance.now()<end)if(drilled.next().done)drilled=true}

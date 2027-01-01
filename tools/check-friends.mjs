@@ -3,6 +3,7 @@
 // Ожидания — из плана аварий и docs/решения-аварии.md, а не из кода.
 import {createRequire} from 'node:module';
 const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),I=need('../Bokovoy/impact.js'),S=need('../Bokovoy/share.js');
+import {lobby} from './room.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(70)+' '+text);return good};
 let seed=7;const rnd=(a=0,b=1)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647);
 
@@ -115,5 +116,52 @@ console.log('\nПисьма');
  ok('испорченное и слишком длинное отброшено',!thrown&&all(b,new Map())===''&&performance.now()-t<100,thrown||junk.length+' видов порчи');
  ok('а целое принято',b.take('car','а',1,{i:0,hurt},0)&&b.take('run','а',1,wire(good),0)&&b.take('run','а',2,null,0));
  const extra={...hurt,hits:[...hurt.hits.map(h=>[...h,'лишнее'])],lost:[...hurt.lost,'крыло самолёта'],junk:'x'.repeat(1e6)};b.take('car','а',2,{i:0,hurt:extra,more:1},0);ok('лишнее дальше не уходит',same(b.get('car','а').data,{i:0,hurt}));
+}
+
+console.log('\nКомната: сетевой код игры, задержка 80–180 мс, письма приходят не по порядку');
+{
+ const L=lobby(rnd),host=L.player(true,0),one=L.player(false,3),two=L.player(false,0),all=[host,one,two],links=[L.join(host,one,'one'),L.join(host,two,'two')];
+ const idle=(sec,on=all)=>L.run(on,sec,(p,i,dt)=>p.networking(p.clock.now(),dt)),see=(p,id)=>p.guests.get(id)?.c,alike=()=>[[host,one,'one'],[host,two,'two'],[one,host,'host'],[one,two,'two'],[two,host,'host'],[two,one,'one']].every(([p,q,id])=>see(p,id)&&same(look(see(p,id)),look(q.c)));
+ const smash=(p,n=3,lo=40,hi=90)=>{for(let k=0;k<n;k++)C.hit(p.c,blow(lo,hi))},letters=()=>L.sent.filter(m=>m.text.split(',',3)[2]?.startsWith('"'));
+ all.forEach((p,i)=>{p.state.x=i*9});
+ idle(2);ok('целые машины целы у всех',alike());
+ let n=letters().length;idle(5);ok('пока ничего не меняется, писем нет',letters().length===n,n+' писем при встрече трёх игроков');
+ smash(host);idle(1);ok('хозяина ударили: у обоих гостей та же машина',alike()&&see(one,'host').hits.length===3);
+ ok('и слышен удар, и видно, что оторвалось',one.heard.length>0&&one.torn.length>0&&same(names(one.torn),names(two.torn)),'ударов '+one.heard.length+', событий '+one.torn.length);
+ smash(one);smash(two);idle(1);ok('гостей ударили: второй гость узнаёт через хозяина',alike()&&one.c.hits.length===3);
+ for(let k=0;k<12;k++){all.forEach(p=>smash(p,1,10,70));idle(.13)}idle(1);ok('удары один за другим у всех сразу',alike());
+ C.fitSpares(two.c);smash(two,1);idle(1);ok('докатка видна',alike());
+ const late=L.player(false,2);links.push(L.join(host,late,'late'));all.push(late);idle(1.5);
+ ok('зашедший позже видит всех побитыми, и всё это уже случилось',same(look(see(late,'host')),look(host.c))&&same(look(see(late,'one')),look(one.c))&&same(look(see(late,'two')),look(two.c))&&!late.torn.length&&!late.heard.length&&alike());
+ C.mend(one.c);idle(1);ok('ремонт виден всем',alike()&&!see(late,'one').hits.length&&!see(two,'one').lost.length);
+ host.seat(1);idle(1);ok('другая машина — другие повреждения',alike()&&see(one,'host').i===1&&!see(one,'host').hits.length);
+ host.seat(0);idle(1);ok('и снова прежняя, побитая',alike()&&see(one,'host').hits.length>3);
+ host.cfg.color='#225588';idle(1.5);ok('перекраска повреждений не трогает',alike()&&see(one,'host').hits.length>3);
+ // Авария: путь машины хозяина у остальных.
+ const c=C.car(0),m=C.motion(),W=C.world({height:BANK}),a=host.state;Object.assign(a,{x:3,z:40,v:130/3.6*.17,side:130/3.6*.98,yaw:.7});host.drive(m);let far=0,lean=0,seen=0;
+ L.run(all,7,(p,i,dt)=>{if(p===host)for(let e=0;e<2;e++)C.move(c,m,a,dt/2,W);p.networking(p.clock.now(),dt);
+  if(p===late&&m.run&&m.run.tau>.5){const g=late.guests.get('host').ride,q=g.pose;if(!q)return;seen++;far=Math.max(far,Math.hypot(g.x-a.x,q.y-m.pose.y,g.z-a.z));lean=Math.max(lean,Math.acos(Math.max(-1,q.up))*57.3)}});
+ ok('кувырок хозяина гость видит таким же',seen>100&&lean>75&&far<.4,'наклон '+lean.toFixed(0)+'°, не дальше '+(far*100).toFixed(0)+' см');
+ const last=L.player(false,5);links.push(L.join(host,last,'last'));all.push(last);idle(1);const q=last.guests.get('host').ride.pose;
+ ok('зашедший позже видит её лежащей',m.stage==='lying'&&!!q&&Math.abs(q.up-m.pose.up)<.01&&Math.hypot(q.x-a.x,q.y-m.pose.y,q.z-a.z)<.02);
+ host.drive(C.motion());Object.assign(a,{v:0,side:0,spin:0});idle(1);ok('хозяин нажал R — машина снова едет сама у всех',all.slice(1).every(p=>!p.guests.get('host').ride.pose));
+ // Езда и письма по отдельности.
+ const rides=L.sent.map(m=>JSON.parse(m.text)).filter(m=>m.length===5);
+ ok('пакеты езды не выросли',rides.length>1000&&rides.every(m=>m[4].every(r=>r.length===4&&r[3].length===21))&&Math.max(...L.sent.filter(m=>!letters().includes(m)).slice(-50).map(m=>m.text.length))<800,'самый большой '+Math.max(...L.sent.filter(m=>JSON.parse(m.text).length===5).map(m=>m.text.length))+' знаков на четыре машины');
+ ok('ни одно письмо не больше 16 КБ',letters().every(m=>new TextEncoder().encode(m.text).length<16e3),'самое большое '+(Math.max(...letters().map(m=>m.text.length))/1024).toFixed(1)+' КБ, всего '+letters().length);
+ // Испорченное посреди игры. Гость шлёт хозяину, хозяин — гостю.
+ const V=host.NET43,hurt=wire(C.pack(two.c)),junk=[[V,1,'car','x',1e6,0],[V,1,'car','x',1e6,0,null],[V,1,'car','x',1e6,0,{i:0,hurt:{...hurt,zones:[9]}}],[V,1,'car','x',1e6,0,{i:0,hurt:{...hurt,hits:Array(5000).fill(hurt.hits[0])}}],[V,1,'run','x',1e6,0,[1,2,3]],[V,1,'хлам','x',1e6,0,null],[V,1,'__proto__','x',1e6,0,null],
+  [V,NaN,'car','x',1e6,0,{i:0,hurt}],[V,1,'car','x',1e6,-5,{i:0,hurt}],[V,1,'car','x',1e6,1e9,{i:0,hurt}],[V,1,'car','x',-1,0,{i:0,hurt}],[V,1,'car','x','1',0,{i:0,hurt}]],was=JSON.stringify(see(host,'two'));let thrown='';
+ for(const [c] of links)for(const m of junk)try{c.on_data(m);c.on_data(wire(m))}catch(e){thrown||=e.message+' '+JSON.stringify(m).slice(0,60)}
+ for(const m of junk)for(const who of ['host','one','',5,null])try{links[1][1].on_data(wire(Object.assign([...m],{3:who})))}catch(e){thrown||=e.message}
+ idle(1);ok('испорченные письма отброшены, ошибок нет',!thrown&&JSON.stringify(see(host,'two'))===was&&alike(),thrown||junk.length+' видов порчи');
+ links[0][0].on_data([V,1,'car','two',1e6,0,{i:0,hurt:null}]);idle(.5);ok('гость говорит только за себя',see(host,'two').hits.length>3&&see(late,'two').hits.length>3);
+ // Одна из сторон ушла и вернулась.
+ links[2][0].on_close();host.links.delete(links[2][0]);links[2][0].open=links[2][1].open=false;late.leave();idle(6,[host,one,two,last]);ok('ушедшего у других нет',!host.guests.has('late')&&!one.guests.has('late')&&!late.guests.size);late.start(false,late.own);
+ L.join(host,late,'late2');idle(1.5);ok('вернувшийся снова видит всех',same(look(see(late,'host')),look(host.c))&&same(look(see(late,'two')),look(two.c))&&same(look(see(one,'late2')),look(late.c)));
+}
+{
+ const L=lobby(rnd),p=L.player(true),note=v=>{const [a]=L.join(p,L.player(false),'старый'+v);const n=p.notes.length;a.on_data([v,1,-1,0,[]]);a.on_data([v,1,-1,0,[]]);return p.notes.slice(n)};const old=note(p.NET43-1),fresh=note(p.NET43+1);
+ ok('со старой игрой понятно, кому обновиться, и сказано один раз',old.length===1&&fresh.length===1&&/У друга старая версия/.test(old[0])&&/Обнови/.test(fresh[0]),old[0]+' · '+fresh[0]);
 }
 console.log(bad?'\nНе прошло: '+bad:'\nВсё прошло');process.exit(bad?1:0);

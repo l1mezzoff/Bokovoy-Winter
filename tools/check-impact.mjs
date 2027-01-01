@@ -1,7 +1,7 @@
 // Проверка ударов, очков и сети без браузера. Запуск из корня репозитория: node tools/check-impact.mjs
-// Сеть проверяется на настоящих link(), receive() и networking() из game.js, вырезанных из файла.
-import fs from 'node:fs';import {createRequire} from 'node:module';
-const file=n=>new URL('../Bokovoy/'+n,import.meta.url),load=createRequire(import.meta.url),I=load('../Bokovoy/impact.js'),physics=load('../Bokovoy/drive.js'),game=fs.readFileSync(file('game.js'),'utf8');
+// Сеть проверяется на настоящих link(), receive() и networking() из game.js, см. room.mjs.
+import {createRequire} from 'node:module';import {lobby} from './room.mjs';
+const load=createRequire(import.meta.url),I=load('../Bokovoy/impact.js');
 const DT=1/120,deg=180/Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),f=(v,n=1)=>v.toFixed(n);
 let failed=0;const ok=(name,good,text)=>{if(!good)failed++;console.log((good?'  ок   ':'  БЕДА ')+name+': '+text)};
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -75,54 +75,38 @@ console.log('Очки: старая формула и новая на одном
 }
 
 console.log('Сеть: задержка 80 мс, разброс до 30 мс, каждый десятый пакет опаздывает ещё на 70 мс, 3 % теряется');
-const names=['clamp','pi','carImpact','carPhysics','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance','mcID','terrain46'];
-const source='let project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0;\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
- '\nreturn{state,guests,links,link,networking,receive,start(isHost,own){host=isHost;peer=own},live(on){active=on}}';
-const queue=[];let time=0;
-const later=(ms,go)=>queue.push({at:time+ms,go});
-const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};
- for(const [from,to] of [[a,b],[b,a]]){from.on=(e,go)=>from['on_'+e]=go;from.close=()=>{};from.send=msg=>{if(rnd()<.03)return;const s=JSON.stringify(msg);later(80+rnd()*30+(rnd()<.1?70:0),()=>to.on_data(JSON.parse(s)))}}
- return[a,b]};
-function player(isHost,car=0){
- const skew=rnd()*1e6,rate=1+(rnd()-.5)*1e-4,clock={now:()=>skew+time*rate},own={},state=fresh({steer:0});
- const cfg={color:'#f4f3ef',rim:0,lower:4,wing:0,kit:1,rimPaint:'',headColor:'#fff1d2',under:false,neon:'#25caff',right:0};
- const values=[clamp,Math.PI,I,physics,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false,root:{position:{}}}),()=>{},()=>{},{net(){}},()=>null,clock,5,()=>0];
- const p=new Function('state','save','cfg','auto',...names,source)(state,{index:car},()=>cfg,{headlights:false},...values);
- p.start(isHost,own);p.clock=clock;p.own=own;p.body=I.body(car);return p
-}
-const join=(host,guest,id)=>{const [a,b]=wire();a.peer=id;b.peer='bok4-room';host.link(a,host.own);guest.link(b,guest.own);a.on_open();b.on_open();return[a,b]};
+const L=lobby(rnd),{player,join,run,later,queue}=L;
 // Прежний приём: 18 мс между пакетами, потом догонка последней точки.
-const chaser=(from)=>{const o={x:0,z:0,yaw:0,then:-99,go:null};o.get=q=>{if(time-o.then<18)return;o.then=time;o.go=q};o.frame=dt=>{if(!o.go)return;const k=1-Math.exp(-dt*13);o.x+=(o.go.x-o.x)*k;o.z+=(o.go.z-o.z)*k;o.yaw+=(o.go.yaw-o.yaw)*k};return o};
+const chaser=(from)=>{const o={x:0,z:0,yaw:0,then:-99,go:null};o.get=q=>{if(L.time-o.then<18)return;o.then=L.time;o.go=q};o.frame=dt=>{if(!o.go)return;const k=1-Math.exp(-dt*13);o.x+=(o.go.x-o.x)*k;o.z+=(o.go.z-o.z)*k;o.yaw+=(o.go.yaw-o.yaw)*k};return o};
 // Занос на снегу: направление езды поворачивает боковое ускорение до 4,5 м/с², а нос уходит внутрь поворота до 35°.
 const slider=phase=>{let key=0,next=0,steer=0,beta=0,h=0;return(a,dt,t)=>{if(t>next){key=[-1,-.5,0,.6,1][Math.floor(rnd()*5)];next=t+.4+rnd()*2}
  steer+=clamp(key-steer,-dt*4,dt*4);const V=12+4*Math.sin(t*.5+phase),b=beta;beta+=(.6*steer-beta)*(1-Math.exp(-dt*3.5));const d=4.5*steer/V*dt;h+=d;
  a.steer=steer;a.yaw=h+beta;a.spin=(d+beta-b)/dt;a.v=V*Math.cos(beta);a.side=V*Math.sin(beta)}};
-const run=(all,seconds,tick)=>{const end=time+seconds*1000,due=all.map(()=>time+rnd()*16);let n=0;
- while(time<end){time++;for(let i=queue.length;i--;)if(queue[i].at<=time){const [q]=queue.splice(i,1);q.go()}
-  all.forEach((p,i)=>{if(time<due[i])return;due[i]+=1000/60;tick(p,i,1/60,n++)})}};
 {
  const host=player(true),one=player(false,1),two=player(false,2),all=[host,one,two];join(host,one,'one');join(host,two,'two');
- const drive=all.map((_,i)=>slider(i*2)),err={},add=(k,v,w)=>{(err[k]??=[]).push([v,w])},was=chaser(),begin=time;let sent=0;
+ const drive=all.map((_,i)=>slider(i*2)),err={},add=(k,v,w)=>{(err[k]??=[]).push([v,w])},was=chaser(),begin=L.time;let sent=0;
  run(all,60,(p,i,dt)=>{
-  const a=p.state;for(let k=0;k<2;k++){drive[i](a,dt/2,time/1000);a.x+=dt/2*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side);a.z+=dt/2*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side)}
+  const a=p.state;for(let k=0;k<2;k++){drive[i](a,dt/2,L.time/1000);a.x+=dt/2*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side);a.z+=dt/2*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side)}
   // Прежний путь того же пакета: хозяин → первый гость.
-  if(i===0&&time>sent){sent=time+50;const q={x:a.x,z:a.z,yaw:a.yaw};if(rnd()>.03)later(80+rnd()*30+(rnd()<.1?70:0),()=>was.get(q))}
+  if(i===0&&L.time>sent){sent=L.time+50;const q={x:a.x,z:a.z,yaw:a.yaw};if(rnd()>.03)later(80+rnd()*30+(rnd()<.1?70:0),()=>was.get(q))}
   if(i===1)was.frame(dt);
-  p.networking(p.clock.now(),dt);if(time-begin<5000)return;
+  p.networking(p.clock.now(),dt);if(L.time-begin<5000)return;
   const see=(name,g,q)=>{if(g)add(name,Math.hypot(g.x-q.x,g.z-q.z),Math.abs(Math.atan2(Math.sin(g.yaw-q.yaw),Math.cos(g.yaw-q.yaw)))*deg)};
   if(i===1){see('раньше: хозяин у гостя',was,host.state);see('теперь: хозяин у гостя',p.guests.get('host'),host.state);see('теперь: второй гость через хозяина',p.guests.get('two'),two.state)}
   if(i===0)see('теперь: гость у хозяина',p.guests.get('one'),one.state)
  });
  for(const [name,list] of Object.entries(err)){const e=list.map(v=>v[0]).sort((a,b)=>a-b),mean=e.reduce((a,b)=>a+b,0)/e.length,yaw=list.reduce((a,b)=>a+b[1],0)/list.length;
   ok(name,/раньше/.test(name)||mean<.35,'средняя ошибка '+f(mean,2)+' м, 95 % — '+f(e[Math.floor(e.length*.95)],2)+' м, угол '+f(yaw)+'°')}
- // Чужие и испорченные пакеты.
- const before=JSON.stringify([...host.guests.keys()]),row=host.guests.get('one').data,c=[...host.links][0];let thrown=0;
- const hit=(...v)=>{const q=[...row];for(let k=0;k<v.length;k+=2)q[v[k]]=v[k+1];return[43,1,-1,0,[['x',1e8,0,q]]]};
- const junk=[null,5,'text',{},[],row.slice(0,16),[['host',row.slice(0,16)]],[43],[43,1,2,3,null],[43,1,2,3,[null,[1],{}]],[43,'1',2,3,[]],[43,NaN,0,0,[]],[42,1,2,3,[]],
-  hit(0,1e9),hit(16,1e6),hit(17,-500),hit(18,99),hit(4,77),hit(19,2),hit(0,null),hit(2,'1'),[43,1,-1,0,[['x',1.5,0,row]]],[43,1,-1,0,[['x',5,-1e9,row]]],[43,1,-1,0,[['x',5,'0',row]]],[43,1,-1,0,Array(99).fill(['x',5,0,row])]];
- const x=host.guests.get('one').data[0];
- for(const m of junk)try{c.on_data(m)}catch(e){thrown++;console.log(e.message,JSON.stringify(m)?.slice(0,80))}
- ok('старые и испорченные пакеты',!thrown&&before===JSON.stringify([...host.guests.keys()])&&host.guests.get('one').data[0]===x,junk.length+' штук, ошибок '+thrown+', лишних машин нет')
+ // Чужие и испорченные пакеты. Каждый испорчен в одном месте, а версия у него нынешняя: иначе до проверки этого места дело бы не дошло.
+ const V=host.NET43,one26=()=>host.guests.get('one'),row=one26().data,c=[...host.links][0],ids=()=>JSON.stringify([...host.guests.keys()]),before=ids(),was26=one26().n;let thrown=0,taken=[];
+ const pack=(n,age,data)=>[V,1,-1,0,[['x',n,age,data]]],hit=(...v)=>{const q=[...row];for(let k=0;k<v.length;k+=2)q[v[k]]=v[k+1];return pack(1e8,0,q)};
+ const bad=[[0,1e9],[1,-1e9],[2,2e6],[4,77],[4,-1],[4,.5],[5,-1],[5,1e9],[6,6],[6,-1],[6,1.5],[7,12],[7,-1],[8,4],[8,-1],[8,.5],[12,-2],[12,1.5],[13,-1],[13,1e9],[14,-2],[14,1e9],[15,2],[16,1e6],[17,-500],[18,99],[19,2],[20,3],[20,-1]];
+ const junk=[null,5,'text',{},[],row.slice(0,16),[['host',row.slice(0,16)]],[V],[V,1,2,3,null],[V,1,2,3,[null,[1],{}]],[V,'1',2,3,[['x',1e8,0,row]]],[V,NaN,0,0,[['x',1e8,0,row]]],[V-1,1,2,3,[['x',1e8,0,row]]],[V+1,1,2,3,[['x',1e8,0,row]]],
+  ...bad.map(v=>hit(...v)),...row.flatMap((_,k)=>[hit(k,null),hit(k,'1'),hit(k,NaN)]),
+  pack(1.5,0,row),pack(-1,0,row),pack(2e9,0,row),pack('1',0,row),pack(1e8,-1e4,row),pack(1e8,1e9,row),pack(1e8,'0',row),pack(1e8,0,row.slice(1)),pack(1e8,0,[...row,0]),pack(1e8,0,{length:21}),[V,1,-1,0,[['x',1e8,0]]],[V,1,-1,0,Array(99).fill(['x',1e8,0,row])]];
+ for(const m of junk)try{c.on_data(m);if(one26().n!==was26)taken.push(JSON.stringify(m).slice(0,90))}catch(e){thrown++;console.log(e.message,JSON.stringify(m)?.slice(0,80))}
+ const clean=!taken.length&&ids()===before;c.on_data(hit());
+ ok('старые и испорченные пакеты',!thrown&&clean&&one26().n===1e8,junk.length+' штук, ошибок '+thrown+', принято '+taken.length+(taken[0]?': '+taken[0]:'')+', лишних машин нет, а целый такой же принят')
 }
 
 console.log('Машина в машину по сети');

@@ -513,14 +513,14 @@ function unpack(i,o){
 }
 
 // Друг прислал новые повреждения своей машины, o — из его pack(): c становится такой же. Возвращает, что случилось с прошлого раза:
-// {hits — новые удары списка, events — то же, что у hit()}, или null: данные испорчены, c прежняя. ride — как машина двигалась перед этим.
+// {hits — новые удары, с зоной и ступенью, events — то же, что у hit()}, или null: данные испорчены, c прежняя. ride — как машина двигалась перед этим.
 function renew(c,o,ride){
  const d=o===null?car(c.i):unpack(c.i,o);if(!d)return null;
  const old=c.hits,lost=new Set(c.lost),spare=c.spare,{loose}=parts(c),cracks=webs(strain(c)),known=new Map(old.map(h=>[h.seed,h]));
  // Прежний удар остаётся той же записью, а список по возможности — тем же списком: всё посчитанное по ним пересчитывать не надо.
  const hits=d.hits.map(h=>{const q=known.get(h.seed);return q&&q.depth===h.depth&&q.from===h.from?q:h}),fresh=hits.filter(h=>!known.has(h.seed)),events=[];
  if(old.every((h,k)=>h===hits[k])&&JSON.stringify(c.past)===JSON.stringify(d.past))old.push(...hits.slice(old.length));else c.hits=hits;
- Object.assign(c,{zones:d.zones,lost:d.lost,spare:d.spare,past:d.past});if(!fresh.length)return{hits:fresh,events};
+ Object.assign(c,{zones:d.zones,lost:d.lost,spare:d.spare,past:d.past});if(!fresh.length)return{hits:[],events};
  const D=dataOf(c.i),s=strain(c),now=parts(c).loose,gone=k=>c.lost.includes(k)&&!lost.has(k),told=new Set();
  // Виноват ближний к детали удар.
  const cause=p=>fresh.reduce((a,h)=>{const d=hyp(h.p[0]-p[0],h.p[1]-p[1],h.p[2]-p[2])+(h.depth?0:9);return d<a[0]?[d,h]:a},[99,fresh[0]])[1],tell=(what,k,q,more)=>{told.add(k);events.push(story(s,cause(q.at[0]),ride,what,k,q,more))};
@@ -528,7 +528,7 @@ function renew(c,o,ride){
  for(const [k,q] of Object.entries(D.glass))if(gone(k)&&!told.has(k))tell('broken',k,q);
  if(webs(s)>cracks+.07)events.push(cracked(s,fresh.at(-1)));
  CORNERS.forEach((k,n)=>{const was=spare.includes(k);if(gone(k)||was&&!c.spare.includes(k)){const [x,z]=WHEELS[c.i][AT[n][1]],h=cause([AT[n][0]*x,.3,z]);events.push(wheelLoss(c,k,h,h,ride,was))}});
- return{hits:fresh,events}
+ return{hits:fresh.map(h=>({...h,zone:zoneOf(h.dir),step:STEPS.filter(v=>h.speed*3.6>=v).length})),events}
 }
 
 // ---------- Езда после удара ----------
@@ -1233,12 +1233,14 @@ function stick(i,a,dt,W,pile){
 // Поза машины, которая стоит на снегу: поворот и центр масс.
 function level(B,a,W,e=rest(B,a,W)){const M=mat(quat(a.yaw,e.pitch,e.roll)),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],e.y+o[1],a.z+o[2]]}}
 function furrow(i,a,W,pile){const B=hull(i);if(!B)return null;const {M,p}=level(B,a,W);return mark(B,pile,W.piles.press,M,p)}
+const flown=(B,a,{y,q})=>{const M=mat(q),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],y+o[1],a.z+o[2]]}};
 // Машина, которую ведёт другой компьютер, проехала из was в a. Возвращает, насколько куча её подняла и наклонила, и dug.
-function trail(i,a,W,was){
+// pose — {y,q}, если её ведёт запись удара: тогда куча мнётся кузовом в этой позе.
+function trail(i,a,W,was,pose){
  const B=hull(i),pile=W.piles&&W.piles.near(a.x,a.z,4.5);if(!B||!pile)return null;
  // Быстрая проходит за кадр полметра и больше, вмятина должна остаться сплошной. Издалека она не проехала, а появилась.
  const far=hyp(a.x-was.x,a.z-was.z),n=far>6?1:Math.max(1,Math.ceil(far/.25));let dug=null;
- for(let k=n;k--;){const q={x:a.x+(was.x-a.x)*k/n,z:a.z+(was.z-a.z)*k/n,yaw:a.yaw},{M,p}=level(B,q,W,stand(B,q,W)),d=mark(B,pile,W.piles.press,M,p);if(d)dug={...d,v:d.v+(dug?dug.v:0)}}
+ for(let k=n;k--;){const q={x:a.x+(was.x-a.x)*k/n,z:a.z+(was.z-a.z)*k/n,yaw:a.yaw},{M,p}=pose?flown(B,q,pose):level(B,q,W,stand(B,q,W)),d=mark(B,pile,W.piles.press,M,p);if(d)dug={...d,v:d.v+(dug?dug.v:0)}}
  return{...stand(B,a,W,(x,z)=>W.wheelH(x,z)-W.bare(x,z)),dug}
 }
 // ---------- Подбросило, авария, лежит ----------

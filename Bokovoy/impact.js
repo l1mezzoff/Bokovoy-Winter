@@ -172,12 +172,13 @@ function lag(){
 // Между пакетами она едет прямо, а крутится как крутилась: на снегу направление езды меняется медленно.
 // Продлевать путь дугой хуже: на змейке при задержке 80 мс ошибка 0,53 м вместо 0,11 м.
 // q — {x,z,yaw,v,side,spin}, at — когда это было по моим часам, live — сидит ли хозяин за рулём.
+// o.lead — reel() из share.js: пока машину друга ведёт запись удара, путь берётся оттуда. o.pose — её поза в записи или null.
 function track(i){
- const o=Object.assign(body(i),{apart:false,last:0}),{im,ii}=o;
- let q=null,at=0,ex=0,ez=0,ey=0,bx=0,bz=0,bw=0,kx=0,kz=0,kw=0,hold=-1e4;
+ const o=Object.assign(body(i),{apart:false,last:0,live:false,lead:null,pose:null}),{im,ii}=o;
+ let q=null,led=false,at=0,ex=0,ez=0,ey=0,bx=0,bz=0,bw=0,kx=0,kz=0,kw=0,hold=-1e4;
  const guess=now=>{const t=clamp((now-at)/1000,0,.35);return{x:q.x+t*q.vx,z:q.z+t*q.vz,yaw:q.yaw+t*q.spin}};
  o.put=(next,when,live,now)=>{
-  const old=q&&{...guess(now),vx:bx,vz:bz},s=Math.sin(next.yaw),c=Math.cos(next.yaw);q={...next,vx:c*next.side-s*next.v,vz:-c*next.v-s*next.side};at=when;o.last=now;o.im=live?im:0;o.ii=live?ii:0;
+  const old=q&&!led&&{...guess(now),vx:bx,vz:bz},s=Math.sin(next.yaw),c=Math.cos(next.yaw);q={...next,vx:c*next.side-s*next.v,vz:-c*next.v-s*next.side};at=when;o.last=now;o.live=live;o.im=live?im:0;o.ii=live?ii:0;if(led)return;
   const g=guess(now);
   if(old){ex+=old.x-g.x;ez+=old.z-g.z;ey=turnTo(ey+old.yaw-g.yaw)}
   if(!old||Math.hypot(ex,ez)>6){ex=ez=ey=kx=kz=kw=0;o.apart=false;Object.assign(o,g)}
@@ -191,8 +192,11 @@ function track(i){
   const x=o.vx-bx-kx,z=o.vz-bz-kz,w=o.w-bw-kw;
   // move() толкнул эту машину: четверть секунды верим удару, потом данным хозяина, даже если толкают дальше.
   if(Math.hypot(x,z)+Math.abs(w)>.05){if(now>hold+500)hold=now+250;if(now<hold){kx+=x;kz+=z;kw+=w}}
+  const s=o.pose=o.lead?o.lead.pose(now):null;
+  // Запись началась, сменилась или кончилась: к новому пути машина подходит плавно, с того места, где её видно.
+  if(s?s.cut||!led:led){const g=s||guess(now);led=!!s;ex=o.x-g.x;ez=o.z-g.z;ey=turnTo(o.yaw-g.yaw);if(Math.hypot(ex,ez)>6){ex=ez=ey=kx=kz=kw=0;o.apart=false}}
   if(now<hold){ex+=kx*dt;ez+=kz*dt;ey+=kw*dt}else{const k=Math.exp(-dt*10);ex*=k;ez*=k;ey*=k;kx*=k;kz*=k;kw*=k}
-  const g=guess(now),on=now-at<350;bx=on?q.vx:0;bz=on?q.vz:0;bw=on?q.spin:0;
+  const g=s||guess(now),on=now-at<350;bx=s?s.vx:on?q.vx:0;bz=s?s.vz:on?q.vz:0;bw=s?s.w:on?q.spin:0;
   o.x=g.x+ex;o.z=g.z+ez;o.yaw=g.yaw+ey;o.vx=bx+kx;o.vz=bz+kz;o.w=bw+kw
  };
  return o
