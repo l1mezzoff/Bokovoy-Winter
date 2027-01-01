@@ -15,13 +15,15 @@ const lonely=()=>{
  }
 };
 // Едет sec секунд и на каждом кадре записывает, что видно на экране и что решил расчёт. speed — тронуться вместе с записью.
+// Время — игры: её кадр не длиннее 0,06 с, и на занятом компьютере по часам машина доезжала до дерева к концу записи.
 const record=(sec,speed)=>new Promise(done=>{
  if(speed)state.v=speed;
- const log=[],from=performance.now(),front=V(),rear=V();window.told??=[];told.length=0;
- const look=()=>{
+ let t=0,was;const log=[],front=V(),rear=V();window.told??=[];told.length=0;
+ const look=now=>{
+  t+=Math.min(.06,(now-(was??now))/1000);was=now;
   auto.root.updateMatrixWorld();front.set(0,.1,-2).applyMatrix4(auto.root.matrixWorld);rear.set(0,.1,2).applyMatrix4(auto.root.matrixWorld);
-  log.push({t:(performance.now()-from)/1000,x:state.x,z:state.z,yaw:state.yaw,v:state.v,run:!!moves.run,lying:moves.lying,nose:front.y-.1,tail:rear.y-.1,at:auto.root.position.x-state.x,sway:moves.sway.p,chain,snowH,wheels:auto.wheels.map(w=>w.mount.position.y),cam:cam.quaternion.toArray(),pose:auto.root.quaternion.toArray()});
-  if(performance.now()-from<sec*1000)requestAnimationFrame(look);else done({log,zones:carDamage().zones})
+  log.push({t,x:state.x,z:state.z,yaw:state.yaw,v:state.v,run:!!moves.run,lying:moves.lying,nose:front.y-.1,tail:rear.y-.1,at:auto.root.position.x-state.x,sway:moves.sway.p,chain,snowH,wheels:auto.wheels.map(w=>w.mount.position.y),cam:cam.quaternion.toArray(),pose:auto.root.quaternion.toArray()});
+  if(t<sec)requestAnimationFrame(look);else done({log,zones:carDamage().zones})
  };
  requestAnimationFrame(look)
 });

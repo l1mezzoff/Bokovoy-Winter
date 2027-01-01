@@ -35,6 +35,23 @@ const CARS={0:{
   1:{tent:.16,wave:1,facet:.125},2:{tent:.16,wave:1,facet:.125},3:{tent:.14,wave:.9,facet:.13},4:{tent:.14,wave:.9,facet:.13},
   '5a':{facet:.15},'5b':{facet:.15},'6a':{facet:.15},'6b':{facet:.15},14:{hold:.02,facet:.12},15:{hold:.02,facet:.115}},
  cut:{nose:-1.735,doors:.262}
+},1:{
+ // Chaser: капот длиннее и уходит вниз по носу, поэтому ломается чаще и мельче, а крылья до середины носа не доходят.
+ sheets:{
+  0:{hold:.05,tent:.14,wave:.4,facet:.13,fine:.045},16:{hold:.012,tent:.35,wave:1,facet:.125},13:{hold:.01,tent:.35,wave:.9,facet:.13},
+  1:{tent:.2,wave:.8,facet:.11},2:{tent:.2,wave:.8,facet:.11},3:{tent:.12,wave:1,facet:.14},4:{tent:.12,wave:1,facet:.14},
+  '5a':{hold:.015,tent:.16,wave:.7,facet:.11},'5b':{hold:.015,tent:.16,wave:.7,facet:.11},'6a':{hold:.015,tent:.16,wave:.7,facet:.11},'6b':{hold:.015,tent:.16,wave:.7,facet:.11},14:{hold:.02,facet:.14},15:{hold:.03,facet:.1}},
+ cut:{nose:-9,doors:.275},
+ // Задний номер у него на крышке багажника.
+ parts:{plateR:{panel:13,near:['13'],cut:.05}}
+},6:{
+ // Supra: алюминиевый капот складывается крупными гранями, крылья и двери из прочной стали почти не идут гармошкой.
+ sheets:{
+  0:{hold:.13,tent:.03,wave:.08,facet:.2,fine:.045},16:{hold:.004,tent:1,wave:.12,facet:.21},13:{hold:.012,tent:.45,wave:.2,facet:.17},
+  1:{hold:.04,tent:.1,wave:.55,facet:.15},2:{hold:.04,tent:.1,wave:.55,facet:.15},3:{hold:.04,tent:.1,wave:.6,facet:.16},4:{hold:.04,tent:.1,wave:.6,facet:.16},
+  '5a':{hold:.04,facet:.19},'6a':{hold:.04,facet:.19},14:{hold:.02,facet:.15},15:{hold:.02,facet:.14}},
+ // Дверь с каждой стороны одна.
+ cut:{nose:-9,doors:9}
 },3:{
  // ВАЗ-2107: передние крылья кончаются у фар, носа отдельно нет. Железо тонкое: капот сильнее встаёт домиком, крылья глубже идут гармошкой.
  sheets:{
@@ -313,7 +330,7 @@ function* build(i,{rows,bytes,unit=1e-4}){
  M.flat0=K.cave.map(a=>a);M.fix=yield* factory(M,K,rows,bytes,unit);
  M.base=new Skin(S);for(let q=0;q<M.parts.length;q++){M.base.part(q,null);yield}
  // Отделка панелей: чёрное, хром, стёкла, фонари. Что гнётся вместе с листом, что едет целым куском, что мнётся само.
- M.small=[];for(const q of small){const own=q.name[0]!=='m',near=own?[q.name]:soft[q.panel];M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:near?'bind':'rigid',cut:.07,near:near||['0',q.panel===11?'5a':'6a'],...!own&&way?.(q.panel,'paint')})})}
+ M.small=[];for(const q of small){const own=q.name[0]!=='m',near=own?[q.name]:soft[q.panel];M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:near?'bind':'rigid',cut:.07,near:near||['0',q.panel===11||q.panel===9?'5a':'6a'],...!own&&way?.(q.panel,'paint')})})}
  M.trim=[];const seen=new Set();
  for(const [p,k] of rows){if(k==='paint'||inner(p)||seen.has(p+k))continue;seen.add(p+k);
   let mode='rigid',near=sheetsOf(p),cut=.12;const under=p===0&&k==='black'?below:null;

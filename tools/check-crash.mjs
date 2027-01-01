@@ -415,6 +415,8 @@ console.log('\nТри состояния аварии');
  ok('подбросило, но не легла: сцены нет, руль вернулся',up.length>0&&up.every(r=>!r.stages.includes('crash')&&!r.m.run),up.length+' раз, наклон '+deg(up));
  ok('лежит — кто на боку или на крыше, едет — кто на колёсах',flip.every(r=>r.m.lying===(r.m.pose.up<.85)&&!!r.m.run===r.m.lying),'легли '+flip.filter(r=>r.m.lying).length+', встали '+flip.filter(r=>!r.m.lying).length);
  ok('удар на 90 км/ч — сразу авария, на 45 — без сцены',name(tree(90))==='едет → crash → едет'&&name(tree(45))==='едет → loose → едет',name(tree(90))+'; '+name(tree(45)));
+ // Порог у всех один: 60 км/ч у самого дерева. До дерева машина доезжает медленнее, чем ехала, и у каждой эта потеря своя.
+ {const at=(i,kmh)=>{const o=TREE(),{hl,off}=I.bodies[i];return slide(i,{kmh,x:0,z:o.z+o.r+hl-off+.05,solids:[o],height:()=>0,sec:1}).stages.includes('crash')},odd=NAMES.filter((_,i)=>at(i,58)||!at(i,62));ok('сцена у всех машин начинается с 60 км/ч у дерева',!odd.length,odd.join(', ')||'на 58 нет, на 62 есть')}
  // Лежащая машина никуда не ползёт и ждёт. Когда её переставят на дорогу, всё начинается заново, повреждения остаются.
  const r=flip.find(r=>r.m.lying),{c,m,a}=r,w=C.world({height:VAL}),x=a.x,z=a.z,was=JSON.stringify(c);for(let k=0;k<1200;k++)C.move(c,m,a,DT,w);
  ok('лежит и ждёт сколько угодно',m.stage==='lying'&&Math.hypot(a.x-x,a.z-z)<.02&&a.v===0);

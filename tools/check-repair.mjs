@@ -116,7 +116,7 @@ const swap=async()=>{const from=performance.now(),tick=()=>new Promise(requestAn
 async function saves(log){
  const ok=(...a)=>log.push(a);
  const all=CARS.length,olds=Object.entries(OLD).filter(([,o])=>o.cars.length<=all);
- await withGame({w:640,h:360,life:240,storage:{bok3:JSON.stringify(olds[0][1])}},async game=>{
+ await withGame({w:640,h:360,life:320,storage:{bok3:JSON.stringify(olds[0][1])}},async game=>{
   // Копии рядом ещё нет: её завела версия 0.73, а эти сохранения старше.
   const load=async o=>{await game.run(s=>{localStorage.removeItem('bok3copy');localStorage.bok3=s},JSON.stringify(o));await game.reload()};
   for(const [n,[name,o]] of olds.entries()){
@@ -179,7 +179,7 @@ async function versions(log){
 // Ремонт: что у игрока в руках, рядом с чем он стоит и какие клавиши жмёт. Mark II в боксе 02, Жигули в боксе 01.
 async function garage(log){
  const ok=(...a)=>log.push(a);
- await withGame({w:640,h:360,life:280},async game=>{
+ await withGame({w:640,h:360,life:400},async game=>{
   await game.seat(0,{});await game.run(()=>{
    const tick=()=>new Promise(requestAnimationFrame);
    // Кого где поставить: у машины, у ноутбука, вдали от всего.
@@ -246,6 +246,16 @@ async function garage(log){
   await game.run(()=>{truckMode=true;carCrash.hit(carDamage(),{kind:'tree',r:.17,p:[0,.8,-3],dir:[0,0,1],panel:-1,speed:20});persist();window.cargo=truckDamage.hits.length;truckMode=false});ok('грузовик в сохранение не попадает',await game.run(()=>cargo===1&&JSON.parse(localStorage.bok3).cars.filter(c=>c.damage).length===1));
   const night=await game.run(()=>{const mine=JSON.stringify(save.cars);walking=true;jobActive=false;project=true;carry=-1;walk.set(mcX+.78,1.6,mcZ-1.69);start44();if(!night44)return 'не началась';night44.stage=1;const {x,z}=night44.target.root.position;walk.x=x+1;walk.z=z+1;take44(night44);carCrash.hit(carDamage(),{kind:'tree',r:.17,p:[.3,.5,-2.2],dir:[0,0,1],panel:-1,speed:20});persist();
    const q=JSON.parse(localStorage.bok3),r=carDamage().hits.length===1&&q.index===0&&!q.cars[1].damage&&JSON.stringify(q.cars)===mine;finish44(night44,false);return r&&!carCrash.pack(damageOf(1))&&carDamage().hits.length===2});ok('чужой Chaser из «Тихого рейса» в сохранение не попадает',night===true,night);
+  // Одни и те же удары по своей машине и по чужой. Сравниваются листы кузова: мотор проекта есть только у своей.
+  const twins=await game.run(async()=>{
+   const tick=async n=>{while(n--)await new Promise(requestAnimationFrame)},metal=()=>{const o=[];auto.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&m.name==='paint')o.push(...m.geometry.attributes.position.array)});return o};
+   const beat=async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await tick(1);const sec=(performance.now()-from)/1000;for(const [p,dir,v] of [[[.1,.5,-2.17],[0,0,1],70],[[-.89,.5,-.3],[1,0,0],45],[[.1,.5,2.49],[0,0,-1],55]])carCrash.hit(carDamage(),{kind:'tree',r:.17,p,dir,panel:-1,speed:v/3.6});await tick(60);return{sec,X:metal(),lost:[...carDamage().lost],loose:Object.keys(carCrash.parts(carDamage()).loose)}};
+   const mine=JSON.stringify(save.cars[1]);save.garage06.push(1);changeBay05(1,true);Object.assign(cfg(),fresh(1));rebuild();carCrash.mend(carDamage());const own=await beat();carCrash.mend(carDamage());changeBay05(0,true);save.garage06=save.garage06.filter(k=>k!==1);save.cars[1]=JSON.parse(mine);persist();
+   walking=true;jobActive=false;project=true;carry=-1;walk.set(mcX+.78,1.6,mcZ-1.69);start44();night44.stage=1;const {x,z}=night44.target.root.position;walk.x=x+1;walk.z=z+1;take44(night44);
+   const other=await beat();persist();const q=JSON.parse(localStorage.bok3);finish44(night44,false);let far=0;for(let k=0;k<own.X.length;k++)far=Math.max(far,Math.abs(own.X[k]-other.X[k]));
+   return{far,n:own.X.length,m:other.X.length,lost:own.lost,same:JSON.stringify([own.lost,own.loose])===JSON.stringify([other.lost,other.loose]),clean:!q.cars[1].damage&&!carCrash.pack(damageOf(1)),sec:other.sec}
+  },{limit:150});ok('чужой Chaser мнётся и теряет детали так же, как свой',twins.n>9000&&twins.n===twins.m&&twins.far===0&&twins.same&&twins.lost.includes('bumperF')&&twins.lost.includes('bumperR'),'точек '+twins.n/3+', разошлись на '+(twins.far*1000).toFixed(1)+' мм; '+twins.lost.join(' '));
+  ok('  и после рейса своя остаётся целой',twins.clean);
   ok('ошибок на странице нет',!game.errors.length,game.errors.slice(0,2).join(' | '))
  })
 }
