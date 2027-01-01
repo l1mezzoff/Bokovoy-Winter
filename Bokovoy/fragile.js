@@ -18,6 +18,8 @@
 //   У сдвинутого целым — turn, на сколько он повернулся, и x, z, yaw — откуда поехал. Они же есть у рассыпавшегося, если до
 //   этого его сдвинули. У тяжёлого ещё snow — сколько секунд назад, куда и с какой скоростью с него слетел снег.
 // У высокого — фонаря и столба линии — way всегда 0, а v и bend значат другое, см. раздел «Высокое».
+// У дерева way тоже 0. bend больше 0 — держится за корень и лежит, 0 — сломалось и падает стержнем. Твёрдым оно не остаётся ни там,
+// ни там, см. раздел «Деревья».
 // Номер предмета — номер его твёрдого (firm в game.js), одинаковый на всех компьютерах. Он не зависит от настроек и сохранения.
 //
 // Как это устроено. Мелочь слита в большие сетки, и целой она там и остаётся: ни лишних предметов, ни лишней прорисовки.
@@ -47,7 +49,9 @@
 // 8. Тяжёлое, которое удар сдвигает, но не отбрасывает, — mass, from и grip в KINDS, твёрдое с hw и hl, снег на нём — части.
 //    Сквозь едущее машина не проходит: удар считается по массам, см. «Тяжёлое» здесь и «Тяжёлое едет» в crash.js. Такое
 //    проверяют tools/check-shove.mjs и, в самой игре, tools/check-snowcars.mjs.
-// 9. Строка в THINGS из tools/check-fragile.mjs. Там же проверяется, что номера одинаковые, а упавшее не висит и не в стене.
+// 9. Деревья: вид по радиусу ствола даёт fragile.tree(r), толще 20 см — null, такое дерево не добавлять. limp в KINDS — ниже какой
+//    скорости ствол не ломается, а ложится под машину.
+// 10. Строка в THINGS из tools/check-fragile.mjs. Там же проверяется, что номера одинаковые, а упавшее не висит и не в стене.
 'use strict';
 const fragile=(()=>{
 const {boxBox,boxRound,glide}=typeof module==='object'?require('./impact.js'):carImpact;
@@ -101,8 +105,9 @@ function launch(o,h,a,now,body,spot){
  const k=KINDS[o.kind],s=Math.sin(a.yaw),c=Math.cos(a.yaw),X=h.p[0]*c+h.p[2]*s,Z=h.p[2]*c-h.p[0]*s;
  let vx=c*a.side-s*a.v+a.spin*Z,vz=-c*a.v-s*a.side-a.spin*X,V=hyp(vx,vz);
  if(V<.5){V=.5;vx=-(h.dir[0]*c+h.dir[2]*s)*V;vz=-(h.dir[2]*c-h.dir[0]*s)*V}
- if(k.top!==undefined)return felled(o,h.broke,-h.dir[0]*c-h.dir[2]*s,h.dir[0]*s-h.dir[2]*c,vx,vz,X,Z,now,body);
+ if(k.top!==undefined&&!k.limp)return felled(o,h.broke,-h.dir[0]*c-h.dir[2]*s,h.dir[0]*s-h.dir[2]*c,vx,vz,X,Z,now,body);
  const id=o.solid.id,round=x=>Math.round(x*1e3)/1e3,n=[-vz/V,vx/V],wide=body.hw*Math.abs(c*n[0]-s*n[1])+body.hl*Math.abs(s*n[0]+c*n[1])+Math.abs(body.off||0);
+ if(k.limp)return timber(o,h.broke,vx,vz,X*n[0]+Z*n[1],wide,now);
  const {x:ox,z:oz,yaw=0}=spot||o.solid,from=spot&&{x:round(ox),z:round(oz),yaw:round(yaw)};
  if(h.broke*3.6<k.slide){
   // Поехал: и по ходу машины, и прочь от задетого места. Удар в край его разворачивает.
@@ -164,6 +169,7 @@ const lift=(pts,q)=>{const m=grid(q);let y=0;for(const p of pts)y=Math.max(y,-(m
 function pose(o,r,t,shape,ground){
  const {x,z}=o,[cx,cy,cz]=shape.c,dx=Math.cos(r.dir),dz=Math.sin(r.dir);t=Math.max(0,t);
  if(o.track&&r.bend<=0)return tower(o,r,t,shape,ground);
+ if(r.bend&&KINDS[o.kind].limp)return laid(o,r,t,shape,ground);
  if(r.bend){
   // Согнутый держится за землю, бампер кладёт его под себя.
   const a=holds(o,r)?r.bend*(1-Math.exp(-6*t)*Math.cos(11*t)):Math.min(r.bend,Math.atan(r.v*t/.45)),q=around(dz,0,-dx,a),m=grid(q),X=cx-x,Z=cz-z;
@@ -204,10 +210,12 @@ function tie(p,x,y,z,size){const a=p[0]-x,b=p[1]-y,c=p[2]-z,l=Math.sqrt(a*a+b*b+
 // Низ и верх стержня — две точки, расстояние между ними не меняется. Крепкие стены и крыши он не протыкает.
 // Отдаёт кадры падения по одному, 60 в секунду: считать всё сразу дорого для кадра, в котором машина ударилась.
 function* topple(o,r,near){
- const k=KINDS[o.kind],low=o.cut||0,high=o.hang?o.hang[0][1]:o.solid.top,L=high-low,dx=Math.cos(r.dir),dz=Math.sin(r.dir),truck=r.bend<0,dt=1/HZ/SUB;
- const kick=truck&&o.hang?1.5:1,top=truck&&!o.hang?1.1:k.top,P=[[o.x,low,o.z],[o.x,high,o.z]],v=[[dx*r.v*kick,.5+.05*r.v,dz*r.v*kick],[dx*r.v*top,0,dz*r.v*top]],floor=[.1,k.tip];
- const walls=near(o.x,o.z,L+r.v).filter(b=>b.hw&&!b.breaks&&b.id>0).map(b=>({...b,s:Math.sin(b.yaw||0),c:Math.cos(b.yaw||0),far:hyp(b.hw,b.hl)+.2}));
+ const k=KINDS[o.kind],low=o.cut||0,high=o.hang?o.hang[0][1]:o.solid.top,L=high-low,dx=Math.cos(r.dir),dz=Math.sin(r.dir),truck=r.bend<0,dt=1/HZ/SUB,brake=k.limp?digs(r.v):9;
+ const kick=truck&&o.hang?1.5:1,top=truck&&!o.hang?1.1:k.top,P=[[o.x,low,o.z],[o.x,high,o.z]],v=[[dx*r.v*kick,k.hop??.5+.05*r.v,dz*r.v*kick],[dx*r.v*top,0,dz*r.v*top]],floor=[.1,k.tip];
+ const all=near(o.x,o.z,L+r.v),walls=all.filter(b=>b.hw&&!b.breaks&&b.id>0).map(b=>({...b,s:Math.sin(b.yaw||0),c:Math.cos(b.yaw||0),far:hyp(b.hw,b.hl)+.2}));
  // Проводов к соседу несколько, считать хватит одного. С двух сторон верх они держат крепко и на повороте линии.
+ // Падающее дерево огибает крепкие стволы.
+ const trunks=k.limp?all.filter(b=>b.r&&!b.breaks):[];
  const ropes=[];for(const h of o.hang||[])if(ropes.every(e=>hyp(e[0]-h[0],e[2]-h[2])>5))ropes.push(h);
  const grip=ropes.length>1&&(ropes[0][0]-o.x)*(ropes[1][0]-o.x)+(ropes[0][2]-o.z)*(ropes[1][2]-o.z)<0?2.3:0;
  let q=[0,0,0,1],was=[0,1,0],calm=0;
@@ -223,11 +231,15 @@ function* topple(o,r,near){
    // Провод не тянется, но и не толкает.
    if(o.hang)B[1]=Math.min(B[1],high+.3);
    for(const [x,y,z,rope] of ropes)tie(B,x,y,z,rope);if(grip)tie(B,o.x,high,o.z,grip);
-   for(const b of beside)for(let s=0;s<=1;s+=.2){
+   for(const b of beside)for(let s=0;s<=1;s+=k.limp?.1:.2){
     const p=between(A,B,s);if(p[1]>b.top)continue;
     const X=p[0]-b.x,Z=p[2]-b.z,x=X*b.c-Z*b.s,z=X*b.s+Z*b.c,ex=b.hw+.1-Math.abs(x),ez=b.hl+.1-Math.abs(z),ey=b.top-p[1];if(ex<0||ez<0)continue;
     const g=x<0?-1:1,h=z<0?-1:1,to=ey<ex&&ey<ez?[0,ey,0]:ex<ez?[ex*g*b.c,0,-ex*g*b.s]:[ez*h*b.s,0,ez*h*b.c],w=(1-s)**2+s**2;
     for(let i=0;i<3;i++){A[i]+=to[i]*(1-s)/w;B[i]+=to[i]*s/w}
+   }
+   for(const b of trunks){
+    const x=B[0]-A[0],z=B[2]-A[2],s=clamp(((b.x-A[0])*x+(b.z-A[2])*z)/(x*x+z*z+.01),0,1),X=A[0]+x*s-b.x,Z=A[2]+z*s-b.z,l=hyp(X,Z),e=b.r+o.solid.r-l;if(e<=0||A[1]+(B[1]-A[1])*s>b.top)continue;
+    const [i,j]=l>1e-3?[X/l,Z/l]:[-dz,dx],w=(1-s)**2+s**2;for(const [p,q] of [[A,(1-s)*e/w],[B,s*e/w]]){p[0]+=i*q;p[2]+=j*q}
    }
    P.forEach((p,e)=>p[1]=Math.max(p[1],floor[e]*Math.min(1,t*4)))
   }
@@ -235,7 +247,7 @@ function* topple(o,r,near){
   P.forEach((p,e)=>{for(let i=0;i<3;i++)v[e][i]=(p[i]-old[e][i])/dt;if(p[1]<floor[e]+.01&&old[e][1]-p[1]>2*dt)slam=o.hang?.35:.6});
   P.forEach((p,e)=>{
    // В снегу он скользит недалеко, удар о него гасит полёт. Провода не дают закинуть низ выше верха.
-   const down=p[1]<floor[e]+.01,flat=hyp(v[e][0],v[e][2]),drag=down?Math.max(0,1-9*dt/Math.max(flat,1e-6)):1;
+   const down=p[1]<floor[e]+.01,flat=hyp(v[e][0],v[e][2]),drag=down?Math.max(0,1-brake*dt/Math.max(flat,1e-6)):1;
    const air=slam*(1-dt*((o.hang?!e&&v[0][1]>0?.3+14*clamp(1.6-up*2.6,0,1):.5:t>.25?.1+(truck?.15:.05)*len3(v[e]):.1)+(o.hang||Math.abs(up)<.2?Math.max(0,t-3)*4:0)));
    v[e][0]*=drag*air;v[e][2]*=drag*air;v[e][1]*=air;fast=Math.max(fast,len3(v[e]))
   });
@@ -253,7 +265,7 @@ function tower(o,r,t,shape,ground){
  const n=Math.hypot(...q),w=line();q=times(arc(u,w),q.map(v=>v/n));
  // Лёжа плафон ложится на бок, а перекладина — вдоль снега, а не втыкается в него.
  const lies=clamp((Math.sqrt(Math.max(0,1-w[1]*w[1]))-.75)*5,0,1);
- if(lies){
+ if(lies&&!k.limp){
   const m=grid(q),s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0),turn=([x,z])=>{const a=[m[0]*x+m[2]*z,m[3]*x+m[5]*z,m[6]*x+m[8]*z],by=w[2]*a[0]-w[0]*a[2];let f=Math.atan2(-a[1],by);if(f>Math.PI/2)f-=Math.PI;if(f<-Math.PI/2)f+=Math.PI;return f};
   let f=turn([c,-s]);if(o.kind==='lamp'){const g=turn([s,c]);if(Math.abs(g)<Math.abs(f))f=g}
   q=times(around(...w,f*lies),q)
@@ -276,6 +288,45 @@ function cable(a,b,size,n,ground){
  const l=len3(a.map((v,i)=>b[i]-v)),sag=Math.sqrt(Math.max(0,3*l*(size-l)/8)),out=[];
  for(let i=0;i<n;i++)for(const u of [i/n,(i+1)/n]){const p=between(a,b,u);p[1]-=4*u*(1-u)*sag;if(u&&u<1)p[1]=Math.max(p[1],ground(p[0],p[2])+.04);out.push(...p)}
  return out
+}
+
+// ---------- Деревья ----------
+// Вид — по толщине ствола: до 10, 10–15 и 15–20 см. Толще 20 см дерево не ломается ничем, поэтому вида у него нет: tree() вернёт null.
+// Медленнее limp, км/ч, ствол держится за корень и ложится под машину, по ходу удара: bend больше 0, но дерево уже не твёрдое.
+// Быстрее — ломается над снегом, на высоте cut: низ летит перед машиной и уходит вбок от неё, а вершина падает вперёд.
+// hop — с какой скоростью сломанный низ подскакивает, м/с.
+Object.assign(KINDS,{
+ tree10:{loss:[[30,1],[90,1]],by:.5,turn:.3,from:5,limp:1e9},
+ tree15:{loss:[[30,4],[90,4]],by:.5,turn:.3,from:10,limp:35,top:.9,tip:.2,hop:.5,cut:.25},
+ tree20:{loss:[[50,8.5],[90,9.4]],by:.3,turn:.3,from:50,limp:1,top:.9,tip:.25,hop:.5,cut:.35}
+});
+// Как сильно сломанный низ тормозит о снег, м/с²: он зарывается, поэтому и с большой скорости едет метров десять.
+const digs=v=>Math.max(60,v*v/16);
+const tree=r=>r<=.05?'tree10':r<=.075?'tree15':r<=.1?'tree20':null;
+// Удар по дереву: V — скорость поперёк ствола, vx и vz — скорость задетого места машины, e — на сколько оно вбок от её середины,
+// wide — на сколько машина торчит в стороны.
+function timber(o,V,vx,vz,e,wide,now){
+ const k=KINDS[o.kind],S=hyp(vx,vz),round=x=>Math.round(x*1e3)/1e3,id=o.solid.id;
+ if(V*3.6<k.limp)return{id,at:now,dir:round(Math.atan2(vz,vx)),way:0,v:round(Math.max(1,S)),bend:1.54};
+ // Пока сломанный низ не затормозил и машина его не догнала, он должен уйти вбок дальше её борта.
+ const side=e<0?-1:1,u=1.25*S+1,out=side*Math.min(.8*u,(wide+o.solid.r+.35-e*side)*digs(u)/(2*(u-S))),x=vx/S*u-vz/S*out,z=vz/S*u+vx/S*out;
+ return{id,at:now,dir:round(Math.atan2(z,x)),way:0,v:round(hyp(x,z)),bend:0}
+}
+// Лечь стволом сквозь крепкое дерево или в дом нельзя: ложится чуть в сторону, а если некуда — прислоняется вершиной.
+function aside(o,r,near){
+ const {x,z,solid:{r:R,top:L}}=o,list=near(x,z,L).filter(b=>!b.breaks),free=a=>{
+  const dx=Math.cos(a),dz=Math.sin(a);
+  for(let d=.3;d<L;d+=.2)if(list.some(b=>{const X=x+dx*d-b.x,Z=z+dz*d-b.z;if(b.r)return hyp(X,Z)<b.r+R+.02;const s=Math.sin(b.yaw||0),c=Math.cos(b.yaw||0);return Math.abs(X*c-Z*s)<b.hw+R&&Math.abs(X*s+Z*c)<b.hl+R}))return d-.2;
+  return L
+ };
+ let best=free(r.dir),dir=r.dir;for(const e of [.1,-.1,.2,-.2,.3,-.3,.45,-.45,.6,-.6]){if(best===L)break;const d=free(r.dir+e);if(d>best){best=d;dir=r.dir+e}}
+ return{...r,dir:Math.round(dir*1e3)/1e3,bend:Math.round(Math.min(r.bend,Math.asin(best/L))*1e3)/1e3}
+}
+// Держится за корень: бампер кладёт ствол под себя, верх ложится на снег там, где он сейчас.
+function laid(o,r,t,shape,ground){
+ const {x,z,solid:{top:L}}=o,dx=Math.cos(r.dir),dz=Math.sin(r.dir),y=ground(x,z),up=Math.max(...[.5,1].map(k=>(ground(x+dx*L*k,z+dz*L*k)+.12-y)/(L*k)));
+ const end=Math.min(r.bend,Math.PI/2-Math.atan(up)),a=Math.min(end,Math.atan((r.v*t+2*t*t)/.45)),q=around(dz,0,-dx,a),m=grid(q),[X,Y,Z]=[shape.c[0]-x,shape.c[1]-y,shape.c[2]-z];
+ return{p:[x+m[0]*X+m[1]*Y+m[2]*Z,y+m[3]*X+m[4]*Y+m[5]*Z,z+m[6]*X+m[7]*Y+m[8]*Z],q,done:a>=end}
 }
 
 // Рассыпался: у каждой части своё падение. Всё берётся из общей записи и номера части, поэтому у всех игроков одинаково.
@@ -460,7 +511,7 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
    // Прежнее твёрдое, которое теперь стоит по частям: участок забора из пролётов.
    for(const old of new Set(all.map(o=>o.solid.whole)))if(old)take(old);
    for(const o of all){
-    const {solid}=o;if(!solid.id){number(solid);stand(solid)}solid.mass=KINDS[o.kind].mass;solid.breaks=(v,m,rest,at)=>solid.mass?at?shunt(o,v,{...at,m},near,mound):null:o.jam&&!(o.bits&&v>CRUSH)?null:yields(o.kind,v,m,rest||o.spot?.vx!==undefined||loose(o));items.set(solid.id,o);
+    const {solid}=o;o.cut??=KINDS[o.kind].cut;if(!solid.id){number(solid);stand(solid)}solid.mass=KINDS[o.kind].mass;solid.breaks=(v,m,rest,at)=>solid.mass?at?shunt(o,v,{...at,m},near,mound):null:o.jam&&!(o.bits&&v>CRUSH)?null:yields(o.kind,v,m,rest||o.spot?.vx!==undefined||loose(o));items.set(solid.id,o);
     if(solid.row){if(!rows.has(solid.row))rows.set(solid.row,[]);rows.get(solid.row).push(o)}
    }
    for(const root of roots)root.traverse(mesh=>{const {part,pieces}=mesh.userData;if(part)part.pieces.push({mesh});else for(const {item,from,count} of pieces||[])item.pieces.push({mesh,from,count})});
@@ -470,13 +521,14 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
    const o=items.get(h.id);if(!o||down.has(h.id)&&!o.spot&&!holds(o,down.get(h.id)))return null;
    // Куда поехало тяжёлое, уже посчитал сам удар.
    if(h.push!==undefined){if(!h.push)return null;o.mine=true;return w.put({...h.push,at:now})}
-   const r=launch(o,h,a,now,body,o.spot);o.shape??=shapeOf(o);
+   let r=launch(o,h,a,now,body,o.spot);o.shape??=shapeOf(o);
    if(r.turn!==undefined){
     const k=room(o,r,near),round=x=>Math.round(x*1e3)/1e3;
     // Ехать некуда: быстрый удар раздавит лавку о стену, а от медленного или без частей предмет сам теперь как стена.
     o.jam=r.way*k<.25;if(o.jam&&o.bits&&r.v>CRUSH){o.jam=false;return w.put(launch(o,{...h,broke:99},a,now,body,o.spot))}
     r.way=round(r.way*k);r.turn=round(r.turn*k)
    }
+   else if(r.bend&&KINDS[o.kind].limp)r=aside(o,r,near);
    else if(r.bend)r.bend=KINDS[o.kind].broad?reach(o,r):r.bend;
    else if(r.way&&!KINDS[o.kind].bits)r.way=path(o,r,near);
    return w.put(r)
@@ -518,7 +570,7 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
     // Снег под лежащим примяли колёсами или он виден теперь вблизи, где его высота точнее.
     if(o.still&&(o.spot||!KINDS[o.kind].bits)){const P=o.spot?stood(o,o.spot,height):pose(o,r,1e9,o.shape,height);if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}}
     if(now-r.at<LIFE||seen(o.x,o.z,o.solid.top)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
-    if(o.track){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
+    if(o.track||KINDS[o.kind].limp){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
     if(o.spot){if(seen(o.spot.x,o.spot.z))continue;take(o.spot);o.spot=null;o.jam=false}
     if(o.bare){const spans=new Map();for(const b of o.bits||[])for(const q of b.pieces)move(q,null,null,spans);send(spans);o.bare=false}
     show(o,null);down.delete(id);o.back();moved(o)
@@ -527,6 +579,6 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
  };
  return w
 }
-return{KINDS,LIFE,yields,launch,path,pose,place,cable,world}
+return{KINDS,LIFE,tree,yields,launch,path,pose,place,cable,world}
 })();
 if(typeof module==='object')module.exports=fragile;
