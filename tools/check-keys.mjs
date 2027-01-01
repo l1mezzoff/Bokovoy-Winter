@@ -95,11 +95,12 @@ await withGame({w:960,h:540},async game=>{
  {
   const row=()=>game.run(()=>[...document.querySelectorAll('button')].find(b=>b.offsetParent&&b.dataset.k==='scene')?.textContent);
   const flip=async()=>{await game.run("pause('cog')");await game.wait(.1);const was=await row();await game.run(()=>[...document.querySelectorAll('button')].find(b=>b.dataset.k==='scene').click());const now=await row();await game.run('play()');return[was,now]};
-  const on=await crash(2.7),[was,then]=await flip();
+  // Оба раза кузов целый: битый мнётся и отскакивает уже иначе.
+  const mend=()=>game.run('carCrash.mend(carDamage());0');await mend();const on=await crash(2.7),[was,then]=await flip();
   ok('«Сцена аварии» есть в «Настройках» и по умолчанию включена',was==='Сцена аварииВключена'&&then==='Сцена аварииВыключена',was+' → '+then);
-  await crash(0);const log=await game.run('watch(2.7)',{limit:30}),off=log.at(-1);
+  await mend();await crash(0);const log=await game.run('watch(2.7)',{limit:30}),off=log.at(-1);
   ok('без сцены камера обычная, время тоже',log.every(q=>!q.on&&!q.shot&&q.rate===1&&q.view===0&&q.ahead<-.7&&q.hud>.9),'до машины '+Math.min(...log.map(q=>q.far)).toFixed(1)+'–'+Math.max(...log.map(q=>q.far)).toFixed(1)+' м');
-  ok('  а удар и повреждения те же',off.zones===on.zones&&Math.hypot(off.x-on.x,off.z-on.z)<.4,Math.hypot(off.x-on.x,off.z-on.z).toFixed(2)+' м между местами, '+off.zones);
+  ok('  а удар и повреждения те же',off.zones===on.zones&&Math.hypot(off.x-on.x,off.z-on.z)<.4,Math.hypot(off.x-on.x,off.z-on.z).toFixed(2)+' м между местами, '+(off.zones===on.zones?off.zones:on.zones+' и '+off.zones));
   await game.reload();await game.run(tools);await game.seat(0);const again=await crash(.6);
   ok('  выбор сохраняется',!again.on&&await game.run('gameMenu.scene')===false&&await game.run("localStorage.getItem('bokScene')")==='0');
   await flip();ok('  и включается обратно со следующей аварии',(await crash(.6)).shot)
