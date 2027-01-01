@@ -364,7 +364,7 @@ function frame(dt,now){
  const panTo=(x,z)=>{const dx=x-ear.x,dz=z-ear.z,d=Math.hypot(dx,dz);return d<.3?0:lim((dx*m[0]+dz*m[2])/d,-1)*Math.min(.85,d/6)};
 
  // Мотор. Пешком слышен мотор стоящей машины.
- const kind=truckMode?'diesel':kindOf(save.index),k=KIND[kind],away=walking?Math.hypot(walk.x-s.x,walk.z-s.z):0;
+ const kind=saltRun?kindOf(3):truckMode?'diesel':kindOf(save.index),k=KIND[kind],away=walking?Math.hypot(walk.x-s.x,walk.z-s.z):0;
  if(engine?.kind!==kind){engine?.end();engine=voice(kind,g.tap);k.body.forEach(([f,q,db],i)=>{const b=g.body[i];to(b.frequency,f,.03);to(b.Q,q,.03);to(b.gain,db,.03)})}
  const gas=still||walking||!motor?0:s.gas??+(held.KeyW||held.ArrowUp||0),crank=cranking>0;
  if(crank&&!wasCrank&&!still)shot(sound('starter'),g.motor,.42);
@@ -381,7 +381,7 @@ function frame(dt,now){
  to(g.airF.frequency,420+revs*.2+500*load,.05);to(g.air.gain,motor?k.air*.2*(.05+load)*(.12+n)**1.2:0,.05);
  const top=typeof rideCar==='function'?rideCar().limit:7700;to(g.chop.gain,kind!=='diesel'&&!walking&&revs>top-170&&load>.4?.4:0,.012);
  // Турбина раскручивается с опозданием. Газ бросили — лишнее давление уходит со свистом.
- const size=truckMode?3:cfg().turbo|0,want=size?lim(load*1.5)*lim((revs-2300)/2900):0;
+ const size=saltRun?saltSpec.turbo:truckMode?3:cfg().turbo|0,want=size?lim(load*1.5)*lim((revs-2300)/2900):0;
  boost=near(boost,want,1-Math.exp(-dt*(want>boost?3.6-.75*size:2.4)));gasTop=Math.max(gas,gasTop-dt*3.5);
  to(g.turbine.frequency,2500+4600*boost-350*size,.06);to(g.rush.frequency,2500+4600*boost-350*size,.06);to(g.whistle.gain,size?boost**1.5*(.004+.004*size):0,.06);
  if(size&&gasTop-gas>.35&&!(held.KeyW||held.ArrowUp)&&boost>.3&&now-lastDump>450){lastDump=now;shot(sound('dump')[size-1],g.motor,(.07+.05*size)*boost,rnd(1.06,.95));boost*=.35;gasTop=gas}
@@ -459,13 +459,47 @@ function frame(dt,now){
 }
 // Вызывается только из действий игрока: без них браузер не даёт включить звук.
 function start(){
- if(audio){if(audio.state==='suspended')audio.resume();return}
- audio=new AudioContext();build();plugs.forEach(wire);
+ if(audio){wakeSound();return}
+ audio=new AudioContext();build();plugs.forEach(wire);wakeSound();
  // Остальные заготовки делаются по одной между кадрами.
  const later=['snow','floor','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
 }
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
-document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
+function wakeSound(){
+ if(!audio||document.hidden)return;
+ if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
+ if(G.out.gain.aim===0)to(G.out.gain,1,.05)
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){wakeSound();return}
+ if(audio)to(G.out.gain,0,.05);
+ player.pause()
+});
+addEventListener('focus',wakeSound);
+addEventListener('pageshow',wakeSound);
+addEventListener('pointerdown',wakeSound,true);
+addEventListener('keydown',wakeSound,true);
 addEventListener('blur',()=>{if(audio)for(const b of [G.motor,G.tyres,G.radio,G.others,...plugs.map(p=>p.out)])to(b.gain,0,.05);player.pause()});
-return{start,frame,plug,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
+// Короткая проба в меню. Основной канал мотора на паузе отключён.
+let previewUntil=0;
+function testMotor(button){
+ if(performance.now()<previewUntil)return;
+ previewUntil=performance.now()+2400;
+ const level=gameMenu.motorVolume;
+ button.textContent=level?'Стартер и мотор…':'Мотор на нуле';
+ setTimeout(()=>button.textContent='Проверить звук',2400);
+ if(!level)return;
+ try{
+  start();
+  const bus=vol(.65*level,G.wallM),now=audio.currentTime;
+  shot(sound('starter'),bus,.42);
+  const src=audio.createBufferSource(),env=vol(0,bus);
+  src.buffer=sound('pops '+kindOf(save.index));src.loop=true;
+  src.playbackRate.setValueAtTime(.65,now+.65);src.playbackRate.linearRampToValueAtTime(1.45,now+1.6);
+  env.gain.setTargetAtTime(.42,now+.65,.08);env.gain.setTargetAtTime(0,now+1.8,.08);
+  src.connect(env);src.onended=()=>bus.disconnect();src.start(now+.65);src.stop(now+2.35);
+  setTimeout(()=>{if(audio.state!=='running')button.textContent='Звук приостановлен'},350)
+ }catch{button.textContent='Ошибка запуска звука'}
+}
+return{start,frame,plug,testMotor,deckKey,get panelOpen(){return !deck.hidden&&!tuner.hidden}}
 })();

@@ -4,7 +4,7 @@
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js'),S=load('../Bokovoy/heaps.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(66)+' '+text)};
-const DT=1/120,cars7=[0,1,2,3,4,5,6],R=Math.PI/180,span=l=>Math.min(...l).toFixed(1)+'–'+Math.max(...l).toFixed(1);
+const DT=1/120,cars7=[0,1,2,3,4,5,6,7],R=Math.PI/180,span=l=>Math.min(...l).toFixed(1)+'–'+Math.max(...l).toFixed(1);
 // Куча как в village.js: купол с неровностями. w и d — полуразмеры, flat — насколько плоский верх.
 const wave=(x,z)=>.5*Math.sin(1.31*x+.72*z)+.3*Math.sin(2.93*z-1.74*x+1.3)+.2*Math.sin(5.3*x+4.1*z+.6);
 function dome(x,z,w,d,h,flat=1.7,f=7){
@@ -62,7 +62,7 @@ console.log('\nКуда угодно, под любым углом и в зан�
 {
  let seed=5,n=0,over=0,up=0,sunk=0;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,stuck=[],broken=[];
  for(let k=0;k<260;k++){
-  const i=k%7,pile=Object.keys(PILES)[k%4],[w,d]=PILES[pile],o={pile,kmh:10+rnd()*140,slip:(rnd()-.5)*(rnd()<.5?20:180),path:(rnd()-.5)*160,x:(rnd()-.5)*Math.max(w,d)*2.6,from:14,sec:5},r=plow(i,o);if(r.dug<.02)continue;
+  const i=k%cars7.length,pile=Object.keys(PILES)[k%4],[w,d]=PILES[pile],o={pile,kmh:10+rnd()*140,slip:(rnd()-.5)*(rnd()<.5?20:180),path:(rnd()-.5)*160,x:(rnd()-.5)*Math.max(w,d)*2.6,from:14,sec:5},r=plow(i,o);if(r.dug<.02)continue;
   n++;if(r.lean>75)over++;if(r.row.some(q=>!Number.isFinite(q.x+q.z+q.yaw+q.y)))broken.push(o);
   let low=0,base=0;for(const q of r.row){if(q.e===null){base=0;continue}if(!base)base=low=q.e;low=Math.min(low,q.e);up=Math.max(up,(q.e-low)/base)}
   if(r.row.at(-1).y<-.05)sunk++;
@@ -89,7 +89,7 @@ console.log('\nВмятина');
 }
 console.log('\nГрузовик');
 {
- const r=[30,60].map(kmh=>plow(7,{kmh,sec:6})),v=r.map(r=>r.row.at(-1).V);ok('вязнет, но не бьётся, руль у игрока',r.every(r=>r.dug>1&&!r.hits.length&&r.row.every(q=>!q.run))&&v[0]<.3&&r[1].row.some(q=>q.V<45/3.6),'в снегу '+r.map(r=>(9-r.a.z).toFixed(1)+' м').join(', '))
+ const r=[30,60].map(kmh=>plow(I.TRUCK,{kmh,sec:6})),v=r.map(r=>r.row.at(-1).V);ok('вязнет, но не бьётся, руль у игрока',r.every(r=>r.dug>1&&!r.hits.length&&r.row.every(q=>!q.run))&&v[0]<.3&&r[1].row.some(q=>q.V<45/3.6),'в снегу '+r.map(r=>(9-r.a.z).toFixed(1)+' м').join(', '))
 }
 console.log('\nМашина друга');
 {
@@ -104,7 +104,7 @@ console.log('\nМашина друга');
 console.log('\nСколько это стоит');
 {
  // Кадр — два шага. Считается всё, пока машина в снегу, с просмотром вперёд. Лучший из трёх проходов: компьютер бывает занят.
- const pass=()=>{let ms=0,n=0,top=0;for(let k=0;k<21;k++){const H=S.world();H.add(dome(0,0,...PILES['площадь']));const c=C.car(k%7),m=C.motion(),w=C.world({piles:H}),a={x:k%3*2,z:9,yaw:0,v:(50+k*4)/3.6,side:0,spin:0};
+ const pass=()=>{let ms=0,n=0,top=0;for(let k=0;k<21;k++){const H=S.world();H.add(dome(0,0,...PILES['площадь']));const c=C.car(k%cars7.length),m=C.motion(),w=C.world({piles:H}),a={x:k%3*2,z:9,yaw:0,v:(50+k*4)/3.6,side:0,spin:0};
   for(let f=0;f<150;f++){const t=performance.now();C.move(c,m,a,DT,w);C.move(c,m,a,DT,w);const d=performance.now()-t;if(m.run){ms+=d;n++;top=Math.max(top,d)}}}return{mean:ms/n,top}};
  const best=[pass(),pass(),pass()].sort((a,b)=>a.mean-b.mean)[0];ok('в среднем не дороже 0,3 мс на кадр',best.mean<=.3,best.mean.toFixed(2)+' мс, самый долгий кадр '+best.top.toFixed(1)+' мс')
 }

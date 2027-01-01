@@ -3,7 +3,7 @@
 // То же в настоящей игре: node tools/check-knock.mjs. Новый вид предмета — новая строка в THINGS и, если нужно, свой раздел.
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js'),P=load('../Bokovoy/drive.js'),F=load('../Bokovoy/fragile.js');
-const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'],cars=[0,1,2,3,4,5,6,7];
+const NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20','Грузовик'],cars=I.bodies.map((_,i)=>i);
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(60)+text)};
 const DT=1/120,f=(x,n=1)=>x.toFixed(n);
 // Предмет: вид, радиус, высота. Потеря скорости, км/ч: не меньше и не больше.
@@ -33,19 +33,19 @@ function ride(w,i,{kmh,off=0,slip=0,sec=1.2,z=0,x=0}){
 
 console.log('Сколько скорости отнимает удар лбом');
 for(const [kind,name,,,lo,hi] of THINGS){
- const all=[30,60,90].map(kmh=>cars.map(i=>ride(one(kind),i,{kmh}))),light=all.flatMap(q=>q.slice(0,7));
- ok(name+': легковая теряет от '+lo+' до '+hi+' км/ч',light.every(r=>r.gone>=lo-1e-6&&r.gone<=hi),all.map(q=>f(Math.min(...q.slice(0,7).map(r=>r.gone)))+'–'+f(Math.max(...q.slice(0,7).map(r=>r.gone)))).join(', ')+' на 30, 60, 90');
- ok(name+': сбит с одного раза, машина едет дальше',all.flat().every(r=>r.hits.length===1&&r.hits[0].broke>0&&!r.run&&r.a.z<-8),'грузовик теряет до '+f(Math.max(...all.map(q=>q[7].gone)),2))
+ const all=[30,60,90].map(kmh=>cars.map(i=>ride(one(kind),i,{kmh}))),light=all.flatMap(q=>q.slice(0,-1));
+ ok(name+': легковая теряет от '+lo+' до '+hi+' км/ч',light.every(r=>r.gone>=lo-1e-6&&r.gone<=hi),all.map(q=>f(Math.min(...q.slice(0,-1).map(r=>r.gone)))+'–'+f(Math.max(...q.slice(0,-1).map(r=>r.gone)))).join(', ')+' на 30, 60, 90');
+ ok(name+': сбит с одного раза, машина едет дальше',all.flat().every(r=>r.hits.length===1&&r.hits[0].broke>0&&!r.run&&r.a.z<-8),'грузовик теряет до '+f(Math.max(...all.map(q=>q.at(-1).gone)),2))
 }
 
 console.log('\nЗанос, звук и авария смотрят на потерянную скорость');
 {
  // Те же удары, что сжигают занос о стену: порог в game.js — 3,5 м/с потери.
- const all=THINGS.flatMap(([kind])=>[60,90,130].flatMap(kmh=>[0,.7,-1.2].flatMap(slip=>cars.slice(0,7).map(i=>ride(one(kind),i,{kmh,slip,off:.4})))));
+ const all=THINGS.flatMap(([kind])=>[60,90,130].flatMap(kmh=>[0,.7,-1.2].flatMap(slip=>cars.slice(0,-1).map(i=>ride(one(kind),i,{kmh,slip,off:.4})))));
  ok('занос не сгорает: боком, носом, на любой скорости',all.every(r=>r.hits.length===1&&r.lost>0&&r.lost<1.5&&r.hard===0),'потеряно до '+f(Math.max(...all.map(r=>r.lost)),2)+' м/с');
  ok('аварии и вмятин нет',all.every(r=>r.hits[0].step===0&&r.hits[0].depth===0&&Object.values(r.c.zones).every(v=>!v)));
  ok('удар знает, на какой скорости сбит предмет',all.every(r=>r.hits[0].broke>r.hits[0].speed*2&&r.hits[0].id>100));
- const corner=THINGS.map(([kind,name,,,,hi])=>[name,hi,Math.max(...cars.slice(0,7).map(i=>ride(one(kind),i,{kmh:90,off:.75,sec:.35}).spin*57.3))]);
+ const corner=THINGS.map(([kind,name,,,,hi])=>[name,hi,Math.max(...cars.slice(0,-1).map(i=>ride(one(kind),i,{kmh:90,off:.75,sec:.35}).spin*57.3))]);
  ok('краем бампера: лёгкое машину не крутит, знак — чуть',corner.every(([,hi,w])=>w<(hi>1?16:3)),corner.map(([n,,w])=>n+' '+f(w)).join(', ')+' °/с');
  const wall={x:0,z:-6,hw:4,hl:.3,top:3,kind:'wall',id:7},hard=ride(town([wall]),0,{kmh:60});ok('о стену потеря прежняя, полная',hard.lost>16&&hard.hits[0].step>=3&&hard.hits[0].broke===undefined,f(hard.lost)+' м/с')
 }
@@ -54,14 +54,14 @@ console.log('\nПредмет во время удара и рядом с кре
 {
  // Дерево останавливает машину, столбики стоят перед ним и там, куда её развернёт.
  const tree=()=>({x:0,z:-9,r:.15,top:8,kind:'tree',id:1});let n=0,stuck=0,same=0;
- for(const i of cars.slice(0,7))for(const off of [0,.5,-.8]){
+ for(const i of cars.slice(0,-1))for(const off of [0,.5,-.8]){
   const w=town([tree()]);for(const [x,z] of [[.3,-7],[-.6,-7.4],[2.2,-7.5],[-2.2,-7.5],[2,-10],[-2,-10]])w.add('marker',{x,z,r:.06,top:1.15});w.start();
   const r=ride(w,i,{kmh:80,off,sec:2.5}),plain=ride(town([tree()]),i,{kmh:80,off,sec:2.5}),soft=r.hits.filter(h=>h.broke);n+=soft.length;
   if(soft.length!==new Set(soft.map(h=>h.id)).size||soft.length!==w.down.size)stuck++;
   if(r.hits.some(h=>h.id===1&&h.step===plain.hits.find(q=>q.id===1)?.step))same++
  }
  ok('каждый столбик сбит один раз, твёрдого на его месте нет',n>40&&!stuck,n+' сбито, ошибок '+stuck);
- ok('удар в дерево за ним остаётся ударом той же силы',same===21,same+' из 21')
+ ok('удар в дерево за ним остаётся ударом той же силы',same===(cars.length-1)*3,same+' из '+(cars.length-1)*3)
 }
 
 console.log('\nМедленно');
@@ -78,8 +78,8 @@ const shape=(kind,o)=>{const top=Math.max(...SHAPE[kind].map(b=>b[2])),s=Math.si
 const turn=([x,y,z,w],[a,b,c])=>{const p=2*(y*c-z*b),q=2*(z*a-x*c),r=2*(x*b-y*a);return[a+w*p+y*r-z*q,b+w*q+z*p-x*r,c+w*r+x*q-y*p]};
 {
  let through=0,under=0,high=0,late=0,flat=0,jump=0,n=0,way=[1e9,0];
- for(const [kind,,r] of THINGS)for(const kmh of [15,30,60,90,130])for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,7]){
-  if(i===7&&slip<-1)continue; // грузовик почти поперёк дороги не ездит
+ for(const [kind,,r] of THINGS)for(const kmh of [15,30,60,90,130])for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,I.TRUCK]){
+  if(i===I.TRUCK&&slip<-1)continue; // грузовик почти поперёк дороги не ездит
   const o={x:0,z:-6,yaw:.2,r,top:1},w=town(),item=w.add(kind,o);w.start();const car=ride(w,i,{kmh,off,slip,sec:3}),rec=[...w.down.values()][0];if(!rec)continue;
   n++;const S=shape(kind,o),B=I.bodies[i];let last=null,ended=0;
   for(const q of car.row){
@@ -147,7 +147,7 @@ console.log('\nФонари и столбы линии');
   const it=w.add(kind,solid);if(kind==='line'){it.cut=.9;it.hang=[-1,1].map(k=>[k*SPAN*Math.sin(along),8.81,-6+k*SPAN*Math.cos(along),ROPE])}w.start();return Object.assign(w,{it,solid})
  };
  const body=(kind,o)=>{const top=LONG[kind][0][2],low=LONG[kind][0][1],s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0),mid=(top+low)/2,pts=[];for(const [x,a,b,z] of LONG[kind])for(const i of [-x,x])for(const y of [a,b])for(const k of [-z,z])pts.push([i*c+k*s,y-mid,k*c-i*s]);return{c:[o.x,mid,o.z],pts}};
- const rec=w=>[...w.down.values()][0],cars7=cars.slice(0,7),NAME={lamp:'фонарь',line:'столб линии'};
+ const rec=w=>[...w.down.values()][0],cars7=cars.slice(0,-1),NAME={lamp:'фонарь',line:'столб линии'};
  for(const [kind,lo,hi] of [['lamp',15,20],['line',20,25]]){
   const all=[52,60,90,130].map(kmh=>cars7.map(i=>ride(tall(kind),i,{kmh,sec:1.2})));
   ok(NAME[kind]+': легковая теряет '+lo+'–'+hi+' км/ч',all.flat().every(r=>r.gone>=lo&&r.gone<=hi),all.map(q=>f(Math.min(...q.map(r=>r.gone)))+'–'+f(Math.max(...q.map(r=>r.gone)))).join(', ')+' на 52, 60, 90, 130');
@@ -165,8 +165,8 @@ console.log('\nФонари и столбы линии');
  const END=30,deep=(w,kind)=>Math.min(...see(w,kind,END).pts.map(p=>p[1]));
  for(const kind of ['lamp','line']){
   let through=0,n=0,under=0,jump=0,long=0,far=0,worst='';const [,low,high]=LONG[kind][0];
-  for(const kmh of [52,60,75,90,130])for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,7])for(const along of kind==='line'?[0,.4,1.57]:[0]){
-   if(i===7&&slip)continue; // грузовик боком не ездит
+  for(const kmh of [52,60,75,90,130])for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,I.TRUCK])for(const along of kind==='line'?[0,.4,1.57]:[0]){
+   if(i===I.TRUCK&&slip)continue; // грузовик боком не ездит
    const w=tall(kind,{along}),car=ride(w,i,{kmh,off,slip,sec:2.5}),r=rec(w);if(!r)continue;
    n++;const B=I.bodies[i],top=C.SHELL[i]?.top??3.4;let last=null;
    for(const q of car.row){
@@ -176,7 +176,7 @@ console.log('\nФонари и столбы линии');
      const p=now.spot([0,low+(high-low)*k/40,-6]),X=p[0]-q.x,Z=p[2]-q.z,x=X*c-Z*s,z=X*s+Z*c-B.off;
      if(last)jump=Math.max(jump,Math.hypot(...p.map((v,e)=>v-last[k][e]))/DT/(kmh/3.6+8));(now.row??=[]).push(p);
      // Капот ниже крыши. Лежащее машина переезжает.
-     if(t>.08&&p[1]>.45&&p[1]<(i<7&&z<-.6?.8:top)-.1&&Math.abs(x)<B.hw-.15&&Math.abs(z)<B.hl-.15){through++;worst||=[kmh,off,slip,i,along,f(t,2)].join(' ')}
+     if(t>.08&&p[1]>.45&&p[1]<(i<I.TRUCK&&z<-.6?.8:top)-.1&&Math.abs(x)<B.hw-.15&&Math.abs(z)<B.hl-.15){through++;worst||=[kmh,off,slip,i,along,f(t,2)].join(' ')}
     }
     last=now.row;under=Math.min(under,...now.pts.map(p=>p[1]))
    }
@@ -187,7 +187,7 @@ console.log('\nФонари и столбы линии');
   ok(NAME[kind]+': под снег не уходит',under>-.15,f(under*100)+' см')
  }
  {
-  const all=[52,58,64,70,76,82,88,94,100,106,112,118,124,130].flatMap(kmh=>[-.6,0,.4].flatMap(off=>[0,3,7].map(i=>{const w=tall('lamp');w.snow=.12;ride(w,i,{kmh,off});return w}))),end=all.map(w=>{const q=see(w,'lamp',END);return[q.spot([0,0,-6])[1]-.12,q.spot([0,7.6,-6])[1]-.12,Math.min(...q.pts.map(p=>p[1]))-.12]});
+  const all=[52,58,64,70,76,82,88,94,100,106,112,118,124,130].flatMap(kmh=>[-.6,0,.4].flatMap(off=>[0,3,I.TRUCK].map(i=>{const w=tall('lamp');w.snow=.12;ride(w,i,{kmh,off});return w}))),end=all.map(w=>{const q=see(w,'lamp',END);return[q.spot([0,0,-6])[1]-.12,q.spot([0,7.6,-6])[1]-.12,Math.min(...q.pts.map(p=>p[1]))-.12]});
   ok('фонарь лежит на снегу, а не висит',end.every(([a,b,low])=>a>0&&a<.25&&b>.2&&b<.5&&Math.abs(low)<.08),'низ '+f(Math.max(...end.map(e=>e[0]))*100)+' см, верх '+f(Math.max(...end.map(e=>e[1]))*100)+' см, самая нижняя точка '+f(Math.min(...end.map(e=>e[2]))*100)+' см');
   // Дом в 4 м за фонарём, стоит под углом.
   const house={x:0,z:-14,hw:9,hl:3.5,yaw:.3,top:5,kind:'wall',id:5};let inside=0,n=0;
@@ -195,7 +195,7 @@ console.log('\nФонари и столбы линии');
   ok('в дом фонарь не проваливается',!inside,'внутри '+inside+' точек из '+n)
  }
  {
-  const all=[52,75,110].flatMap(kmh=>[0,.5,1.57].flatMap(along=>[0,5,7].map(i=>{const w=tall('line',{along});ride(w,i,{kmh,off:.3});return w}))),end=all.map(w=>{const q=see(w,'line',END),top=q.spot([0,8.81,-6]),low=q.spot([0,.9,-6]);return{top:top[1],low:low[1],side:Math.hypot(low[0],low[2]+6),drift:Math.hypot(top[0],top[2]+6),rope:Math.max(...w.it.hang.map(([x,y,z,size])=>Math.hypot(top[0]-x,top[1]-y,top[2]-z)/size))}}),span=k=>f(Math.min(...end.map(e=>e[k])))+'–'+f(Math.max(...end.map(e=>e[k])));
+  const all=[52,75,110].flatMap(kmh=>[0,.5,1.57].flatMap(along=>[0,5,I.TRUCK].map(i=>{const w=tall('line',{along});ride(w,i,{kmh,off:.3});return w}))),end=all.map(w=>{const q=see(w,'line',END),top=q.spot([0,8.81,-6]),low=q.spot([0,.9,-6]);return{top:top[1],low:low[1],side:Math.hypot(low[0],low[2]+6),drift:Math.hypot(top[0],top[2]+6),rope:Math.max(...w.it.hang.map(([x,y,z,size])=>Math.hypot(top[0]-x,top[1]-y,top[2]-z)/size))}}),span=k=>f(Math.min(...end.map(e=>e[k])))+'–'+f(Math.max(...end.map(e=>e[k])));
   ok('столб линии: верх висит на проводах, ниже прежнего',end.every(e=>e.top>6&&e.top<8.5&&e.drift<2.5),span('top')+' м вместо 8.8');
   ok('низ сломан и упёрся в снег в стороне от пня',end.every(e=>e.low<.3&&e.side>1.5),'в '+span('side')+' м');
   ok('провода не вытянулись',end.every(e=>e.rope<1.003),f((Math.max(...end.map(e=>e.rope))-1)*100,2)+' %')
@@ -222,7 +222,7 @@ console.log('\nДеревья');
 {
  // Толщина ствола в сантиметрах, высота как у ели такой толщины. Вид по толщине выбирает сам расчёт.
  const wood=(cm,{more,x=0,z=-6}={})=>{const w=town(more),solid={x,z,r:cm/200,top:cm*.52,kind:'tree',id:60},kind=F.tree(solid.r);w.list.push(solid);w.it=kind?w.add(kind,solid):null;w.start();return Object.assign(w,{solid})};
- const cars7=cars.slice(0,7),rec=w=>[...w.down.values()][0],span=q=>f(Math.min(...q.map(r=>r.gone)))+'–'+f(Math.max(...q.map(r=>r.gone)));
+ const cars7=cars.slice(0,-1),rec=w=>[...w.down.values()][0],span=q=>f(Math.min(...q.map(r=>r.gone)))+'–'+f(Math.max(...q.map(r=>r.gone)));
  for(const [name,list,speeds,lo,hi] of [['до 10 см',[4,7,9.9],[15,30,60,90],.5,1.5],['10–15 см',[10.1,12,14.9],[30,60,90],3.2,4.8],['15–20 см',[15.1,18,19.9],[60,75,90],8,10]]){
   const all=speeds.map(kmh=>list.flatMap(cm=>cars7.map(i=>ride(wood(cm),i,{kmh,sec:Math.max(1.2,36/kmh)}))));
   ok(name+': легковая теряет '+lo+'–'+hi+' км/ч',all.flat().every(r=>r.gone>=lo&&r.gone<=hi),all.map(span).join(', ')+' на '+speeds.join(', '));
@@ -238,8 +238,8 @@ console.log('\nДеревья');
  const ground=w=>(x,z)=>w.hill?.(x,z)??0,trunk=(w,t)=>{const o=w.solid,S={c:[o.x,o.top/2,o.z],pts:[]},P=F.pose(w.it,rec(w),t,S,ground(w));return{done:P.done,at:y=>F.place(P,S.c,[o.x,y,o.z])}};
  for(const [name,cm,speeds] of [['до 10 см',7,[15,30,60,90,130]],['10–15 см',12,[15,30,45,60,90,130]],['15–20 см',18,[52,60,75,90,130]]]){
   const low=F.KINDS[F.tree(cm/200)].cut||0,h=cm*.52;let n=0,through=0,worst='',along=1,late=0,far=0,high=0,under=0,jump=0,park=1e9;
-  for(const kmh of speeds)for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,7]){
-   if(i===7&&slip)continue;
+  for(const kmh of speeds)for(const off of [-.8,-.3,0,.6])for(const slip of [0,.6,-1.3])for(const i of [0,3,5,I.TRUCK]){
+   if(i===I.TRUCK&&slip)continue;
    const w=wood(cm),car=ride(w,i,{kmh,off,slip,sec:3}),r=rec(w);if(!r)continue;n++;
    const B=I.bodies[i],top=C.SHELL[i]?.top??3.4,from=car.row.find(q=>q.t*1000>=r.at),next=car.row[car.row.indexOf(from)+1];let last=null,close=1e9;
    for(const q of car.row){
@@ -248,7 +248,7 @@ console.log('\nДеревья');
      const p=T.at(low+(h-low)*k/30),X=p[0]-q.x,Z=p[2]-q.z,x=X*c-Z*s,z=X*s+Z*c-B.off;now.push(p);
      if(last&&!r.bend)jump=Math.max(jump,Math.hypot(...p.map((v,e)=>v-last[k][e]))/DT/(kmh/3.6+8));
      // Лежащее и прижатое бампером машина переезжает.
-     if(t>.05&&p[1]>.5&&p[1]<(i<7&&z<-.6?.8:top)-.1&&Math.abs(x)<B.hw-.15&&Math.abs(z)<B.hl-.15){through++;worst||=[kmh,off,slip,i,f(t,2),f(p[1],2)].join(' ')}
+     if(t>.05&&p[1]>.5&&p[1]<(i<I.TRUCK&&z<-.6?.8:top)-.1&&Math.abs(x)<B.hw-.15&&Math.abs(z)<B.hl-.15){through++;worst||=[kmh,off,slip,i,f(t,2),f(p[1],2)].join(' ')}
      under=Math.min(under,p[1])
     }
     last=now
@@ -320,7 +320,7 @@ const paling=(n=5,at=-6,kind='fence')=>{const w=town();for(let k=0;k<n;k++)w.add
 console.log('\nЗабор');
 {
  // Где бы машина ни въехала: в середину пролёта, в столб между двумя, прямо или наискось.
- const all=[];for(const i of cars.slice(0,7))for(const kmh of [30,60,90,130])for(const off of [-1.6,-1.1,-.4,0,.8,1.6])for(const slip of [0,.35,-.7])all.push({i,kmh,off,slip,r:ride(paling(),i,{kmh,off,slip,sec:100/kmh})});
+ const all=[];for(const i of cars.slice(0,-1))for(const kmh of [30,60,90,130])for(const off of [-1.6,-1.1,-.4,0,.8,1.6])for(const slip of [0,.35,-.7])all.push({i,kmh,off,slip,r:ride(paling(),i,{kmh,off,slip,sec:100/kmh})});
  // Поперёк дороги машина длиннее пролёта: тогда падает и третий.
  const n=all.filter(q=>q.slip>=0).map(q=>q.r.w.down.size),wide=all.filter(q=>q.slip<0).map(q=>q.r.w.down.size),share=k=>Math.round(n.filter(v=>v===k).length/n.length*100)+' %';
  ok('удар носом роняет один-два пролёта из пяти, боком до трёх',n.filter(k=>k>2).length<=n.length*.05&&Math.max(...n,...wide)<=3,'один '+share(1)+', два '+share(2)+', три '+share(3));
@@ -329,7 +329,7 @@ console.log('\nЗабор');
 }
 console.log('\nСколько отнимает двор');
 for(const [kind,[name,o,want]] of Object.entries(YARD)){
- const got=[30,60,90].map(kmh=>cars.slice(0,7).flatMap(i=>[0,.6,1.6].map(off=>{const w=kind==='fence'?paling():(w=>(w.add(kind,{x:0,z:-6,...o}),w.start(),w))(town());return ride(w,i,{kmh,off:Math.min(off,(o.hw||o.r)+.5)}).gone*I.bodies[i].m/1300})));
+ const got=[30,60,90].map(kmh=>cars.slice(0,-1).flatMap(i=>[0,.6,1.6].map(off=>{const w=kind==='fence'?paling():(w=>(w.add(kind,{x:0,z:-6,...o}),w.start(),w))(town());return ride(w,i,{kmh,off:Math.min(off,(o.hw||o.r)+.5)}).gone*I.bodies[i].m/1300})));
  ok(name+': потеря как в таблице',got.every((q,k)=>q.every(v=>v>want[k]*.75&&v<want[k]*1.25)),got.map((q,k)=>want[k]+' → '+f(Math.min(...q))+'–'+f(Math.max(...q))).join(', '))
 }
 console.log('\nРассыпается');
@@ -410,7 +410,7 @@ console.log('\nЛавку сдвигает, и она остаётся твёр�
  // Лавка едет, а машину уже ведёт запись: рядом дерево. Координаты машины остаются числами.
  let q=11,lost=0,both=0;const rnd=(a,b)=>a+(b-a)*((q=q*16807%2147483647)/2147483647);
  for(let k=0;k<350;k++){
-  const i=k%7,V=rnd(20,115)/3.6,slip=rnd(0,1)<.5?rnd(-.3,.3):rnd(-1.6,1.6),a={x:rnd(-1.6,1.6),z:0,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0},w=town([{x:rnd(-1.5,1.5),z:-6-rnd(1.5,9),r:.2,top:8,kind:'tree',id:7}]),[item]=drawn(w,[['bench',{x:0,z:-6,...B,yaw:rnd(-1.5,1.5)}]]),c=C.car(i),m=C.motion(),W=C.world({solids:w.near});let seen=false;
+  const i=k%I.TRUCK,V=rnd(20,115)/3.6,slip=rnd(0,1)<.5?rnd(-.3,.3):rnd(-1.6,1.6),a={x:rnd(-1.6,1.6),z:0,yaw:slip,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0,steer:0},w=town([{x:rnd(-1.5,1.5),z:-6-rnd(1.5,9),r:.2,top:8,kind:'tree',id:7}]),[item]=drawn(w,[['bench',{x:0,z:-6,...B,yaw:rnd(-1.5,1.5)}]]),c=C.car(i),m=C.motion(),W=C.world({solids:w.near});let seen=false;
   for(let t=0;t<2&&Number.isFinite(a.x+a.z+a.yaw+a.v);t+=DT){for(const h of C.move(c,m,a,DT,W).hits)if(h.broke)w.knock(h,a,t*1000,I.bodies[i]);w.frame(t*1000);seen||=!!m.run&&!!item.spot}
   if(!Number.isFinite(a.x+a.z+a.yaw+a.v))lost++;if(seen)both++
  }

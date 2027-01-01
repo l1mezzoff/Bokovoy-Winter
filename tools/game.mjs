@@ -3,7 +3,7 @@
 //
 //   import {withGame} from './game.mjs';
 //   await withGame({},async game=>{
-//    await game.seat(0,{x:-300,z:-400,yaw:0,speed:60/3.6});   // за руль: 0–6 — номер из models в game.js, 'truck' — грузовик
+//    await game.seat(0,{x:-300,z:-400,yaw:0,speed:60/3.6});   // за руль: 0–7 — номер из models в game.js, 'truck' — грузовик, 'salt' — чужой ВАЗ с солью
 //    const at=await game.drive('KeyW KeyA',3);                // держит клавиши 3 секунды; вернёт x, z, yaw, v, side, kmh
 //    const n=await game.run(()=>solidsNear(state.x,state.z).length);    // код на странице: видны все переменные game.js
 //    await game.run(kmh=>{state.v=kmh/3.6},90);               // значения снаружи передавать так, замыкания не работают
@@ -83,7 +83,7 @@ function serve(dir,errors){
 }
 
 // Все детали всех машин стоят. Номеров больше, чем деталей: лишние игра пропускает.
-const ALL=JSON.stringify([...Array(2000).keys()]),BUILT=Object.fromEntries([0,1,3,4,5,6].map(i=>['bokAssembly06_'+i,ALL]).concat([['bokIrisRoad1',ALL]]));
+const ALL=JSON.stringify([...Array(2000).keys()]),BUILT=Object.fromEntries([0,1,3,4,5,6,7].map(i=>['bokAssembly06_'+i,ALL]).concat([['bokIrisRoad1',ALL]]));
 const VK={Space:32,Escape:27,Enter:13,Tab:9,ShiftLeft:16,ControlLeft:17,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40};
 const vk=code=>VK[code]||code.replace(/^(Key|Digit)/,'').charCodeAt(0),list=keys=>(keys||'').split(' ').filter(Boolean);
 
@@ -149,9 +149,9 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
    await hold(keys);const at=await run('driven',{limit:sec+60});await hold('');return at
   };
   const seat=(car=0,at={})=>run((car,{speed=0,...at})=>{
-   const truck=car==='truck';
+   const salt=car==='salt',truck=salt||car==='truck';
    if(jobActive)end10(false);
-   if(truck){enterGarage();if(typeof dispatchers63==='object')Object.assign(walk,{x:dispatchers63[0].x,z:dispatchers63[0].z+1});start10(true)}
+   if(truck){enterGarage();if(typeof dispatchers63==='object')Object.assign(walk,{x:dispatchers63[salt?3:0].x,z:dispatchers63[salt?3:0].z+1});start10(true,false,salt)}
    else{if(!hasCar06(car))save.garage06.push(car);changeBay05(car,true)}
    spawn(false);play();motor=true;cranking=0;manual=false;chosen=0;
    Object.assign(state,at,{v:speed});carPhysics.reset(state);settle46()

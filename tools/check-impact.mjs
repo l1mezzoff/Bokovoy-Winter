@@ -76,7 +76,7 @@ console.log('Очки: старая формула и новая на одном
 
 console.log('Сеть: задержка 80 мс, разброс до 30 мс, каждый десятый пакет опаздывает ещё на 70 мс, 3 % теряется');
 const names=['clamp','pi','carImpact','carPhysics','flatSix','models','jobs10','roll33','display','car','disposeCar','notice','gameMenu','$','performance','mcID','terrain46'];
-const source='let project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0;\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
+const source='let saltRun=null,project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0;\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
  '\nreturn{state,guests,links,link,networking,receive,start(isHost,own){host=isHost;peer=own},live(on){active=on}}';
 const queue=[];let time=0;
 const later=(ms,go)=>queue.push({at:time+ms,go});
@@ -86,7 +86,7 @@ const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};
 function player(isHost,car=0){
  const skew=rnd()*1e6,rate=1+(rnd()-.5)*1e-4,clock={now:()=>skew+time*rate},own={},state=fresh({steer:0});
  const cfg={color:'#f4f3ef',rim:0,lower:4,wing:0,kit:1,rimPaint:'',headColor:'#fff1d2',under:false,neon:'#25caff',right:0};
- const values=[clamp,Math.PI,I,physics,4,[1,2,3,4,5],{hidden:true},()=>{},()=>{},()=>({headlights:false,root:{position:{}}}),()=>{},()=>{},{net(){}},()=>null,clock,5,()=>0];
+ const values=[clamp,Math.PI,I,physics,4,physics.CARS,{hidden:true},()=>{},()=>{},()=>({headlights:false,root:{position:{}}}),()=>{},()=>{},{net(){}},()=>null,clock,5,()=>0];
  const p=new Function('state','save','cfg','auto',...names,source)(state,{index:car},()=>cfg,{headlights:false},...values);
  p.start(isHost,own);p.clock=clock;p.own=own;p.body=I.body(car);return p
 }
@@ -101,7 +101,7 @@ const run=(all,seconds,tick)=>{const end=time+seconds*1000,due=all.map(()=>time+
  while(time<end){time++;for(let i=queue.length;i--;)if(queue[i].at<=time){const [q]=queue.splice(i,1);q.go()}
   all.forEach((p,i)=>{if(time<due[i])return;due[i]+=1000/60;tick(p,i,1/60,n++)})}};
 {
- const host=player(true),one=player(false,1),two=player(false,2),all=[host,one,two];join(host,one,'one');join(host,two,'two');
+ const host=player(true),one=player(false,1),two=player(false,7),all=[host,one,two];join(host,one,'one');join(host,two,'two');
  const drive=all.map((_,i)=>slider(i*2)),err={},add=(k,v,w)=>{(err[k]??=[]).push([v,w])},was=chaser(),begin=time;let sent=0;
  run(all,60,(p,i,dt)=>{
   const a=p.state;for(let k=0;k<2;k++){drive[i](a,dt/2,time/1000);a.x+=dt/2*(-Math.sin(a.yaw)*a.v+Math.cos(a.yaw)*a.side);a.z+=dt/2*(-Math.cos(a.yaw)*a.v-Math.sin(a.yaw)*a.side)}
