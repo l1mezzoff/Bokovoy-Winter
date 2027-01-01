@@ -35,6 +35,8 @@ const GLASS=/^(pop|crumb|shield|lamp)\d/,layers=l=>[...new Set(l.map(q=>q.name.r
 // Общее для обоих окон. events — события деталей от расчёта, spoke — чем звучали обломки.
 const helpers=()=>{
  mskHour=()=>12;window.nap=sec=>new Promise(ok=>setTimeout(ok,sec*1000));
+ // Секунды игры: её кадр не длиннее 0,06 с, поэтому на занятом компьютере обломки падают дольше, чем по часам.
+ window.live=sec=>new Promise(ok=>{let t=0,last=0;const f=ms=>{t+=last?Math.min(60,ms-last)/1000:0;last=ms;t<sec?requestAnimationFrame(f):ok()};requestAnimationFrame(f)});
  const torn=carParts.torn,part=crashSound.part;window.events=[];window.spoke=[];carParts.torn=(a,e)=>{events.push(e);return torn(a,e)};crashSound.part=(name,v,p)=>{spoke.push([name,v]);part(name,v,p)};
  // Всё, что идёт в колонки, проходит через приборы: meter — состав звука, power — энергия по времени, её считает сам звуковой поток,
  // поэтому занятый компьютер счёт не сбивает. Ставятся до того, как игра включит звук.
@@ -60,7 +62,7 @@ const helpers=()=>{
  // На занятом компьютере игра идёт медленнее часов, поэтому первого звука ждём дольше.
  window.ram=async(kmh,sec,push,wait=6)=>{
   if(!truckMode){carCrash.mend(carDamage());debris.clear()}await nap(.25);
-  const from=ear.currentTime,wall=performance.now();events.length=spoke.length=0;if(push)push();else state.v=kmh/3.6;const last=()=>crashSound.heard.at(-1);for(const was=last();last()===was&&performance.now()-wall<wait*1000;)await nap(.01);await nap(sec);
+  const from=ear.currentTime,wall=performance.now();events.length=spoke.length=0;if(push)push();else state.v=kmh/3.6;const last=()=>crashSound.heard.at(-1);for(const was=last();last()===was&&performance.now()-wall<wait*1000;)await nap(.01);await live(sec);
   const l=crashSound.heard.filter(q=>q.at>=from),first=Math.min(...l.map(q=>q.at)),what=(...w)=>events.filter(e=>w.includes(e.what)).map(e=>e.part);
   return{heard:l,blow:l.filter(q=>q.at<first+.13),later:l.filter(q=>q.at>first+.25),broke:what('broken','cracked'),lost:what('lost'),spoke:spoke.slice(),slow:crashSound.heard.at(-1)?.slow}
  }
@@ -74,28 +76,31 @@ const one=withGame({w:640,h:360,life:420,storage:{bokScene:'0'}},async game=>{
 
  say('\nПрепятствие и сила слышны в самих записях');
  ok('все записи готовы вскоре после «Играть»',loaded[0]===95&&loaded[1]<30&&loaded[2]==='running',loaded[0]+' за '+loaded[1].toFixed(1)+' с');
- // Chaser пока не теряет деталей: слышен только сам удар.
+ // Обломки появляются, когда готова копия кузова, которая мнётся.
+ const ready=()=>game.run(async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await nap(.1)},{limit:90});await ready();
  const OWN={tree:['wood','crack'],post:['hard'],wall:['hard','bang','stone'],car:['hard','bang']},NOT={tree:['bang','stone'],post:['wood','crack','bang','stone'],wall:['wood','crack'],car:['wood','crack','stone']};
  const NAME={tree:'дерево',post:'столб',wall:'стена',car:'машина'},all=[];
  for(const kind of Object.keys(OWN)){
-  const [a,b,c]=[await crash(1,kind,13),await crash(1,kind,38),await crash(1,kind,85)];all.push(a,b,c);
+  const [a,b,c]=[await crash(1,kind,13),await crash(1,kind,38),await crash(1,kind,85)];all.push(a,b,c);for(const l of [a,b,c])l.chaser=true;
   ok(NAME[kind]+': свои записи, чужих нет',has(c.blow,...OWN[kind])&&[a,b,c].every(l=>!layers(l.blow).some(n=>NOT[kind].includes(n))),layers(c.blow).join(' '));
   ok('  на 13, 38 и 85 км/ч разные',has(a.blow,'tap')&&!has(a.blow,'crunch')&&!has(a.blow,'smash')&&has(b.blow,'crunch','dent')&&!has(b.blow,'smash')&&has(c.blow,'smash')&&top(a.blow)<top(b.blow)&&top(b.blow)<top(c.blow)+2,'громче всего '+[a,b,c].map(l=>top(l.blow).toFixed(0)).join(', ')+' дБ')
  }
  ok('корма упала на колёса — слышно',has(all[8].later,'tap','snow'),layers(all[8].later).join(' '));
 
  say('\nСтекло — только разбитое');
- // Обломки появляются, когда готова копия кузова, которая мнётся.
- await game.seat(0,{x:tree.x,z:tree.z+9,yaw:0,speed:0});await game.run(async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await nap(.1)},{limit:90});
+ await game.seat(0,{x:tree.x,z:tree.z+9,yaw:0,speed:0});await ready();
  for(const [kind,kmh] of [['tree',20],['wall',38],['tree',70],['wall',100]])all.push(await crash(0,kind,kmh,kmh===100?2.2:1));
  // Дерево в дверь: машина скользит на него боком.
  await game.run(()=>{aim.kind='tree'});await game.seat(0,{x:tree.x+2.6,z:tree.z,yaw:0,speed:0});const door=await game.run(()=>ram(0,1,()=>{state.side=-60/3.6}));all.push(door);
  ok('боковое окно: хлопок и мелкая крошка',door.broke.some(n=>/^glass/.test(n))&&has(door.heard,'pop','crumb'),door.broke.join(' ')+' → '+layers(door.heard.filter(q=>GLASS.test(q.name))).join(' '));
- // Слышно не каждую: бампер, зажатый между машиной и стеной, сползает тихо.
+ // Слышно не каждую: бампер, зажатый между машиной и стеной, сползает тихо. У Chaser на 85 км/ч так изредка сходит и решётка,
+ // поэтому его удары входят в общий счёт «слышно не меньше половины», а по одному не спрашиваются.
  const torn=all.filter(l=>l.lost.length),told=torn.map(l=>new Set(l.spoke.map(q=>q[0])).size);
- ok('детали отлетают со звуком и падают на снег',torn.length>2&&told.every(n=>n)&&told.reduce((a,n)=>a+n,0)>=torn.reduce((a,l)=>a+l.lost.length,0)/2&&torn.every(l=>l.spoke.every(([n,v])=>l.lost.includes(n)&&v>1)),torn.map(l=>l.lost.join(' ')+': '+l.spoke.map(([n,v])=>n+' '+v.toFixed(1)).join(', ')).join('; '));
+ ok('детали отлетают со звуком и падают на снег',torn.length>2&&told.every((n,k)=>n||torn[k].chaser)&&told.reduce((a,n)=>a+n,0)>=torn.reduce((a,l)=>a+l.lost.length,0)/2&&torn.every(l=>l.spoke.every(([n,v])=>l.lost.includes(n)&&v>1)),torn.map(l=>l.lost.join(' ')+': '+l.spoke.map(([n,v])=>n+' '+v.toFixed(1)).join(', ')).join('; '));
 
  for(const i of [0,2,3,4,5,6,'truck']){const l=await crash(i,'tree',62,i==='truck'?1.6:1);l.car=i;all.push(l)}
+ // Лёгкие удары, от которых фары и стёкла целы у любой машины.
+ for(const i of [0,3,4,6])for(const kind of ['tree','wall'])all.push(await crash(i,kind,13));
  const quiet=all.filter(l=>!l.broke.length),loud=all.filter(l=>l.broke.length),odd=loud.flatMap(l=>[['lamp',/lamp|tail/],['pop',/^glass/],['shield',/screen/]].filter(([n,part])=>{const broke=l.broke.some(p=>part.test(p)),heard=has(l.heard,n);return heard!==broke}).map(([n])=>n+' — '+l.broke.join(' ')+', звуков '+l.heard.length));
  ok('ничего не разбилось — ни одного звука стекла',quiet.length>12&&quiet.every(l=>!l.heard.some(q=>GLASS.test(q.name))),quiet.length+' ударов без разбитого');
  ok('разбились фары — слышны фары, лобовое — лобовое, окно — окно',!odd.length&&loud.length>2,odd.join('; ')||[...new Set(loud.flatMap(l=>l.broke))].join(' '));

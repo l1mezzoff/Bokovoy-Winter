@@ -40,6 +40,8 @@ const parked=()=>{
  const road=projectRoad(a.x,a.z,true).dist<3||roads.some(r=>Math.abs(a.x-r.x)<=r.w&&Math.abs(a.z-r.z)<=r.d);
  return{road,hits,friends,x:a.x,z:a.z,yaw:a.yaw,v:Math.hypot(a.v,a.side),run:!!moves.run,stage:moves.stage}
 };
+// Сколько от самой нижней точки видимого кузова до снега под ней. Высота начала осей этого не скажет: машина может лежать носом в снегу, а кормой на столбе.
+const gap=()=>{const o=mine73(),p=V();let low=9;o.root.updateMatrixWorld(true);o.root.traverseVisible(m=>{if(!m.isMesh||m===o.root.userData.shade||m.material.blending===2)return;const P=m.geometry.attributes.position,I=m.geometry.index,r=m.geometry.drawRange;for(let k=r.start,n=Math.min(I?I.count:P.count,r.start+r.count);k<n;k++){p.fromBufferAttribute(P,I?I.getX(k):k).applyMatrix4(m.matrixWorld);low=Math.min(low,p.y-ground07(p.x,p.z))}});return low};
 const good=p=>p.road&&!p.hits.length&&!p.friends&&!p.run&&!p.stage&&p.v<.5;
 
 await withGame({w:960,h:540},async game=>{
@@ -52,7 +54,7 @@ await withGame({w:960,h:540},async game=>{
   const log=await lay(),end=log.at(-1),side=Math.min(...log.map(q=>q.up)),stages=[...new Set(log.map(q=>q.stage))].join(' → ');
   ok('на 115 км/ч ложится',side<.25&&end.stage==='lying',stages+', до '+Math.round(Math.acos(side)*57.3)+'°, за '+end.t.toFixed(1)+' с, прямая '+log.tries);
   ok('авария сжигает серию заноса',log.find(q=>q.stage==='crash')?.chain===0);
-  ok('лежит на снегу, не под ним и не в воздухе',end.y>-.4&&end.y<1.7,'начало осей на '+end.y.toFixed(2)+' м');
+  const low=await game.run(gap);ok('лежит на снегу, не под ним и не в воздухе',end.y>-.4&&low>-.6&&low<.05,'низ кузова '+(low*100).toFixed(0)+' см от снега, начало осей на '+end.y.toFixed(2)+' м');
   ok('подсказки нет, пока летит, и есть, когда лежит',log.every(q=>q.stage==='lying'||!q.tip)&&/лежит/i.test(await game.run(tip))&&/R/.test(await game.run(tip)),await game.run(tip));
   const [was,bare]=await game.run(()=>{const c=carDamage();return[JSON.stringify(c.zones),c.lost.filter(k=>k in c.zones&&!c.spare.includes(k)).sort()]});await game.press('KeyR');await game.wait(.3);
   const p=await game.run(parked),now=await game.run(()=>JSON.stringify(carDamage().zones)),spare=await game.run(()=>[...carDamage().spare].sort());

@@ -81,6 +81,26 @@ console.log('\nГлубина и во что упёрлось');
  ok('ВАЗ от того же удара мнётся заметно сильнее Mark II',mid>=1.25&&rows.every(r=>r.b>r.a*1.05),'обычно в '+mid.toFixed(2)+' раза, меньше всего '+worst.k+' '+worst.kind+' '+worst.v+': '+Math.round(worst.a*100)+' и '+Math.round(worst.b*100)+' см');
  ok('а ступень та же: езда, цена и сцена считаются как у всех',[16,26,41,61].every(v=>C.hit(C.car(3),blow(v)).step===C.hit(C.car(0),blow(v)).step));
 }
+{
+ // Углепластик: капсулу салона не сминает ничто, глубина кончается перед ней, а детали вокруг страдают как у всех.
+ // Точки сняты с моделей: крыша, стойка лобового, его нижний край, пол, сиденье, край окна, дуга за салоном.
+ const CELL={5:[[0,1.19,0],[.5,1.12,.3],[-.5,1.1,-.35],[.62,.95,-.6],[0,.8,-1.28],[0,.2,-.2],[-.34,.5,0],[.69,.9,.1],[-.5,1.03,.8]]};
+ const own=NAMES.filter((_,i)=>C.SHELL[i]?.carbon).join(', ');ok('капсулы из углепластика проверены у всех, у кого они есть',same(own,Object.keys(CELL).map(i=>NAMES[i]).join(', ')),own);
+ const tree={kind:'tree',r:.15},land=kmh=>({...blow(kmh),kind:'ground',r:.45});
+ for(const i of Object.keys(CELL).map(Number)){
+  const {hw,hl,off}=I.bodies[i],{top}=C.SHELL[i],far=(c,p)=>Math.hypot(...C.dented(c,p).map((v,e)=>v-p[e])),cm=v=>Math.round(v*100);
+  const sides={'крышей о землю':v=>({...land(v/2),p:[-.4,top,.1],dir:[0,-1,0]}),'крышей наискось':v=>({...land(v/2),p:[.5,top-.05,.3],dir:[-.5,-.866,0]}),'дерево в дверь':v=>blow(v,{...tree,p:[-hw,.5,-.2],dir:[1,0,0]}),
+   'стена в борт':v=>blow(v,{p:[hw,.5,0],dir:[-1,0,0],r:.9}),'машина в дверь':v=>blow(v,{kind:'car',r:.8,p:[hw,.5,0],dir:[-1,0,0]}),'стена в нос':v=>blow(v,{p:[0,.5,off-hl]}),'дерево в нос':v=>blow(v,{...tree,p:[.2,.5,off-hl]}),
+   'дерево в корму':v=>blow(v,{...tree,p:[0,.5,off+hl],dir:[0,0,-1]}),'днищем о землю':v=>({...land(v/2),p:[.2,.15,.1],dir:[0,1,0]})};
+  for(const [name,h] of Object.entries(sides)){
+   const c=C.car(i),m=C.car(0);for(let n=0;n<5;n++){C.hit(c,h(110));C.hit(m,h(110))}const all=CELL[i].map(p=>far(c,p)),deep=Math.max(...c.hits.map(q=>q.from+q.depth));
+   ok(NAMES[i]+': пять раз '+name+' — капсула стоит',Math.max(...all)<1e-9,'вмятина '+cm(deep)+' см, у Mark II те же места ушли на '+cm(Math.max(...CELL[i].map(p=>far(m,p))))+' см')
+  }
+  const c=C.car(i),h=sides['крышей о землю'](60);C.hit(c,h);const d=C.car(i);C.hit(d,sides['дерево в дверь'](50));
+  ok(NAMES[i]+': сама крыша цела, а стёкла бьются',c.zones.roof>1&&c.lost.some(k=>k.startsWith('glass'))&&C.parts(c).cracks.length>0,c.lost.join(', '));
+  ok(NAMES[i]+': дверь вмята, но только до капсулы',far(d,[-hw+.04,.5,-.2])>.1&&d.hits[0].depth<.27,cm(d.hits[0].depth)+' см')
+ }
+}
 // ---------- Удар с весом ----------
 // Машина i едет в препятствие и считается до конца удара. o: kmh, off — сдвиг вбок, yaw — поворот, slip — угол заноса, solids.
 // row — по строке на шаг: время, поза и скорость центра масс. Землю и снег заменяет ровная площадка.
@@ -395,6 +415,8 @@ console.log('\nТри состояния аварии');
  ok('подбросило, но не легла: сцены нет, руль вернулся',up.length>0&&up.every(r=>!r.stages.includes('crash')&&!r.m.run),up.length+' раз, наклон '+deg(up));
  ok('лежит — кто на боку или на крыше, едет — кто на колёсах',flip.every(r=>r.m.lying===(r.m.pose.up<.85)&&!!r.m.run===r.m.lying),'легли '+flip.filter(r=>r.m.lying).length+', встали '+flip.filter(r=>!r.m.lying).length);
  ok('удар на 90 км/ч — сразу авария, на 45 — без сцены',name(tree(90))==='едет → crash → едет'&&name(tree(45))==='едет → loose → едет',name(tree(90))+'; '+name(tree(45)));
+ // Порог у всех один: 60 км/ч у самого дерева. До дерева машина доезжает медленнее, чем ехала, и у каждой эта потеря своя.
+ {const at=(i,kmh)=>{const o=TREE(),{hl,off}=I.bodies[i];return slide(i,{kmh,x:0,z:o.z+o.r+hl-off+.05,solids:[o],height:()=>0,sec:1}).stages.includes('crash')},odd=NAMES.filter((_,i)=>at(i,58)||!at(i,62));ok('сцена у всех машин начинается с 60 км/ч у дерева',!odd.length,odd.join(', ')||'на 58 нет, на 62 есть')}
  // Лежащая машина никуда не ползёт и ждёт. Когда её переставят на дорогу, всё начинается заново, повреждения остаются.
  const r=flip.find(r=>r.m.lying),{c,m,a}=r,w=C.world({height:VAL}),x=a.x,z=a.z,was=JSON.stringify(c);for(let k=0;k<1200;k++)C.move(c,m,a,DT,w);
  ok('лежит и ждёт сколько угодно',m.stage==='lying'&&Math.hypot(a.x-x,a.z-z)<.02&&a.v===0);

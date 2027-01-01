@@ -105,7 +105,8 @@ await withGame({w:960,h:540},async game=>{
   ok('  а удар и повреждения те же',off.zones===on.zones&&Math.hypot(off.x-on.x,off.z-on.z)<.4,Math.hypot(off.x-on.x,off.z-on.z).toFixed(2)+' м между местами, '+(off.zones===on.zones?off.zones:on.zones+' и '+off.zones));
   await game.reload();await game.run(tools);await game.seat(0);const again=await crash(.6);
   ok('  выбор сохраняется',!again.on&&await game.run('gameMenu.scene')===false&&await game.run("localStorage.getItem('bokScene')")==='0');
-  await flip();ok('  и включается обратно со следующей аварии',(await crash(.6)).shot)
+  // Камеру сцена ставит не позже .6 с, но на кадр-другой дольше, если кадры длинные.
+  await flip();ok('  и включается обратно со следующей аварии',(await crash(.8)).shot)
  }
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
 });
