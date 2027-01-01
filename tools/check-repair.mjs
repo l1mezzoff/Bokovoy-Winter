@@ -1,6 +1,6 @@
-// Сохранение повреждений и ремонт: node tools/check-repair.mjs, полторы минуты. С ключом --calc — только расчёт, без окна, несколько секунд.
+// Сохранение повреждений и ремонт: node tools/check-repair.mjs, около двух минут. С ключом --calc — только расчёт, без окна, несколько секунд.
 // Ожидания — из плана аварий и docs/решения-аварии.md, а не из кода.
-import {createRequire} from 'node:module';import {withGame} from './game.mjs';
+import {createRequire} from 'node:module';import {withGame} from './game.mjs';import {SAVES} from './saves.mjs';
 const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),{TRUCK}=need('../Bokovoy/impact.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(62)+text);return good};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),CARS=[...Array(TRUCK).keys()];
@@ -142,6 +142,29 @@ async function saves(log){
   ok('ошибок на странице нет',!game.errors.length,game.errors.slice(0,2).join(' | '))
  })
 }
+// Сохранения других версий. Старая считает машины лишними и начинает игру заново поверх bok3, поэтому у записи есть копия bok3copy.
+async function versions(log){
+ const ok=(...a)=>log.push(a);
+ await withGame({w:640,h:360,life:280},async game=>{
+  const both=()=>game.run(()=>[localStorage.bok3,localStorage.bok3copy].map(t=>JSON.parse(t))),put=async o=>{await game.run(o=>{addEventListener('pagehide',()=>{localStorage.removeItem('bok3old');localStorage.removeItem('bok3copy');for(const k in o)localStorage.setItem(k,o[k])})},o);await game.reload()};
+  const now=()=>game.run(()=>({cash:save.cash,jobs:save.jobs,own:save.garage06,turbo:save.cars[0].turbo,wing:save.cars[0].wing,n:save.cars.length,more:later73?.cars.length||0,hurt:save.cars.map((_,i)=>carCrash.pack(damageOf(i)))})),rich=q=>q.cash===1234567&&q.jobs===17&&same(q.own,[2,0,1])&&q.turbo===2&&q.wing===1;
+  const crash=list=>game.run(list=>{for(const i of list)for(let n=0;n<4;n++)carCrash.hit(damageOf(i),{t:n,id:'x'+n,kind:['tree','car','wall','post'][n],p:[n*.2-.3,.5,-2.2],dir:[0,0,1],r:.3,panel:-1,speed:16+n,time:1/120});persist()},list);
+  const hurt=c=>c.filter(v=>v.damage).length;let last;
+  for(const [name,text] of Object.entries(SAVES)){
+   await put({bok3:text});const a=await now();ok('сохранение '+name+' открылось без потерь, машины целые',rich(a)&&a.n===TRUCK&&!a.hurt.some(v=>v),'машин было '+JSON.parse(text).cars.length);
+   await crash([0,3]);const was=await now(),[q,copy]=await both();ok('  повреждения лежат и в bok3, и в копии',same(q,copy)&&hurt(q.cars)===2);
+   await game.reload();ok('  после перезапуска те же',same(was,await now()));last=q
+  }
+  const was=await now();await put({bok3:SAVES['0.61'].replace('1234567','10000'),bok3copy:JSON.stringify(last)});
+  ok('старая версия начала игру заново: всё вернулось вместе с повреждениями',same(was,await now()));ok('  а её запись отложена',await game.run(()=>JSON.parse(localStorage.bok3old).cash===10000));
+  // Машина из будущей версии, с повреждениями, которых эта не понимает.
+  const more={...last,cars:[...last.cars,{...last.cars[0],damage:{v:7,x:[1,2,3]}}],garage06:[...last.garage06,TRUCK]},text=JSON.stringify(more);await put({bok3:text,bok3copy:text});const a=await now();
+  ok('девять машин: свои восемь прежние, девятая отложена',rich(a)&&a.n===TRUCK&&a.more===1&&same(a.hurt,was.hurt));
+  await game.run(()=>{carCrash.mend(damageOf(0))});await crash([1]);const [q,copy]=await both();
+  ok('  девятая на месте, её повреждения не тронуты',same(q,copy)&&same(q.cars[TRUCK],more.cars[TRUCK])&&q.garage06.includes(TRUCK));ok('  ремонт одной и удар другой записаны',!q.cars[0].damage&&!!q.cars[1].damage&&!!q.cars[3].damage);
+  ok('ошибок на странице нет',!game.errors.length,game.errors.slice(0,2).join(' | '))
+ })
+}
 // Ремонт: что у игрока в руках, рядом с чем он стоит и какие клавиши жмёт. Mark II в боксе 02, Жигули в боксе 01.
 async function garage(log){
  const ok=(...a)=>log.push(a);
@@ -208,5 +231,5 @@ async function garage(log){
  })
 }
 const part=async(title,f)=>{const log=[];try{await f(log)}catch(e){log.push([title+' — прервано',false,e.message])}return[title,log]};
-for(const [title,log] of await Promise.all([part('Сохранения в настоящей игре',saves),part('Ремонт в гараже',garage)])){console.log('\n'+title);for(const a of log)ok(...a)}
+for(const [title,log] of await Promise.all([part('Сохранения в настоящей игре',saves),part('Ремонт в гараже',garage)]).then(async r=>[...r,await part('Сохранения других версий',versions)])){console.log('\n'+title);for(const a of log)ok(...a)}
 console.log('');console.log(bad?'Не прошло: '+bad:'Всё в порядке');process.exit(bad?1:0);
