@@ -153,7 +153,8 @@ class Rig{
   this.spare=[mats.bowl,mats.dead,mats.tail,this.dim].map(m=>new T.Mesh(dot,m));this.spare.push(...debris.models());if(this.data.screen)this.spare.push(inside())
  }
  // Один кадр до удара: всё, что появится потом, уже побывало в видеокарте.
- warm(on){if(!this.guts)return;this.guts.visible=on||this.bare();const l=this.spare.slice(0,4);for(const m of l)if(on)this.L.root.add(m);else m.removeFromParent()}
+ // step() — сразу: в первый раз он раскладывает свои дела и прячет нутро.
+ warm(on){if(!this.guts)return;if(on)this.step(0,1,true);this.guts.visible=on||this.bare();const l=this.spare.slice(0,4);for(const m of l)if(on)this.L.root.add(m);else m.removeFromParent()}
  // Нужно ли нутро.
  bare(){return this.gone.size>0||Object.values(this.nest).some(n=>n.on)}
  // Убирает треугольники деталей с сетки кузова.
