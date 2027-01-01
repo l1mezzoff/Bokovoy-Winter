@@ -54,11 +54,11 @@ await withGame({w:960,h:540},async game=>{
   ok('авария сжигает серию заноса',log.find(q=>q.stage==='crash')?.chain===0);
   ok('лежит на снегу, не под ним и не в воздухе',end.y>-.4&&end.y<1.7,'начало осей на '+end.y.toFixed(2)+' м');
   ok('подсказки нет, пока летит, и есть, когда лежит',log.every(q=>q.stage==='lying'||!q.tip)&&/лежит/i.test(await game.run(tip))&&/R/.test(await game.run(tip)),await game.run(tip));
-  // Если оторвало колесо, на R там докатка: ступень этого колеса начинается заново.
-  const was=await game.run(()=>JSON.stringify(Object.fromEntries(Object.entries(carDamage().zones).map(([k,v])=>[k,carCrash.bare(carDamage(),k)?0:v]))));await game.press('KeyR');await game.wait(.3);
-  const p=await game.run(parked),now=await game.run(()=>JSON.stringify(carDamage().zones));
+  const was=await game.run(()=>JSON.stringify(carDamage().zones));await game.press('KeyR');await game.wait(.3);
+  const p=await game.run(parked),now=await game.run(()=>JSON.stringify(carDamage().zones)),spare=await game.run(()=>carDamage().spare);
   ok('R ставит на дорогу на колёса, подсказки больше нет',good(p)&&await game.run(()=>Math.abs(auto.root.quaternion.x)+Math.abs(auto.root.quaternion.z))<.05&&!await game.run(tip));
-  ok('повреждения остались',was===now&&/[1-4]/.test(was),now);
+  // Оторванное колесо R меняет на докатку: её зона целая, остальные прежние.
+  const kept=JSON.parse(was);for(const k of spare)if(kept[k]===4)kept[k]=0;ok('повреждения остались',JSON.stringify(kept)===now&&/[1-4]/.test(was),now+(spare.length?' докатка '+spare:''));
   const go=await game.drive('KeyW',1.5);ok('после R машина едет',go.kmh>8,go.kmh.toFixed(0)+' км/ч');
   // На той же прямой, где легла на 115.
   await game.run(()=>carCrash.mend(carDamage()));

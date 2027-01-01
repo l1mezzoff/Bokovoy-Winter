@@ -2,7 +2,7 @@
 // carCrash.parts(c), carCrash.lamps(c) и c.lost. Здесь это только показано, поэтому тот же список ударов выглядит так же.
 //   carParts.torn(auto,e)   событие из h.events: сетка отлетевшей детали станет обломком в debris.js, стекло осыплется крошкой
 //   carParts.cabin(auto,c)  трещины лобового из салона, каждый кадр, пока смотрим из-за руля
-// Остальное зовёт dents.js: на каждую машину экрана у него своя Rig, она режет его сетки на детали и двигает их.
+// Остальное зовёт dents.js: на каждую машину экрана у него своя Rig, она режет его сетки на детали и двигает их. Ремонт — Rig.mend().
 'use strict';
 const carParts=(()=>{
 const T=THREE,clamp=(v,a,b)=>v<a?a:v>b?b:v,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -162,12 +162,15 @@ class Rig{
   const left=[...sets].filter(([id])=>!off.has(id)).map(e=>e[1].array),n=left.reduce((a,l)=>a+l.length,0);m.visible=n>0;if(!n)return;
   const all=new left[0].constructor(n);let at=0;for(const l of left){all.set(l,at);at+=l.length}g.setIndex(new T.BufferAttribute(all,1))
  }
- // Вырезает деталь из кузова и отдаёт её сетки. Точки у них общие с кузовом, поэтому деталь мнётся дальше вместе с ним.
+ // Вырезает деталь из кузова и отдаёт её сетки.
  take(id){
-  if(this.cuts.has(id))return this.cuts.get(id);const out=[];this.cuts.set(id,out);for(const m of this.cut.get(id)||[]){if(m.userData.off.has(id))continue;m.userData.off.add(id);this.trim(m);
-   const g=new T.BufferGeometry();for(const [k,a] of Object.entries(m.geometry.attributes))g.setAttribute(k,a);g.setIndex(m.userData.sets.get(id));g.boundingSphere=BALL;
-   const q=new T.Mesh(g,m.material);q.name=m.name;q.castShadow=m.castShadow;q.renderOrder=m.renderOrder;q.userData={panel:m.userData.panel,common:[],part:id};out.push(q)}
+  if(this.cuts.has(id))return this.cuts.get(id);const out=[];this.cuts.set(id,out);for(const m of this.cut.get(id)||[]){if(m.userData.off.has(id))continue;m.userData.off.add(id);this.trim(m);out.push(this.copy(m,id))}
   return out
+ }
+ // Часть сетки m, которая принадлежит детали. Точки у них общие, поэтому деталь мнётся и выправляется вместе с кузовом.
+ copy(m,id){
+  const g=new T.BufferGeometry();for(const [k,a] of Object.entries(m.geometry.attributes))g.setAttribute(k,a);g.setIndex(m.userData.sets.get(id));g.boundingSphere=BALL;
+  const q=new T.Mesh(g,m.material);q.name=m.name;q.castShadow=m.castShadow;q.renderOrder=m.renderOrder;q.userData={panel:m.userData.panel,common:[],part:id};return q
  }
  // Деталь повисла: переезжает в своё гнездо вместе с тем, что на ней держится.
  seat(id,home){
@@ -196,7 +199,8 @@ class Rig{
   for(const w of all)this.free(w)
  }
  // Вырезанные сетки больше не нужны. Общие точки остаются кузову.
- free(id){for(const m of this.cuts.get(id)||[]){m.removeFromParent();const g=m.geometry;g.index=null;for(const k in g.attributes)g.deleteAttribute(k);g.dispose()}this.cuts.set(id,[])}
+ free(id){this.erase(this.cuts.get(id)||[]);this.cuts.set(id,[])}
+ erase(list){for(const m of list){m.removeFromParent();const g=m.geometry;g.index=null;for(const k in g.attributes)g.deleteAttribute(k);g.dispose()}}
  // Стекло высыпалось, фара разбилась.
  smash(id,told){
   if(this.gone.has(id))return;this.gone.add(id);const front=/^lamp/.test(id),S=id.slice(-1),{bowl,tail}=materials(),body=this.L.auto.body;
@@ -230,7 +234,7 @@ class Rig{
   this.dim.color.copy(this.L.auto.lens.color).multiplyScalar(.45);
   // Висящее качается: на ходу его треплет ветром и кочками, на месте оно успокаивается.
   const v=Math.min(30,Math.hypot(state.v,state.side))*(this.L.auto===auto?1:0);
-  for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
+  for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a*(1-(n.up||0)))}
  }
  // Капот для сцены салона: висит так же, как на кузове; без капота видно нутро. holder — группа с осью в петлях.
  cabin(group){
@@ -238,9 +242,38 @@ class Rig{
   if(group.userData.key===key)return;group.userData.key=key;for(const q of [...group.children])q.removeFromParent();
   for(const m of L.meshes)if(gone?m.visible&&(m.userData.panel===-1||m.userData.panel===1||m.userData.panel===2):m.userData.panel===16){const q=new T.Mesh(m.geometry,m.material);q.frustumCulled=false;q.position.copy(L.hood.position);group.add(q)}
  }
+ // Ремонт: k — сколько сделано, 0…1; ready(z) — когда металл в этом месте уже ровный. Отлетевшее подлетает и встаёт на место, висящее
+ // поднимается, стёкла возвращаются, трещины сходятся. Возвращает, сколько деталей уже встало. 0 — всё снова как было.
+ mend(k,ready){
+  if(!this.guts)return 0;const ease=t=>t*t*(3-2*t);
+  if(!this.back){if(!k)return 0;this.back=this.returns(ready)}
+  let n=0;
+  for(const o of this.back){
+   const u=clamp((k-o.from)/.2,0,1),e=ease(u);if(u>=1)n++;o.g.visible=u>0;for(const m of o.old)m.visible=u<1;
+   o.g.position.set(...o.at).addScaledVector(o.way,1-e);o.g.scale.setScalar(Math.min(1,.05+u*5))
+  }
+  for(const q of Object.values(this.nest))if(q.on)q.up=ease(clamp((k-Math.min(.75,ready(q.hold?.[2]??0)-.1))/.2,0,1));
+  const w=ease(clamp((k-Math.min(.7,ready(-.6)))/.25,0,1)),{cracks}=carCrash.parts(this.L.c);fill(this.crackAt,this.L.c.i,cracks.map(q=>({...q,r:q.r*(1-w),haze:q.haze*(1-w)})).filter(q=>q.r>.01));
+  if(!k)this.stay();return n
+ }
+ // Что вернётся: [{g — деталь вокруг своей середины at, way — откуда подлетает, from — когда начинает, old — что стояло вместо неё}].
+ returns(ready){
+  const {parts,glass}=this.data,out=[];
+  for(const id of this.gone){
+   const o=parts[id]||glass[id];if(!o||!this.cut.has(id))continue;
+   const at=[0,1,2].map(e=>o.at.reduce((a,p)=>a+p[e],0)/o.at.length),S=id.slice(-1),lamp=/^(lamp|tail)/.test(id),[back,side,up]=o.fly||[at[2]>1.5?1:0,at[2]>1.5?0:1,0],way=lamp?V():V((Math.abs(at[0])>.2?Math.sign(at[0]):0)*side,up,Math.sign(at[2])*back).setLength(parts[id]?.55:.3);
+   // Вместе с фарой возвращаются её чаша и линза.
+   const ids=id.startsWith('lamp')?[id,'bowl'+S,'lens'+S]:[id],g=new T.Group(),inner=new T.Group(),meshes=ids.flatMap(w=>(this.cut.get(w)||[]).map(m=>this.copy(m,w)));
+   inner.position.set(-at[0],-at[1],-at[2]);for(const m of meshes)inner.add(m);g.add(inner);(meshes.some(m=>m.userData.panel===16)?this.L.hood:this.L.root).add(g);
+   out.push({id,g,at,way,meshes,from:clamp(ready(at[2])-.12,.12,.78),old:lamp?ids.flatMap(w=>this.cuts.get(w)||[]):[]})
+  }
+  return out
+ }
+ // Ремонт кончился или его бросили: возвращавшееся убрать, висящее отпустить.
+ stay(){for(const o of this.back||[]){this.erase(o.meshes);o.g.removeFromParent();for(const m of o.old)m.visible=true}this.back=null;for(const n of Object.values(this.nest))n.up=0}
  // Машину отремонтировали: всё на месте.
  reset(){
-  if(!this.guts)return;const {L}=this;for(const id of this.cuts.keys())this.free(id);this.cuts.clear();
+  if(!this.guts)return;this.stay();const {L}=this;for(const id of this.cuts.keys())this.free(id);this.cuts.clear();
   for(const m of L.meshes)if(m.userData.off?.size){m.userData.off.clear();this.trim(m)}
   for(const n of Object.values(this.nest)){n.on=n.swing=false;n.hold=null;n.a=n.w=0;n.g.quaternion.identity();if(n.g.parent!==n.home)n.home.add(n.g)}
   this.gone.clear();this.todo=[];this.told=[];this.key='';this.guts.visible=false;for(const v of this.crackAt)v.set(0,0,0,0)

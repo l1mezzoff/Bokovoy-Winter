@@ -9,7 +9,12 @@
 //   carCrash.sway(c,m,a,dt,W,soft)      качка кузова в обычной езде, только для показа
 //   carCrash.stuck(m,a,dt,gas)          застряла ли: газ держат, а машина не сдвигается
 //   const h=carCrash.hit(c,удар,ride)  портит только машину c и возвращает {zone,step,wheel,depth,met,events}
-//   carCrash.parts(c), .lamps(c), .mend(c)  что болтается и треснуло, как светят фары, ремонт. Отлетевшее и разбитое — c.lost
+//   carCrash.parts(c), .lamps(c)  что болтается и треснуло, как светят фары. Отлетевшее и разбитое — c.lost
+//   carCrash.repair(c,деньги)     цена и время ремонта: {price, pay, time} или null, если машина целая. carCrash.mend(c) — чинит
+//   carCrash.refit(c,'spoiler')   на битую машину поставили новую купленную деталь
+//   carCrash.pack(c)              повреждения простыми данными для сохранения и друзей, null у целой. Не больше 6 КБ
+//   carCrash.unpack(i,данные)     машина из них, null — данные испорчены. Событий при этом нет
+//   carCrash.renew(c,данные,ride) машина друга стала такой: {hits,events} — что с ней случилось с прошлого раза
 //   Что именно оторвалось и разбилось в этот миг — h.events, см. tear()
 //
 // Пока m.run не пуст, машину ведёт запись: поза в m.pose, силы шин и мотора не считать. m.stage — что происходит:
@@ -21,7 +26,7 @@
 // сцена и повтор берут их же, второго расчёта не нужно. Наперёд известно: run.flip — на какой секунде машина ляжет
 // на бок, −1 — не ляжет; run.done — досчитано до конца; run.still — когда замрёт; run.tau — какая секунда идёт сейчас.
 // run.keep — до какой секунды не отдавать руль, даже если машина уже встала на колёса: так ждёт сцена аварии, scene.js.
-// Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже.
+// Если в машину въезжает друг, запись начинается заново с этой позы, и flip, still и tau тоже; run.take — в который раз.
 //
 // удар = { p, dir, speed, kind, r, panel }, оси кузова: +X вправо, +Y вверх, −Z вперёд, метры, дорога на нуле
 //   p      [x,y,z], точка удара
@@ -102,7 +107,7 @@ function fit(i,motor){
 }
 const HARD=[MARK,fit(1),fit(2),fit(3),fit(4,[[0,.5,1.64],[.3,.22,.28]]),fit(5,[[0,.5,.95],[.3,.25,.4]]),fit(6),fit(7,[[0,.55,1.11],[.3,.27,.33]]),[]];
 
-const car=i=>({i,zones:{front:0,rear:0,left:0,right:0,roof:0,floor:0,wheelFL:0,wheelFR:0,wheelRL:0,wheelRR:0},hits:[],lost:[],none:[],spare:[]});
+const car=i=>({i,zones:{front:0,rear:0,left:0,right:0,roof:0,floor:0,wheelFL:0,wheelFR:0,wheelRL:0,wheelRR:0},hits:[],lost:[],none:[],spare:[],past:null});
 
 function zoneOf([x,y,z]){
  if(Math.abs(y)>.6)return y<0?'roof':'floor';
@@ -190,7 +195,7 @@ function field(i,h,s0=h.from,D=h.depth){
   for(let i=1;i<7;i++){const k=i%2?1:-1,t=i<3?1:i<5?-1:0,a0=k*core*(.15+.45*H(i,1));line(a0,y0+t*.06,k*(core+w*(.2+.5*H(i,2))),t?y0+t*(.2+.18*H(i,3)):y0+.3*(H(i,3)-.5),.04+.03*H(i,4),.1+.08*H(i,5),(H(i,6)<.35?-1:1)*Math.min(.03,.2*D)*(.6+.6*H(i,7)))}}
  // Крыша складывается прямыми гранями: от места удара к верху стоек и между соседними стойками.
  else if(roof){const at=q=>[ax,up].map(e=>(q[0]-p[0])*e[0]+(q[1]-p[1])*e[1]+(q[2]-p[2])*e[2]),far=core+w*1.5,h0=Math.min(.045,.2*D);
-  const near=POSTS[i].flatMap(q=>[at(q),at([-q[0],q[1],q[2]])]).map(q=>[hyp(...q),...q]).filter(q=>q[0]>.3).sort((x,y)=>x[0]-y[0]);
+  const near=(POSTS[i]||[]).flatMap(q=>[at(q),at([-q[0],q[1],q[2]])]).map(q=>[hyp(...q),...q]).filter(q=>q[0]>.3).sort((x,y)=>x[0]-y[0]);
   // К трём ближним стойкам и к одной через крышу — по одному длинному залому.
   [near[0],near[1],near[2],near[4]].forEach((q,i)=>{if(!q)return;const [m,a,b]=q,k=Math.min(1,far/m),c=.08+.1*H(i,1),t=.25*(H(i,2)-.5);line(c*(a/m-t*b/m),c*(b/m+t*a/m),a*k*.94,b*k*.94,.05+.03*H(i,3),.2+.12*H(i,4),(i===2?-1:1)*h0*(.8+.4*H(i,5)))});
   // Перемычка между ближними стойками: край провала.
@@ -273,6 +278,8 @@ function note(c,h,depth,from){
  }
  m.seed=mm(1+n+60*hash(m.p[0]*3.17+m.p[1]*5.71+m.p[2]*7.93+m.dir[0]*11.3+m.dir[2]*13.7+m.speed*.619));
  if(m.depth&&onRoof(m))m.dir=lean(m);
+ // Зерно у каждого удара своё: по нему картинка узнаёт удар в списке.
+ while(c.hits.some(q=>q.seed===m.seed))m.seed=mm(m.seed+.37);
  c.hits.push(m);return m
 }
 function strike(c,h){
@@ -283,9 +290,37 @@ function strike(c,h){
 }
 // ride — как машина двигалась в этот миг, см. thrown(). Можно не передавать.
 function hit(c,h,ride){
- const s=strain(c),was={load:{...s.load},cracks:s.cracks.reduce((a,q)=>a+q.r,0)},r=strike(c,h);r.events=r.mark&&r.mark.depth?tear(c,r,ride,was):[];
+ const s=strain(c),was={load:{...s.load},cracks:webs(s)},r=strike(c,h);r.events=r.mark&&r.mark.depth?tear(c,r,ride,was):[];
  // Запись уже решила, какое колесо оторвало: у неё оно больше не держит машину. Плоский удар решает здесь.
- const k=h.rip??rip(c,h,r.step,r.depth);if(k&&!bare(c,k))r.events.push(wheelLoss(c,k,h,r.mark,ride));return r
+ const k=h.rip??rip(c,h,r.step,r.depth);if(k&&!bare(c,k))r.events.push(wheelLoss(c,k,h,r.mark,ride));if(c.hits.length>KEEP)forget(c);return r
+}
+
+// Список не растёт без конца: вмятин в нём не больше KEEP. Забывается та из самых слабых, без которой кузов меняется меньше всего,
+// а её глубину берут на себя соседние удары. С деталями и стёклами от этого ничего не случается, см. freeze(). Помятый габарит и
+// картинка помнят форму, которая была, поэтому на глазах у игрока ничего не сдвигается: чуть другой она станет после перезапуска.
+const KEEP=60,WEAK=8;
+// Где сейчас точка каждого удара из списка, с учётом и забытых: {n — сколько ударов учтено, at: зерно → {q, y}}.
+const spots=new WeakMap();
+function track({i,hits:l}){
+ let t=spots.get(l);if(!t)spots.set(l,t={n:0,at:new Map()});
+ for(;t.n<l.length;t.n++){const h=l[t.n];if(!h.depth)continue;for(const o of t.at.values())carry(i,h,o.q,o.y);t.at.set(h.seed,{q:dented({i,hits:l.slice(0,t.n+1)},h.p),y:h.p[1]})}
+ return t
+}
+function forget(c){
+ const {i,hits:l}=c,deep=l.filter(h=>h.depth);if(deep.length<=KEEP)return;
+ const t=track(c),far=(a,b)=>hyp(a.p[0]-b.p[0],a.p[1]-b.p[1],a.p[2]-b.p[2]),shift=(a,b)=>hyp(a[0]-b[0],a[1]-b[1],a[2]-b[2]);let least=9,out,weak;
+ // Последний удар ещё на глазах у игрока, его не трогаем.
+ for(const h of deep.slice(0,-1).sort((a,b)=>a.depth-b.depth).slice(0,WEAK)){
+  const left=l.filter(q=>q!==h),[a,b]=across(h.dir),w=Math.min(.5,h.r)+.05;let d=0;
+  for(const p of [[0,0],[w,0],[-w,0],[0,.2],[0,-.2]].map(([x,y])=>h.p.map((v,e)=>v+a[e]*x+b[e]*y)).concat(left.filter(q=>q.depth&&far(q,h)<.9).map(q=>q.p)))d=Math.max(d,shift(dented(c,p),dented({i,hits:left},p)));
+  if(d<least){least=d;out=left;weak=h}
+ }
+ out.forEach((h,k)=>{
+  if(!h.depth||h===l.at(-1)||far(h,weak)>1.3)return;const o=t.at.get(h.seed).q,q=dented({i,hits:out},h.p),e=dot([o[0]-q[0],o[1]-q[1],o[2]-q[2]],h.dir);
+  if(Math.abs(e)>.006)out[k]={...h,depth:mm(clamp(h.depth+e*.8,.01,.7))}
+ });
+ const old=strain(c),skin=(outline(c),shapes.get(l)),n=out.length,last=out[n-1];c.hits=out;
+ t.at.delete(weak.seed);spots.set(out,{n,at:t.at});strains.set(out,{...old,n,last});shapes.set(out,{...skin,n,last});freeze(c)
 }
 
 // ---------- Детали, стёкла и фары ----------
@@ -324,26 +359,34 @@ const PARTS=[{
  screen:{at:[[0,.96,-.93],[-.4,.965,-.87],[.4,.965,-.87],[-.73,.98,-.7],[.73,.98,-.7],[-.62,1.17,-.45],[.62,1.17,-.45],[-.5,1.29,-.25],[.5,1.29,-.25],[0,1.3,-.22]],give:.02}
 }];
 const BARE={parts:{},glass:{},screen:null},dataOf=i=>PARTS[i]||BARE;
-// Сколько накопилось у каждой детали по списку ударов. Считается один раз на удар, сама машина этого не помнит.
+// Сколько накопилось у каждой детали по списку ударов. Считается один раз на удар, сама машина помнит только c.past, см. forget().
 const strains=new WeakMap();
 function strain(c){
- const l=c.hits,D=dataOf(c.i);let s=strains.get(l);
+ const l=c.hits,D=dataOf(c.i),past=c.past;let s=strains.get(l);
  if(!s||s.n>l.length||s.n&&l[s.n-1]!==s.last){
   s={n:0,last:null,load:{},hold:{},at:{},cracks:[]};for(const [k,o] of Object.entries({...D.parts,...D.glass,screen:D.screen}))if(o)s.at[k]=o.at.map(p=>[...p]);strains.set(l,s)
  }
  while(s.n<l.length){
-  const h=s.last=l[s.n++];if(!h.depth)continue;let n=0;
-  for(const k in s.at){
+  const h=s.last=l[s.n++],known=past&&s.n<=past.n;let n=0;
+  if(h.depth)for(const k in s.at){
    const o=D.parts[k]||D.glass[k]||D.screen;let pull=0,from=null;n++;
-   s.at[k].forEach((q,j)=>{const [x,y,z]=q;carry(c.i,h,q,o.at[j][1]);const d=hyp(q[0]-x,q[1]-y,q[2]-z);if(d>pull){pull=d;from=o.at[j]}});
+   s.at[k].forEach((q,j)=>{const [x,y,z]=q;carry(c.i,h,q,o.at[j][1]);const d=hyp(q[0]-x,q[1]-y,q[2]-z);if(d>pull){pull=d;from=o.at[j]}});if(known)continue;
    const was=s.load[k]||0;if(!(pull>.002||o.jolt&&was>=1))continue;
    s.load[k]=was+(pull/o.give+(o.jolt?(h.speed/o.jolt)**2:0))*(.93+.14*hash(h.seed*1.7+n));
    if(k==='screen'&&s.load[k]>=1&&pull>o.give/2)crack(s.cracks,o,from,pull,h.seed);
    // Повисает на дальнем от удара креплении, дальше оно уже не меняется.
    if(o.ties&&was<1&&from)s.hold[k]=o.ties.reduce((a,b)=>hyp(b[0]-from[0],b[1]-from[1],b[2]-from[2])+(hash(h.seed+n)-.5)*.02>hyp(a[0]-from[0],a[1]-from[1],a[2]-from[2])?b:a)
   }
+  if(known&&s.n===past.n)Object.assign(s,settled(past))
  }
  return s
+}
+const settled=({load,hold,cracks})=>({load:{...load},hold:{...hold},cracks:cracks.map(q=>({...q}))});
+// Запоминает состояние деталей на этот миг в c.past: {n — сколько ударов списка в нём учтено, load, hold, cracks}. Дальше оно
+// от первых n ударов не зависит, их можно менять.
+function freeze(c){
+ const s=strain(c),o=settled(s);for(const k in o.load)o.load[k]=Math.floor(o.load[k]*1e3)/1e3;
+ c.past={n:c.hits.length,...o};Object.assign(s,settled(o));return c.past
 }
 // Паутина на лобовом начинается от того края, который повело. Рядом со старой новая не нужна: растёт старая.
 function crack(list,o,from,pull,seed){
@@ -370,16 +413,18 @@ function lamps({lost}){
 //   p — где, м; v — скорость относительно земли, м/с; w — вращение, рад/с; всё в осях кузова. speed — сила удара, м/с
 //   with — что улетело вместе с ней. Колесо (#10) теряется здесь же: имя как в c.zones, wheelFL
 function tear(c,{step,mark:h},ride,was){
- const D=dataOf(c.i),s=strain(c),out=[],have=k=>!c.lost.includes(k)&&!c.none.includes(k),tell=(what,part,o,more)=>out.push({what,part,...thrown(s.at[part],h,ride,o.fly||[what==='broken'&&part[0]==='g'?-.12:.2,.05,.05,.5],part),speed:h.speed,...more});
+ const D=dataOf(c.i),s=strain(c),out=[],have=k=>!c.lost.includes(k)&&!c.none.includes(k),tell=(...e)=>out.push(story(s,h,ride,...e));
  for(const [k,o] of Object.entries(D.parts)){if(!have(k))continue;
   if(s.load[k]>=o.last&&step>=(o.tear||0)){const w=(o.with||[]).filter(have);c.lost.push(k,...w);tell('lost',k,o,{with:w});for(const g of w)if(D.glass[g])tell('broken',g,D.glass[g])}
   else if(s.load[k]>=1&&!(was.load[k]>=1))tell('loose',k,o)
  }
  // Сильнее задетое бьётся первым: из двух фар светить останется дальняя от удара.
  for(const [k,o] of Object.entries(D.glass).filter(([k])=>have(k)&&s.load[k]>=1).sort((a,b)=>s.load[b[0]]-s.load[a[0]])){c.lost.push(k);tell('broken',k,o)}
- if(s.cracks.reduce((a,q)=>a+q.r,0)>was.cracks+.07){const q=s.cracks.at(-1);out.push({what:'cracked',part:'screen',p:[...q.p],v:[0,0,0],w:[0,0,0],speed:h.speed})}
+ if(webs(s)>was.cracks+.07)out.push(cracked(s,h));
  return out
 }
+const webs=s=>s.cracks.reduce((a,q)=>a+q.r,0),cracked=(s,h)=>({what:'cracked',part:'screen',p:[...s.cracks.at(-1).p],v:[0,0,0],w:[0,0,0],speed:h.speed});
+const story=(s,h,ride,what,part,o,more)=>({what,part,...thrown(s.at[part],h,ride,o.fly||[what==='broken'&&part[0]==='g'?-.12:.2,.05,.05,.5],part),speed:h.speed,...more});
 // Откуда и как летит деталь. ride — движение машины перед ударом в осях кузова, {v, w — вращение}; без него считаем, что она ехала в препятствие.
 // Всё случайное берётся из зерна удара: на любом компьютере тот же удар бросает деталь одинаково.
 function thrown(at,h,ride,[back,out,up,keep],name){
@@ -407,9 +452,9 @@ function rip(c,h,step,depth){
 }
 // Колеса на этом месте больше нет, своего или докатки. Событие то же, что у деталей в tear(); spare — отлетела докатка.
 function drops(c,k){const i=c.spare.indexOf(k);if(i<0)c.lost.push(k);else c.spare.splice(i,1);return i>=0}
-function wheelLoss(c,k,h,mark,ride){
+function wheelLoss(c,k,h,mark,ride,spare=drops(c,k)){
  const n=CORNERS.indexOf(k),[s,a]=AT[n],[x,z,R]=WHEELS[c.i][a],e=thrown([[s*x,R,z]],{...h,seed:mark?.seed??mm(h.speed)},ride,[.12,.16,.1,.62],k);
- e.w[0]=mm(e.w[0]*.3+e.v[2]/R);return{what:'lost',part:k,...e,speed:h.speed,with:[],spare:drops(c,k)}
+ e.w[0]=mm(e.w[0]*.3+e.v[2]/R);return{what:'lost',part:k,...e,speed:h.speed,with:[],spare}
 }
 // Без колеса угол стоит на ступице: HUB — от её середины до низа тормозного диска, м. sunken — на сколько этот угол ниже.
 const HUB=.15,sunken=c=>CORNERS.map((k,n)=>bare(c,k)?WHEELS[c.i][AT[n][1]][2]-HUB:0);
@@ -422,6 +467,75 @@ function stance(c){
 function fitSpares(c){const l=CORNERS.filter(k=>bare(c,k));for(const k of l){c.spare.push(k);c.zones[k]=0}return l}
 // Машина снова целая: ремонт. Чего на ней нет, того и не появится.
 function mend(c){return Object.assign(c,car(c.i),{none:c.none})}
+
+// На место детали k поставили новую, купленную. false — держаться ей не на чем: то, на чём она стоит, само отлетело.
+function refit(c,k){
+ const P=dataOf(c.i).parts;if(c.lost.some(q=>P[q]?.with?.includes(k)))return false;
+ if(c.hits.length){freeze(c);for(const o of [c.past,strain(c)])o.load[k]=0}c.lost=c.lost.filter(q=>q!==k);return true
+}
+// Сколько стоит ремонт и сколько держать E: {price, pay, time} — цена, ₽; сколько возьмут, если на счету cash; секунды. null — чинить нечего.
+// Складывается из ступеней зон, потерянных и болтающихся деталей, стёкол и колёс. Не хватает денег — ремонт бесплатный.
+const PRICE={body:[0,100,200,350,550],wheel:[0,50,100,200,200],gone:300,loose:30,part:40,kg:8,glass:80,screen:150,least:100,most:3000},TIME=[3,6];
+function repair(c,cash){
+ const {parts:P,glass}=dataOf(c.i),{loose,cracks}=parts(c);if(!c.hits.length&&!c.lost.length&&!Object.values(c.zones).some(v=>v))return null;
+ let sum=Object.keys(loose).length*PRICE.loose+(cracks.length?PRICE.screen:0);
+ for(const k in c.zones)sum+=CORNERS.includes(k)?c.lost.includes(k)?PRICE.gone:PRICE.wheel[c.zones[k]]:PRICE.body[c.zones[k]];
+ for(const k of c.lost)sum+=P[k]?PRICE.part+PRICE.kg*P[k].m:glass[k]?PRICE.glass:0;
+ const price=clamp(Math.round(sum/50)*50,PRICE.least,PRICE.most);
+ return{price,pay:cash>=price?price:0,time:TIME[0]+(TIME[1]-TIME[0])*price/PRICE.most}
+}
+
+// ---------- Сохранение ----------
+// pack(c) — повреждения машины простыми данными, null у целой. Одно и то же идёт в сохранение и другу.
+//   {v:1, zones — ступени по порядку ZONES, hits — по строке на удар, в ней числа по порядку NUMBERS и kind, lost, spare, past}
+// unpack(i,данные) — снова повреждения машины i или null, если данные испорчены: тогда берут целую машину, car(i). Форма, детали,
+// фары и езда выводятся из списка те же самые, а событий нет: всё это уже случилось.
+const ZONES=Object.keys(car(0).zones),KINDS=['tree','post','wall','ground','snow','car'];
+// Что в строке удара: [имя, меньше не бывает, больше не бывает]. Три числа точки и три направления, дальше по одному.
+const NUMBERS=[['p',-3,3],['p',-3,3],['p',-3,3],['dir',-1.01,1.01],['dir',-1.01,1.01],['dir',-1.01,1.01],['speed',0,150],['r',0,10],['seed',0,1e4],['depth',0,1],['from',0,2]];
+function pack(c){
+ const zones=ZONES.map(k=>c.zones[k]);if(!c.hits.length&&!c.lost.length&&!zones.some(v=>v))return null;
+ return{v:1,zones,hits:c.hits.map(h=>[...h.p,...h.dir,h.speed,h.r,h.seed,h.depth,h.from,h.kind]),lost:[...c.lost],spare:[...c.spare],...c.past&&{past:c.past}}
+}
+const check=(v,low,top)=>{if(typeof v!=='number'||!(v>=low&&v<=top))throw new Error('испорчено');return v};
+function unpack(i,o){
+ try{
+  const c=car(i);if(o.v!==1||![o.hits,o.lost,o.spare].every(Array.isArray)||o.hits.length>200)return null;
+  ZONES.forEach((k,n)=>{c.zones[k]=Math.round(check(o.zones[n],0,4))});
+  c.hits=o.hits.map(q=>{
+   const [x,y,z,a,b,d,speed,r,seed,depth,from]=NUMBERS.map(([,low,top],n)=>check(q[n],low,top)),kind=q[NUMBERS.length];check(hyp(a,b,d),.98,1.02);
+   if(!KINDS.includes(kind))throw new Error('испорчено');return{p:[x,y,z],dir:[a,b,d],speed,kind,r,seed,depth,from}
+  });
+  // Незнакомые имена пропускаем: набор деталей у машины может смениться в другой версии игры.
+  const {parts,glass}=dataOf(i),names=[...Object.keys(parts),...Object.keys(glass)],known=[...names,...CORNERS];let wheels=0;
+  if(o.past){
+   const {n,load,hold,cracks}=o.past,point=p=>[0,1,2].map(e=>check(p[e],-3,3)),some=(from,keys,f)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(from,k)).map(k=>[k,f(from[k])]));
+   c.past={n:Math.round(check(n,0,c.hits.length)),load:some(load,[...names,'screen'],v=>check(v,0,1e6)),hold:some(hold,Object.keys(parts),point),cracks:cracks.slice(0,3).map(({p,r,haze})=>({p:point(p),r:check(r,0,2),haze:check(haze,0,1)}))};
+   for(const k in parts)if(c.past.load[k]>=1&&!c.past.hold[k])c.past.hold[k]=[...parts[k].ties[0]]
+  }
+  // Порядок потерь важен: последняя разбитая фара ещё светит.
+  c.lost=[...new Set(o.lost)].filter(k=>known.includes(k)&&!(CORNERS.includes(k)&&++wheels>2));c.spare=CORNERS.filter(k=>o.spare.includes(k)&&c.lost.includes(k));return c
+ }catch{return null}
+}
+
+// Друг прислал новые повреждения своей машины, o — из его pack(): c становится такой же. Возвращает, что случилось с прошлого раза:
+// {hits — новые удары, с зоной и ступенью, events — то же, что у hit()}, или null: данные испорчены, c прежняя. ride — как машина двигалась перед этим.
+function renew(c,o,ride){
+ const d=o===null?car(c.i):unpack(c.i,o);if(!d)return null;
+ const old=c.hits,lost=new Set(c.lost),spare=c.spare,{loose}=parts(c),cracks=webs(strain(c)),known=new Map(old.map(h=>[h.seed,h]));
+ // Прежний удар остаётся той же записью, а список по возможности — тем же списком: всё посчитанное по ним пересчитывать не надо.
+ const hits=d.hits.map(h=>{const q=known.get(h.seed);return q&&q.depth===h.depth&&q.from===h.from?q:h}),fresh=hits.filter(h=>!known.has(h.seed)),events=[];
+ if(old.every((h,k)=>h===hits[k])&&JSON.stringify(c.past)===JSON.stringify(d.past))old.push(...hits.slice(old.length));else c.hits=hits;
+ Object.assign(c,{zones:d.zones,lost:d.lost,spare:d.spare,past:d.past});if(!fresh.length)return{hits:[],events};
+ const D=dataOf(c.i),s=strain(c),now=parts(c).loose,gone=k=>c.lost.includes(k)&&!lost.has(k),told=new Set();
+ // Виноват ближний к детали удар.
+ const cause=p=>fresh.reduce((a,h)=>{const d=hyp(h.p[0]-p[0],h.p[1]-p[1],h.p[2]-p[2])+(h.depth?0:9);return d<a[0]?[d,h]:a},[99,fresh[0]])[1],tell=(what,k,q,more)=>{told.add(k);events.push(story(s,cause(q.at[0]),ride,what,k,q,more))};
+ for(const [k,q] of Object.entries(D.parts))if(gone(k)&&!told.has(k)){const w=(q.with||[]).filter(gone);tell('lost',k,q,{with:w});for(const g of w)if(D.glass[g])tell('broken',g,D.glass[g]);else told.add(g)}else if(now[k]&&!loose[k])tell('loose',k,q);
+ for(const [k,q] of Object.entries(D.glass))if(gone(k)&&!told.has(k))tell('broken',k,q);
+ if(webs(s)>cracks+.07)events.push(cracked(s,fresh.at(-1)));
+ CORNERS.forEach((k,n)=>{const was=spare.includes(k);if(gone(k)||was&&!c.spare.includes(k)){const [x,z]=WHEELS[c.i][AT[n][1]],h=cause([AT[n][0]*x,.3,z]);events.push(wheelLoss(c,k,h,h,ride,was))}});
+ return{hits:fresh.map(h=>({...h,zone:zoneOf(h.dir),step:STEPS.filter(v=>h.speed*3.6>=v).length})),events}
+}
 
 // ---------- Езда после удара ----------
 // Как повреждения меняют езду, таблица плана аварий. Решают накопленные ступени c.zones.
@@ -1045,7 +1159,7 @@ function begin(i,m,a,W,broke,c){
  if(c){s.off=sunken(c);s.skin=outline(c);shapes.set(s.own.hits,shapes.get(c.hits))}
  // Помятое место, в котором препятствие ещё стоит.
  for(const {o,n:[x,z],k} of m.nest){const N=[x,0,z],A=box(i,a),P=touch(A,o)?.P||[],at=P.length?tmul(M,[(P[0].x+P.at(-1).x)/2-s.p[0],0,(P[0].z+P.at(-1).z)/2-s.p[2]]):[0,0,0];s.dent.push({os:[o],t:-1,N,n:tmul(M,N),face:null,r:at,at,here:at,half:P.length>1?hyp(P[0].x-P[1].x,P[0].z-P[1].z)/2:0,a:k,depth:k,from:0,done:true})}
- return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,hits:s.hits,said:0,tau:0,hold:.25,keep:0,flip:-1,still:0,done:false}
+ return{B,W,s,f:new Float32Array(ROW*120*LONG),rub:[],slam:[],n:0,take:0,hits:s.hits,said:0,tau:0,hold:.25,keep:0,flip:-1,still:0,done:false}
 }
 function extend(r,steps){
  const s=r.s,f=r.f;s.now=r.tau;
@@ -1091,16 +1205,18 @@ function sunk(A,o,n,max){
  if(!touch(A,o))return 0;if(touch(A,shifted(o,n,max)))return max;
  let a=0,b=max;for(let i=0;i<9;i++){const k=(a+b)/2;if(touch(A,shifted(o,n,k)))a=k;else b=k}return b
 }
-// Что машина заденет на этом шаге сильнее всего: точка, нормаль и скорость поперёк препятствия.
+// Что машина заденет на этом шаге сильнее всего: точка, нормаль и скорость поперёк препятствия. В see() b — то, что едет само,
+// car — это машина друга, а не тяжёлое: у неё нет ни вида, ни высоты.
 function ahead(i,a,dt,list,rivals){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),vx=c*a.side-s*a.v,vz=-c*a.v-s*a.side,A=box(i,a,a.x+vx*dt,a.z+vz*dt,a.yaw+a.spin*dt);let best=null;
- const see=(o,h,b)=>{
+ const see=(o,h,b,car=false)=>{
   if(!h)return;let v=0,x=0,z=0,w=0;const [q,e]=h.P;
   for(const p of h.P){v=Math.max(v,-((vx+a.spin*(p.z-a.z)-(b?b.vx+b.w*(p.z-b.z):0))*h.x+(vz-a.spin*(p.x-a.x)-(b?b.vz-b.w*(p.x-b.x):0))*h.z));const k=p.p+.002;x+=p.x*k;z+=p.z*k;w+=k}
-  if(!best||v>best.speed)best={o,car:b===o,speed:v,x:x/w,z:z/w,nx:h.x,nz:h.z,half:e?hyp(q.x-e.x,q.z-e.z)/2:0}
+  if(!best||v>best.speed)best={o,car,speed:v,x:x/w,z:z/w,nx:h.x,nz:h.z,half:e?hyp(q.x-e.x,q.z-e.z)/2:0}
  };
  for(const o of list)see(o,touch(A,o,o.r?null:covered(list,o)),o.mass&&o.vx!==undefined&&{x:o.x,z:o.z,vx:o.vx,vz:o.vz,w:o.spin||0});
- for(const b of rivals)if(b.apart)see(b,impact.boxBox(A,b),b);
+ // Чужая машина за этот шаг тоже сдвинется. Без этого удар в стоящую машину её хозяин бы не заметил.
+ for(const b of rivals)if(b.apart){const B={...b,x:b.x+b.vx*dt,z:b.z+b.vz*dt,yaw:b.yaw+b.w*dt};see(b,impact.boxBox(A,B),B,true)}
  return best
 }
 // Плоский удар: одно касание длится много шагов, а в повреждения идёт один раз или когда стало заметно сильнее.
@@ -1207,12 +1323,14 @@ function stick(i,a,dt,W,pile){
 // Поза машины, которая стоит на снегу: поворот и центр масс.
 function level(B,a,W,e=rest(B,a,W)){const M=mat(quat(a.yaw,e.pitch,e.roll)),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],e.y+o[1],a.z+o[2]]}}
 function furrow(i,a,W,pile){const B=hull(i);if(!B)return null;const {M,p}=level(B,a,W);return mark(B,pile,W.piles.press,M,p)}
+const flown=(B,a,{y,q})=>{const M=mat(q),o=mul(M,[0,B.h,0]);return{M,p:[a.x+o[0],y+o[1],a.z+o[2]]}};
 // Машина, которую ведёт другой компьютер, проехала из was в a. Возвращает, насколько куча её подняла и наклонила, и dug.
-function trail(i,a,W,was){
+// pose — {y,q}, если её ведёт запись удара: тогда куча мнётся кузовом в этой позе.
+function trail(i,a,W,was,pose){
  const B=hull(i),pile=W.piles&&W.piles.near(a.x,a.z,4.5);if(!B||!pile)return null;
  // Быстрая проходит за кадр полметра и больше, вмятина должна остаться сплошной. Издалека она не проехала, а появилась.
  const far=hyp(a.x-was.x,a.z-was.z),n=far>6?1:Math.max(1,Math.ceil(far/.25));let dug=null;
- for(let k=n;k--;){const q={x:a.x+(was.x-a.x)*k/n,z:a.z+(was.z-a.z)*k/n,yaw:a.yaw},{M,p}=level(B,q,W,stand(B,q,W)),d=mark(B,pile,W.piles.press,M,p);if(d)dug={...d,v:d.v+(dug?dug.v:0)}}
+ for(let k=n;k--;){const q={x:a.x+(was.x-a.x)*k/n,z:a.z+(was.z-a.z)*k/n,yaw:a.yaw},{M,p}=pose?flown(B,q,pose):level(B,q,W,stand(B,q,W)),d=mark(B,pile,W.piles.press,M,p);if(d)dug={...d,v:d.v+(dug?dug.v:0)}}
  return{...stand(B,a,W,(x,z)=>W.wheelH(x,z)-W.bare(x,z)),dug}
 }
 // ---------- Подбросило, авария, лежит ----------
@@ -1322,7 +1440,7 @@ function redo(c,r,p){
  // Показанные удары остаются в прошлом, а вмятины прежнего продолжения не случились: металл снова такой, как в c.
  for(const h of s.hits)h.t-=t;
  s.own=twin(c);s.off=sunken(c);s.over=p.up<SIDE;s.skin=outline(c);shapes.set(s.own.hits,shapes.get(c.hits));
- Object.assign(r,{n:0,tau:0,hold:.25,flip:p.up<SIDE?0:-1,still:0,done:false})
+ Object.assign(r,{n:0,take:r.take+1,tau:0,hold:.25,flip:p.up<SIDE?0:-1,still:0,done:false})
 }
 // Застряла: газ держат, а машина за две с половиной секунды не сдвинулась. Раскачка на месте тоже считается. gas — тянет ли мотор.
 function stuck(m,a,dt,gas){
@@ -1363,6 +1481,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,carry,pressed}
+return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,carry,pressed}
 })();
 if(typeof module==='object')module.exports=carCrash;

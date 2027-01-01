@@ -2626,9 +2626,13 @@ save.garage06=Array.isArray(save.garage06)?sale06.filter(i=>save.garage06.includ
 const hasCar06=i=>i===3||save.garage06.includes(i);
 if(!save.garage06.includes(save.right05))save.right05=save.garage06[0]??null;
 if(save.index!==save.right05||!hasCar06(save.index))save.index=3;
+// Повреждения помнит сама машина, а не место за рулём: carCrash.car(). В сохранении они лежат у каждой машины в поле damage,
+// см. carCrash.pack(); у целой его нет. Испорченное поле — целая машина. Грузовика и чужого Chaser в сохранении нет.
+const damages=new WeakMap(),damageOf=i=>{const c=save.cars[i];let d=damages.get(c);if(!d)damages.set(c,d=carCrash.unpack(i,c.damage)||carCrash.car(i));return d};
 let cfg=()=>save.cars[save.index];function persist(){
  try{
   let q=night44?.original??save;
+  for(const c of q.cars){const d=damages.get(c),o=d&&carCrash.pack(d);if(o)c.damage=o;else if(d)delete c.damage}
   if(later73)q={...q,cars:[...q.cars,...later73.cars],garage06:[...q.garage06,...later73.own]};
   const text=JSON.stringify(q);localStorage.bok3=text;
   try{localStorage.bok3copy=text}catch{}
@@ -2896,7 +2900,7 @@ function illuminate(o){
 let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},view=0,walking=false,active=false,held={},msgTime=0,chain=0,grace=0,bank=0,job=1;
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
 const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=hillRoll=hillPitch=0;calm03();document.exitPointerLock?.()};
-function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
+function rebuild(){if(night44)finish44(night44,false);drop11();let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
 function disposeCar(obj){dents.release(obj);carWheels.release(obj);obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
 function display(o,x,z,yaw,steer,roll,brake,dt){
@@ -4635,7 +4639,7 @@ function arrange05(){
   bare05=car(i,cfg(),true);attachPanels06(bare05,liftParts,true);
   lastStation05=spec
  }
- let alt=JSON.stringify([other,oppositeReady,save.cars[other]]);
+ let alt=JSON.stringify([other,oppositeReady,owned&&{...save.cars[other],damage:0}]);
  if(lastPark05!==alt){
    if(other!==flatSix&&other!==mcID&&other!==mc20ID)for(let p of normalParts.slice(0,irisBase)){
     if(susp.includes(p.chapter))continue;
@@ -5236,6 +5240,8 @@ function spot05(){
  return{gap:Math.hypot(walk.x-state.x+end*Math.sin(state.yaw),walk.z-state.z+end*Math.cos(state.yaw)),reach:engine?2:3.62,name:engine?engineEnd()<0?'мотору сзади':'мотору':'подъёмнику '+bayID05()}
 }
 function atCar05(){const s=spot05();return isShopPoint(state.x,state.z)&&s.gap<s.reach}
+// Спойлер держится на крышке багажника. Её оторвало — ставить не на что.
+const nowhere11=()=>inHand05?.key==='wing'&&!!inHand05.val&&carDamage().lost.includes('lid');
 const hoodUp=()=>hoodOpen||walking&&inHand05?.key==='turbo';
 function installOrder05(dt,t){
  const p=inHand05;
@@ -5264,7 +5270,7 @@ function installOrder05(dt,t){
   }
  }
  let cmd=paint?'Покрасить':p.val?'Установить':p.key==='wing'?'Снять спойлер':p.key==='turbo'?'Снять турбину':'Установить';
- $('hint').textContent=fitting?(paint?'Покраска':'Монтаж')+'   ·   '+Math.floor(f*100)+' %':near?'Удерживай E   ·   '+cmd+'    /    Q на склад':'Подойди к '+spot05().name+'   ·   '+spot05().gap.toFixed(1)+' м';
+ $('hint').textContent=fitting?(paint?'Покраска':'Монтаж')+'   ·   '+Math.floor(f*100)+' %':near?nowhere11()?'Нет крышки багажника   ·   Сначала ремонт    /    Q на склад':'Удерживай E   ·   '+cmd+'    /    Q на склад':'Подойди к '+spot05().name+'   ·   '+spot05().gap.toFixed(1)+' м';
  if(f>=1){
   let c=cfg();c[p.key]=p.val;if(paint)delete c.cans[p.id];
   putAway05();rebuild();gameMenu.sound('fit');notice('Готово   ·   '+label05(p.key,p.val)+(p.key==='turbo'?'   ·   '+hp(save.index,c)+' л.с.':''));lastUI=-100
@@ -5347,6 +5353,7 @@ function moveCar(dt,a,d){
  // всё за один кадр, поэтому обломки на её пути будим здесь.
  for(const q of tow){fragile20.sync(q.id,q.sec,prev);const o=rush05&&fragile20.items.get(q.id).spot;if(o)debris.stir(o.x,o.z,Math.hypot(o.hw,o.hl))}
  for(const h of hits)for(const e of h.events)torn07(mine73(),e);
+ if(hits.some(h=>h.kind==='car'))crashed26=now;
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
  return lost>.6
@@ -5467,9 +5474,79 @@ const world03=carCrash.world({
  // Бугры наката под колесом: свежий снег мягче, колея глаже.
  bump:(x,z,s,c)=>isShopPoint(x,z)?null:.24*(driftDepth(x,z)-.115)*(1-.5*Math.max(0,snowSample(x-s*.22,z-c*.22)))
 });
-// Повреждения помнит сама машина, а не место за рулём. Сохранение и ремонт — отдельно.
-const damages=new WeakMap(),truckDamage=carCrash.car(carImpact.TRUCK);
-function carDamage(){if(saltRun)return saltRun.damage;if(truckMode)return truckDamage;const c=cfg();if(!damages.has(c))damages.set(c,carCrash.car(save.index));return damages.get(c)}
+const truckDamage=carCrash.car(carImpact.TRUCK);
+function carDamage(){return saltRun?saltRun.damage:truckMode?truckDamage:damageOf(save.index)}
+// Игру могут закрыть в любой миг, поэтому новые повреждения сохраняются, как только машина успокоилась, а долгая авария — на ходу.
+let kept11='',wait11=0;
+function keep11(dt){
+ if(truckMode||night44)return;
+ const c=carDamage(),key=[save.index,c.hits.length,c.hits.at(-1)?.seed,c.lost.length,c.spare.length,...Object.values(c.zones)].join();
+ if(key===kept11){wait11=0;return}
+ if((wait11+=dt)>(moves.run?4:.6)||!kept11){if(kept11)persist();kept11=key;wait11=0}
+}
+addEventListener('pagehide',()=>{if(wait11)persist()});
+// Вмятины из сохранения готовы через несколько секунд после запуска, до этого машина выглядит целой. Подмена не должна бросаться в
+// глаза: если машины в кадре нет или вид сменился сам, её просто меняем, иначе прошлый кадр тает поверх нового. На ходу
+// прошлый кадр двоился бы, поэтому ждём, пока камера замрёт, но не больше шести секунд. В меню камера на это время замирает сама.
+const veil11=document.createElement('canvas'),seat11={at:V(),turn:new T.Quaternion(),still:0,late:0,hold:0};
+veil11.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+function unveil11(dt){
+ const q=seat11,moved=cam.position.distanceTo(q.at),turned=cam.quaternion.angleTo(q.turn),cut=moved>2||turned>.6;q.at.copy(cam.position);q.turn.copy(cam.quaternion);
+ q.still=moved<.002&&turned<.002?q.still+dt:0;if(cut)veil11.remove();if(veil11.isConnected)q.hold+=dt;
+ const list=[auto,stationary05].filter(o=>o&&dents.waiting(o)===2);if(!list.length){q.late=0;return}
+ q.late+=dt;viewFrustum.setFromProjectionMatrix(tempM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const seen=list.some(o=>{ball.center.setFromMatrixPosition(o.root.matrixWorld);ball.radius=3;return viewFrustum.intersectsSphere(ball)});
+ if(seen&&!cut){
+  if(active&&q.still<.15&&q.late<6)return;
+  // Картинку берём сразу после отрисовки: потом браузер её сотрёт.
+  const from=ren.domElement;veil11.width=from.width;veil11.height=from.height;veil11.getContext('2d').drawImage(from,0,0);from.after(veil11);
+  veil11.animate([{opacity:1},{opacity:0}],{duration:active?500:900,delay:120,fill:'both',easing:'ease-in-out'}).onfinish=()=>veil11.remove()
+ }
+ list.forEach(dents.reveal)
+}
+// ---------- Ремонт в гараже ----------
+// Собранную битую машину чинят с пустыми руками: удерживай E рядом с ней. Отпустил раньше — она снова мятая, деньги не тронуты.
+// fix11 — ремонт, который идёт сейчас: {c — повреждения, k — сколько сделано, 0…1, back — бросили, set — сколько деталей уже встало}.
+let fix11=null;
+const beside11=p=>Math.hypot(walk.x-p.x,walk.z-p.z)<3.62;
+// Цена и время ремонта, если его можно делать прямо сейчас, иначе null.
+const broken11=()=>active&&walking&&inBay()&&jobs10.hidden&&!truckMode&&!night44&&!inHand05&&carry<0&&garageComplete()&&beside11(state)?carCrash.repair(carDamage(),save.cash):null;
+// E у ноутбука открывает ноутбук, а не чинит.
+const atDesk11=()=>deskNear()&&!jobActive;
+function start11(){if(!broken11())return;dents.reveal(auto);fix11=fix11?.c===carDamage()?{...fix11,back:false}:{c:carDamage(),k:0,back:false,set:0}}
+function drop11(){if(fix11){dents.mend(auto,0);carWheels.mend(auto,0);fix11=null}}
+// Без колеса машину сперва поднимают, потом ставят колесо.
+const lifted11=p=>{if(!fix11||!p)return p;const m=1-smooth11(fix11.k/.3);return{y:p.y*m,pitch:p.pitch*m,roll:p.roll*m,off:p.off.map(v=>v*m)}},smooth11=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+function repair11(dt){
+ const r=broken11(),f=fix11;
+ if(f){
+  if(!r||!held.KeyE||f.c!==carDamage())f.back=true;
+  f.k=f.back?f.k-dt/.35:Math.min(1,f.k+dt/r.time);
+  if(f.back&&f.k<=0||f.c!==carDamage())drop11();
+  else{
+   const set=dents.mend(auto,f.k)+carWheels.mend(auto,f.k);if(set>f.set&&!f.back)gameMenu.sound('fit');f.set=set;
+   if(f.k>=1){
+    fix11=null;carCrash.mend(f.c);save.cash-=r.pay;persist();lastUI=-100;gameMenu.sound('fit');
+    notice('Машина как новая   ·   '+(r.pay?rub05(r.pay):'бесплатно'));return
+   }
+  }
+ }
+ if(fix11&&!fix11.back)$('hint').textContent='Ремонт   ·   '+Math.floor(fix11.k*100)+' %';
+ else if(r&&!atDesk11())$('hint').textContent='Удерживай E   ·   Ремонт '+rub05(r.price)+(r.pay?'':', денег не хватает: бесплатно')+'     /     F сесть';
+ else{
+  // Битая машина в соседнем боксе: сперва её надо выбрать.
+  const i=other05();
+  if(!r&&active&&walking&&inBay()&&jobs10.hidden&&!jobActive&&!night44&&!inHand05&&carry<0&&i!==null&&done05(i)&&!atDesk11()&&beside11(parked05.position)&&!beside11(state)&&carCrash.repair(damageOf(i)))$('hint').textContent='Tab   ·   Выбрать '+carName05(i)+' для ремонта'
+ }
+}
+// Чего на машине не стоит: имена деталей для расчёта.
+const lacks11=({kit,wing})=>[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];
+// Что стоит на машине i. Чего нет, то не потеряется и не повиснет; что поставили только что, то новое и целое.
+const worn11=new WeakMap();
+function wear11(i){
+ const c=damageOf(i),{kit,wing}=save.cars[i],now={spoiler:+wing,sillL:+kit,sillR:+kit},was=worn11.get(c);worn11.set(c,now);
+ if(was)for(const k in now)if(now[k]&&now[k]!==was[k])carCrash.refit(c,k);c.none=lacks11(save.cars[i]);return c
+}
 // Как машина движется прямо сейчас: moves.run не пуст, пока удар ведёт её сам.
 let moves=carCrash.motion();
 // Машину переставили: прошлый удар кончился, она стоит спокойно.
@@ -5478,23 +5555,26 @@ function calm03(){const {stage:was,run}=moves;moves=carCrash.motion();carPhysics
 const corner=w=>(w.a<0?0:2)+(w.mount.position.x>0?1:0);
 // Показывает машину игрока так, как решил расчёт: в ударе — позу из записи, в обычной езде — качку кузова на подвеске.
 const level03=new T.Quaternion(),turn03=new T.Quaternion(),UP03=new T.Vector3(0,1,0);
-function pose03(tilt){
- const o=mine73(),{root,body,wheels}=o,{pose:p,sway:s}=moves,shade=root.userData.shade,sit=o.sit??={body:body.position.y,wheels:wheels.map(w=>w.mount.position.y),shade:shade?.position.y};
- // Без колеса машина лежит углом на ступице. В записи это уже есть в позе. Собранный мотор стоит отдельно от кузова.
- const low=big73()||moves.run?null:carCrash.stance(carDamage());
- if(projectKit?.parent===root){const y=projectKit.userData.y10??=projectKit.position.y;projectKit.position.y=y+(low?low.y:0);projectKit.rotation.set(low?low.pitch:0,0,low?low.roll:0)}
- if(moves.run){
-  root.quaternion.set(...p.q);root.position.set(p.x,p.y,p.z);body.rotation.set(0,0,0);body.position.y=sit.body;
-  // air — колесо в воздухе, следа под ним нет.
-  wheels.forEach((w,i)=>{const k=p.comp[corner(w)];w.mount.position.y=sit.wheels[i]+k;w.air=k<-.08});
-  // Тень остаётся на снегу, пятна света под кузовом у наклонённой машины не видно.
-  if(shade){
-   level03.setFromAxisAngle(UP03,state.yaw).multiply(turn03.set(-Math.SQRT1_2,0,0,Math.SQRT1_2));turn03.copy(root.quaternion).invert();
-   shade.position.set(0,Math.max(0,world03.wheelH(p.x,p.z))+sit.shade-p.y,0).applyQuaternion(turn03);shade.quaternion.copy(level03).premultiply(turn03)
-  }
-  if(p.up<.985)o.effects.mesh.visible=false;
-  return
+const sit03=o=>o.sit??={body:o.body.position.y,wheels:o.wheels.map(w=>w.mount.position.y),shade:o.root.userData.shade?.position.y};
+// Машина в записи удара, своя или чужая: p — поза, yaw — её поворот без наклона.
+function flight03(auto,p,yaw){
+ const {root,body,wheels}=auto,shade=root.userData.shade,sit=sit03(auto);
+ root.quaternion.set(...p.q);root.position.set(p.x,p.y,p.z);body.rotation.set(0,0,0);body.position.y=sit.body;
+ // air — колесо в воздухе, следа под ним нет.
+ wheels.forEach((w,i)=>{const k=p.comp[corner(w)];w.mount.position.y=sit.wheels[i]+k;w.air=k<-.08});
+ // Тень остаётся на снегу, пятна света под кузовом у наклонённой машины не видно.
+ if(shade){
+  level03.setFromAxisAngle(UP03,yaw).multiply(turn03.set(-Math.SQRT1_2,0,0,Math.SQRT1_2));turn03.copy(root.quaternion).invert();
+  shade.position.set(0,Math.max(0,world03.wheelH(p.x,p.z))+sit.shade-p.y,0).applyQuaternion(turn03);shade.quaternion.copy(level03).premultiply(turn03)
  }
+ if(p.up<.985)auto.effects.mesh.visible=false
+}
+function pose03(tilt){
+ const o=mine73(),{root,body,wheels}=o,{pose:p,sway:s}=moves,shade=root.userData.shade,sit=sit03(o);
+ // Без колеса машина лежит углом на ступице. В записи это уже есть в позе. Собранный мотор стоит отдельно от кузова.
+ const low=big73()||moves.run?null:lifted11(carCrash.stance(carDamage()));
+ if(projectKit?.parent===root){const y=projectKit.userData.y10??=projectKit.position.y;projectKit.position.y=y+(low?low.y:0);projectKit.rotation.set(low?low.pitch:0,0,low?low.roll:0)}
+ if(moves.run){flight03(o,p,state.yaw);return}
  root.rotation.x=root.rotation.z=0;
  // Вне гаража машина остаётся на снегу и на стоянке, и в меню. Наклон считается вокруг её собственных осей.
  const out=active&&!walking||!isShopPoint(state.x,state.z),stand=(project||truckMode)&&out;
@@ -5518,15 +5598,23 @@ debris.link({height:ground07,soft:powder07,solids:world03.solids,moving:()=>vill
 // Обо что ещё бьются обломки: своя машина или грузовик и машины друзей.
 function bodies07(){
  if(big73())debris.follow(freight07,null,carImpact.TRUCK);else if(!isShopPoint(state.x,state.z))debris.follow(mine73(),carDamage(),carDamage().i);
- for(const p of guests.values())debris.follow(p.auto,null,p.i)
+ for(const p of guests.values())debris.follow(p.auto,p.c,p.i)
 }
 const freight07={body:freight10};
-// Повреждения на кузове: машина игрока и та, что стоит в гараже. dt — время аварии: в сцене металл мнётся вместе с ударом.
+// Повреждения на кузове: машина игрока, та, что стоит в гараже, и машины друзей. dt — время аварии: в сцене металл мнётся вместе с ударом.
+// FAR26 — дальше этого вмятин друга не разглядеть, м.
+const FAR26=180;
 function dents03(dt,now){
- if(!big73()){const o=mine73(),c=carDamage(),{kit,wing}=saltRun?saltSpec:cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
+ if(!big73()){const o=mine73(),c=saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
- dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);carWheels.frame(dt,shaders03);bodies07();debris.frame(dt);ailing10()
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
+ for(const p of guests.values()){
+  // Вмятины готовятся по очереди, с ближней машины, а у далёкой их не видно и память она не занимает. Запас — чтобы на границе не собирать заново.
+  const far=Math.max(1,Math.hypot(p.x-cam.position.x,p.z-cam.position.z)),{auto:o,c}=p;o.lamps=carCrash.lamps(c);
+  if(far<(dents.ready(o)?FAR26+60:c.hits.length?FAR26:70))dents.show(o,c,null,null,far);else dents.release(o);
+  const {v:[side,,back]}=p.swift||{v:[0,0,0]};carWheels.show(o,c,{motor:p.ride.live,v:-back,side,yaw:p.yaw,dt:far<FAR26?dt:0})
+ }
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);carWheels.frame(dt,shaders03);bodies07();debris.frame(dt);ailing10();keep11(dt)
 }
 // О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
 const known10=new WeakMap();
@@ -5545,10 +5633,11 @@ function hold03(q=auto.root.quaternion){
  turn03.copy(q).multiply(level03.setFromAxisAngle(UP03,-state.yaw));
  cam.position.x-=state.x;cam.position.z-=state.z;cam.position.applyQuaternion(turn03).add(auto.root.position);cam.quaternion.premultiply(turn03)
 }
-// Чужие машины, о которые сейчас можно удариться. В гараже и у тех, от кого давно нет пакетов, кузова нет.
+// Чужие машины, о которые сейчас можно удариться. В гараже и у тех, от кого давно нет пакетов, кузова нет. Машина без водителя или с
+// открытым меню прозрачна, а та, что летит выше крыши, не задевает. Снова твёрдой она станет, только когда машины разойдутся.
 function rivals43(a){
  const out=[],now=performance.now();
- for(const {ride:o} of guests.values())if(now-o.last<700&&!isShopPoint(a.x,a.z)&&Math.hypot(o.x-a.x,o.z-a.z)<12&&!isShopPoint(o.x,o.z))out.push(o);else o.apart=false;
+ for(const {ride:o} of guests.values())if(o.live&&now-o.last<700&&!(o.pose&&o.pose.y+.5*o.pose.up>ground46(o.x,o.z)+1.9)&&!isShopPoint(a.x,a.z)&&Math.hypot(o.x-a.x,o.z-a.z)<12&&!isShopPoint(o.x,o.z))out.push(o);else o.apart=false;
  return out
 }
 // Угол и очки за занос: метры боком, дороже под хорошим углом, почти даром на одном месте.
@@ -5565,7 +5654,7 @@ chain+=dt*V*carImpact.slideWorth(angle)*straight;grace=1.35;
 let peer=null,links=new Set(),guests=new Map(),host=false,room='',sendAt=0,netStatus='',connecting=0;
 function info(s){netStatus=s;gameMenu.net()}
 function drop(id){let p=guests.get(id);if(p){disposeCar(p.auto);guests.delete(id)}}
-function leave(){let old=peer;peer=null;room='';connecting=0;links.clear();if(old)old.destroy();for(let key of [...guests.keys()])drop(key);info('')}
+function leave(){let old=peer;peer=null;room='';connecting=0;links.clear();if(old)old.destroy();for(let key of [...guests.keys()])drop(key);mail26.clear();film26=carShare.camera();look26=0;info('')}
 // n — номер пакета у хозяина машины, age — сколько мс назад она там была.
 function receive(id,n,age,data){
 if(typeof id!='string'||id.length>64||!Number.isInteger(n)||n<0||n>1e9||!Number.isFinite(age)||age<0||age>3000||!Array.isArray(data)||data.length!==21||!data.every(Number.isFinite))return;
@@ -5578,21 +5667,23 @@ let p=guests.get(id),key=data.slice(4,10).concat(data.slice(12,16)).join(','),no
 if(p&&(n===p.n||n<p.n&&now-p.last<2000))return;
 if(!p&&guests.size>=7)return;
 if(!p||key!==p.key&&now-p.built>450){
-const ride=p&&p.i===i?p.ride:carImpact.track(i);drop(id);p={i,ride,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p)}
+const {ride,c,hurt}=p&&p.i===i?p:{ride:carImpact.track(i),c:carCrash.car(i)};ride.lead??=carShare.reel();drop(id);p={i,ride,c,hurt,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p);c.none=lacks11({wing,kit})}
 p.ride.put({x,z,yaw,v,side,spin},now-age,live===1,now);
 if(p.auto.jacks)p.auto.wingMode=aero;
-p.auto.headlights=!!lights;Object.assign(p,{n,at:now-age,data,steer,drift,last:now});return true
+p.auto.headlights=!!lights;Object.assign(p,{n,at:now-age,data,steer,drift,last:now});read26(id,p);return true
 }
 function link(c,owner){
 if(peer!==owner||links.size>=7){c.close();return}
-c.lag=carImpact.lag();
+c.lag=carImpact.lag();c.told=new Map();
 c.on('open',()=>{if(peer!==owner||links.size>=7){c.close();return}links.add(c);connecting=0;info(host?'Подключено друзей: '+links.size:'Соединение установлено');notice('Подключение установлено')});
 // Пакет: версия, часы отправителя, эхо для замера задержки, строки машин [кто, номер, возраст, данные].
-c.on('data',msg=>{if(peer!==owner)return;
-if(!Array.isArray(msg)||msg.length!==5||msg[0]!==NET43||!msg.slice(0,4).every(Number.isFinite)||!Array.isArray(msg[4])||msg[4].length>8){if(!c.old){c.old=true;info('У друга другая версия игры')}return}
+c.on('data',msg=>{if(peer!==owner||!Array.isArray(msg))return;
+if(msg[0]!==NET43){if(!c.old){c.old=true;const s=msg[0]>NET43?'У друга игра новее. Обнови свою, чтобы кататься вместе':'У друга старая версия игры. Ему нужно обновить свою';info(s);notice(s)}return}
+if(msg.length===7){letter26(c,msg);return}
+if(msg.length!==5||!msg.slice(0,4).every(Number.isFinite)||!Array.isArray(msg[4])||msg[4].length>8)return;
 const [,t,echo,wait,rows]=msg,late=c.lag.read(performance.now(),t,echo,wait);
 for(const row of host?rows.slice(0,1):rows)if(Array.isArray(row)&&row.length===4)receive(host?c.peer:row[0],row[1],row[2]+late,row[3])});
-c.on('close',()=>{if(peer!==owner)return;links.delete(c);drop(c.peer);info(host?'Подключено друзей: '+links.size:'Связь прервана. Выйди и подключись снова.')});
+c.on('close',()=>{if(peer!==owner)return;links.delete(c);drop(c.peer);mail26.forget(c.peer);info(host?'Подключено друзей: '+links.size:'Связь прервана. Выйди и подключись снова.')});
 c.on('error',()=>{if(peer===owner)info('Ошибка соединения. Проверьте сеть и код.')})}
 function connect(code){
 host=!code;room=code||Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
@@ -5602,12 +5693,49 @@ p.on('connection',c=>{if(host)link(c,p);else c.close()});
 p.on('error',e=>{if(peer!==p)return;let s=e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type;if(connecting)failed(s);else info(s)})}
 // Вход не удался: закрываем попытку, чтобы в меню снова появилось поле с кодом.
 function failed(s){let code=host?'':room;leave();info(s);if($('code'))$('code').value=code}
-const NET43=48;let sent43=0;
+const NET43=50;let sent43=0;
+// ---------- Письма: повреждения и аварии друзей ----------
+// Ходят отдельно от езды и только когда что-то изменилось, см. share.js. Письмо: [версия, часы отправителя, вид, чьё, номер,
+// возраст, данные]. Гость пишет хозяину, хозяин пересылает остальным. '' — своё письмо. Новый вид письма — строка в KINDS в share.js,
+// здесь ему нужны post() у того, кто пишет, и строка в letter26() у того, кто получил.
+const mail26=carShare.mail(id=>!id||guests.has(id));let film26=carShare.camera(),look26=0,crashed26=-1e4;
+const live26=()=>active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop;
+function letter26(c,[,t,kind,who,n,age,data]){
+ const now=performance.now(),id=host?c.peer:who;if(!Number.isFinite(t)||!Number.isFinite(age)||age<0||age>LONG26)return;
+ if(!mail26.take(kind,id,n,data,now-age-c.lag.read(now,t,-1,0)))return;
+ mail26.told(c.told,kind,id);const p=guests.get(id);if(p)read26(id,p)
+}
+// Письмо могло прийти раньше самой машины или говорить о той, на которую друг ещё не пересел: тогда оно ждёт.
+const LONG26=6e5;
+function read26(id,p){
+ const hurt=mail26.get('car',id),run=mail26.get('run',id);
+ if(run&&run.n!==p.ride.run){p.ride.run=run.n;p.ride.lead.take(run.data,run.at)}
+ if(!hurt||hurt.n===p.hurt||hurt.data.i!==p.i)return;
+ // Первое письмо — то, что случилось до встречи: ни звука, ни обломков.
+ const first=p.hurt===undefined,new26=carCrash.renew(p.c,hurt.data.hurt,p.swift);p.hurt=hurt.n;
+ if(!first&&new26&&Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<150)blows26(p,new26)
+}
+// Что случилось с машиной друга: звук, оторванное, разбитое. Свой удар об неё уже прозвучал, второй раз он не нужен.
+function blows26(p,{hits,events}){
+ const s=Math.sin(p.yaw),c=Math.cos(p.yaw),near=Math.hypot(p.x-state.x,p.z-state.z)<8&&performance.now()-crashed26<700;
+ for(const h of hits)if(!(near&&h.kind==='car')){const [x,y,z]=h.p;crashSound.hit(h,[p.x+x*c+z*s,y+(p.auto.root.position.y||0),p.z+z*c-x*s])}
+ for(const e of events)torn07(p.auto,e)
+}
+function letters26(now){
+ if(!links.size)return;
+ // Про какую машину речь — та же, что в пакете езды. Вместо грузовика друзья видят свою машину игрока.
+ if((project||saltRun)&&now>look26){const i=saltRun?3:save.index;look26=now+(mail26.post('car','',{i,hurt:carCrash.pack(saltRun?saltRun.damage:damageOf(i))},now)?250:100)}
+ const film=film26(moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
+ // За кадр — не больше одного большого письма каждому.
+ for(const conn of links)if(conn.open&&!conn.old&&conn.bufferSize<3)for(let l,size=0;size<4e3&&(l=mail26.next(conn.told));size+=l.size)
+  try{conn.send([NET43,Math.round(now),l.kind,l.who||'host',l.n,Math.round(clamp(now-l.at,0,LONG26)),l.data])}catch{}
+}
 function networking(now,dt){
 if(connecting&&now-connecting>18000)failed('Нет ответа. Проверьте код и доступ к сети.')
+letters26(now);
 if(links.size&&now>sendAt){
 // Пока игрок в меню или идёт пешком, машина стоит, а скорость в state остаётся прежней.
-const live=active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop,cut=(v,k,m)=>live?clamp(Math.round(v*k)/k,-m,m):0;
+const live=live26(),cut=(v,k,m)=>live?clamp(Math.round(v*k)/k,-m,m):0;
 // Transmit the actual front axle angle in units of stock lock.
 let c=saltRun?saltSpec:cfg(),a=state;
 const steerScale=c.steering&&!saltRun&&!truckMode?carPhysics.steeringLimit(save.index,c.steering)/carPhysics.CARS[save.index].lock:1;
@@ -5619,6 +5747,8 @@ try{conn.send([NET43,Math.round(now),...conn.lag.echo(now),rows])}catch{}}
 }
 for(let [id,p] of guests){if(now-p.last>5000){drop(id);continue}
 const o=p.ride;o.frame(now,dt);
+ // Как ехал друг до удара: о самом ударе мы узнаём, когда он уже остановился. По этой скорости летят обломки.
+ const fast=Math.hypot(o.vx,o.vz);if(!(p.swift&&fast<(p.swift.fast-=20*dt)))p.swift={fast,v:[Math.cos(o.yaw)*o.vx-Math.sin(o.yaw)*o.vz,0,Math.sin(o.yaw)*o.vx+Math.cos(o.yaw)*o.vz],w:[0,o.w,0]};
  const dx=o.x-p.x,dz=o.z-p.z,dy=Math.atan2(Math.sin(o.yaw-p.yaw),Math.cos(o.yaw-p.yaw)),h=p.yaw+.5*dy;
  const bound=carPhysics.steeringLimit(p.i,3);
  const ang=clamp(p.steer*carPhysics.CARS[p.i].lock,-bound,bound);
@@ -5626,10 +5756,21 @@ const o=p.ride;o.frame(now,dt);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
  display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt);p.auto.root.position.y=terrain46(p.x,p.z)}}
 // Друзья у больших куч: машина стоит на снегу колёсами, наклоняется и мнёт его. Вмятину каждый компьютер считает сам.
+// В аварии машину друга ведёт запись, которую он прислал: та же поза, что у него на экране.
 function friends22(dt){
  for(const p of guests.values()){
-  const {x,z,auto:{root}}=p,was=p.was22||p,h=carCrash.trail(p.i,p,world03,was);p.was22={x,z};
-  root.position.y=ground46(x,z)+(h?h.y:0);root.rotation.set(h?h.pitch:0,p.yaw,h?h.roll:0,'YXZ');
+  const {x,z,auto,ride:{pose}}=p,{root}=auto,was=p.was22||p,h=carCrash.trail(p.i,p,world03,was,pose);p.was22={x,z};
+  if(pose)flight03(auto,{...pose,x,z},p.yaw);
+  else{
+   if(p.seen26?.run){const sit=sit03(auto);auto.body.position.y=sit.body;auto.wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i];w.air=false});const shade=root.userData.shade;if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}}
+   root.position.y=ground46(x,z)+(h?h.y:0);root.rotation.set(h?h.pitch:0,p.yaw,h?h.roll:0,'YXZ');carWheels.stand(auto,p.c)
+  }
+  // Запись началась, сменилась или кончилась: наклон и высота подходят к новым плавно, как место и поворот в track().
+  const s=p.seen26??={y:0,q:new T.Quaternion(),up:0,lean:new T.Quaternion(),run:null},far=Math.hypot(x-was.x,z-was.z)>6;
+  if(s.auto!==auto||far){s.auto=auto;s.up=0;s.lean.identity()}
+  else if(pose?pose.cut:s.run){s.up=s.y-root.position.y;s.lean.copy(s.q).multiply(turn03.copy(root.quaternion).invert())}
+  s.run=pose;if(s.up||s.lean.w<1){const k=Math.exp(-dt*12);s.up=Math.abs(s.up)<1e-3?0:s.up*k;s.lean.slerp(level03.identity(),1-k);if(s.lean.w>.99999)s.lean.identity();root.position.y+=s.up;root.quaternion.premultiply(s.lean)}
+  s.y=root.position.y;s.q.copy(root.quaternion);
   if(h?.dug&&dt)burst22(h.dug,(x-was.x)/dt,(z-was.z)/dt)
  }
 }
@@ -5688,7 +5829,7 @@ if(e.code==='Tab'&&walking&&inBay()){if(other05()===null)notice('Бокс 02 с�
  }
  if(inHand05&&e.code==='KeyQ'){putAway05();notice('Заказ на складе  ·  N забрать');return}
  if(inHand05&&e.code==='KeyE'){
-  if(!atCar05())notice('Подойди к '+spot05().name);else applying05=true;
+  if(!atCar05())notice('Подойди к '+spot05().name);else if(nowhere11())notice('Крышку багажника оторвало   ·   Сначала ремонт   /   Q на склад');else applying05=true;
   return
  }
  if(inHand05&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code))putAway05();
@@ -5697,7 +5838,7 @@ if(e.code==='Tab'&&walking&&inBay()){if(other05()===null)notice('Бокс 02 с�
 if(e.code==='F2'){setEconomy(!economy);notice(economy?'Графика • Производительность':'Графика • Детализация')}
 if(e.code==='F3')showFPS=!showFPS;
 if(walking&&inBay()){
- if(e.code==='KeyE'){bayAction();return}
+ if(e.code==='KeyE'){bayAction();start11();return}
  if(e.code==='KeyQ'&&carry!==-1){carry=-1;refreshBay();notice('Деталь возвращена');return}
  if(e.code==='KeyF'&&project&&Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;motor=false;manual=true;chosen=0;carPhysics.reset(state);document.exitPointerLock?.();notice('I — ключ  ·  1 — первая  ·  C — салон'+(auto.iris?'  ·  Z — педали S13':''));return}
 }
@@ -5793,7 +5934,7 @@ let a=state,r=a.yaw;cam.rotation.order='YXZ';
 if(!active){
  // В гараже угол ограничен, чтобы камера не заходила за стеллажи. На узком экране расширяется обзор, а не отход.
  const shopView=isShopPoint(a.x,a.z),wide=Math.max(1,1.72/cam.aspect);
- const q=r+(!shopView?gameMenu.angle(t,.66):save.index===3?gameMenu.angle(t,2.84,2.6,5.4):gameMenu.angle(t,2.57,.8,3.7));
+ const at=t-seat11.hold,q=r+(!shopView?gameMenu.angle(at,.66):save.index===3?gameMenu.angle(at,2.84,2.6,5.4):gameMenu.angle(at,2.57,.8,3.7));
  const dist=shopView?5.6:(save.index<2?6.96:6.42)*wide;
  cam.position.set(a.x+Math.sin(q)*dist,shopView?1.5:1.67,a.z+Math.cos(q)*dist);cam.lookAt(a.x,shopView?.8:.83,a.z);cam.rotateY((shopView?.25:Math.min(.233,cam.aspect*.128))-(lighting.hidden?0:.14));
  cam.fov=shopView?2*Math.atan(Math.tan(26*pi/180)*wide)*180/pi:43
@@ -6432,7 +6573,7 @@ function actor13(dt){
 function animate(now){
 framesShown++;if(now-lastFPS>750){fps=Math.round(framesShown*1000/(now-lastFPS));lastFPS=now;framesShown=0}
 let dt=Math.min(.06,(now-prev)/1000);prev=now;turn40();weather.frame(dt,now);clock12(now);air.frame(dt,now);thaw13(now);flushSnow();
-if(editing13||notebook||shop)gameSound.frame(dt,now);
+if(editing13||notebook||shop){drop11();gameSound.frame(dt,now)}
 if(editing13){networking(now,dt);render13();requestAnimationFrame(animate);return}
 if(notebook){networking(now,dt);drawStudio05(now,dt);requestAnimationFrame(animate);return}
 if(shop){networking(now,dt);workshopFrame(now,dt);requestAnimationFrame(animate);return}
@@ -6447,7 +6588,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!scene05.shot&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(scene05.shot&&active);else if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(live);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1&&!scene05.shot;
+gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!scene05.shot&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(scene05.shot&&active);else if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(live);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);repair11(dt);const cockpit=active&&!walking&&view===1&&!scene05.shot;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
@@ -6471,7 +6612,7 @@ if(saltRun){
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
-post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
+post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);unveil11(dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();
 // Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера
 // они получают последними, поэтому прежние не меняются. Тоньше 7 см ствол не считаем: у самых маленьких вокруг него густые ветки.

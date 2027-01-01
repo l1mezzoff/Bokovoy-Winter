@@ -5,11 +5,12 @@
 //   carWheels.stand(auto,c)      стоящая машина без колеса оседает на ступицу; свою ставит pose03()
 //   carWheels.frame(dt,shaders)  раз в кадр: колесо отходит от ступицы, летят снег и пар; shaders — сборка шейдеров в фоне
 //   carWheels.release(auto)      машину убирают
+//   carWheels.mend(auto,k)       ремонт: k — сколько сделано, 0…1; 0 — передумали. Возвращает, сколько своих колёс уже стоит
 // Колесо ищется по углу машины, а не по номеру в auto.wheels: у Silvia там другой порядок.
 'use strict';
 const carWheels=(()=>{
 const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),{CORNERS}=carCrash;
-const at=t=>(t.a<0?0:2)+(t.mount.position.x>0?1:0);
+const clamp=v=>v<0?0:v>1?1:v,at=t=>(t.a<0?0:2)+(t.mount.position.x>0?1:0);
 // Пока металл мнётся, колесо ещё на месте. Секунд от касания до отрыва.
 const HOLD=.06;
 
@@ -61,8 +62,8 @@ const setOf=auto=>{let s=sets.get(auto);if(!s)sets.set(auto,s={key:'',list:auto.
 function only(q,kind){
  if(q.kind===kind)return;const {t}=q,m=t.mount,k=models();
  q.node?.removeFromParent();q.node=q.spin=null;q.kind=kind;t.hub=kind==='hub';
- if(kind==='own'){for(const o of q.hid||[])o.visible=true;q.hid=null;return}
- if(!q.hid){q.hid=m.children.filter(o=>o.visible);for(const o of q.hid)o.visible=false}
+ if(kind==='own'){for(const [o,x] of q.hid||[]){o.visible=true;o.position.x=x}q.hid=null;return}
+ if(!q.hid){q.hid=m.children.filter(o=>o.visible).map(o=>[o,o.position.x]);for(const [o] of q.hid)o.visible=false}
  const node=q.node=new T.Group(),spin=q.spin=new T.Group();node.name='corner';node.scale.set(1/m.scale.x,1/m.scale.y,1/m.scale.z);if(m.position.x<0)node.rotation.y=Math.PI;
  if(kind==='hub'){fill(spin,k.spin);const still=new T.Group();fill(still,k.still);
   // Суппорт у передних колёс сзади, у задних спереди.
@@ -79,6 +80,14 @@ function show(auto,c,ride){
  }
  for(const q of s.list)if(q.spin)q.spin.rotation.x=q.t.wheel.rotation.x*(q.t.mount.position.x<0?-1:1);
  if(ride)work(auto,s,c,ride)
+}
+// Ремонт: докатка уходит вбок, своё колесо подъезжает оттуда же и закрывает ступицу. Сначала передние, потом задние.
+function mend(auto,k){
+ let n=0;for(const q of sets.get(auto)?.list||[]){
+  if(q.kind==='own')continue;const side=Math.sign(q.t.mount.position.x),from=.3+.25*(q.n>>1),ease=t=>t*t*(3-2*t),u=clamp((k-from)/.25),off=q.kind==='spare'?clamp((k-from+.2)/.2):0;if(u>=1)n++;
+  q.node.position.x=side*.7*ease(off);q.node.visible=u<1&&off<1;for(const [o,x] of q.hid){o.visible=u>0;o.position.x=x+side*.7*(1-ease(u))}
+ }
+ return n
 }
 // Стоящая машина: кузов и ступица ниже на столько, на сколько их опустил расчёт.
 function stand(auto,c){
@@ -137,5 +146,5 @@ function frame(dt,shaders){
  }
  cloud.visible=any;P.needsUpdate=L.needsUpdate=true
 }
-return{show,torn,stand,frame,release,models,at}
+return{show,torn,stand,mend,frame,release,models,at}
 })();
