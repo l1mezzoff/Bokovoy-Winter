@@ -173,6 +173,9 @@ await withGame({w:960,h:540,life:420},async game=>{
  const a=await say(0,[L]);ok('погнута подвеска: сказано куда тянет и один раз',a.told==='|Погнута подвеска · Тянет влево'&&!a.again&&!a.steam,a.told);
  const b=await say(0,[front]);ok('пробит радиатор: подсказка и пар',b.told==='|Пробит радиатор'&&b.steam&&!b.again,b.told);
  const c=await say(4,[back]);ok('у Porsche удар сзади: мотор и пар',c.told==='|Повреждён мотор'&&c.steam,c.told);const d=await say(4,[front]);ok('у Porsche удар спереди мотора не касается',!d.told&&!d.steam,d.told);
+ // У грузовика мотор под кабиной: пар идёт из решётки, а не сквозь сиденья.
+ const e=await say('truck',[[[0,1.2,-3.75],[0,0,1],70,'wall',2.5]]),out=await game.run(()=>{const g=scene.getObjectByName('steam')?.geometry,P=g?.attributes.position,L=g?.attributes.life,v=V(),l=[];freight10.updateMatrixWorld(true);for(let i=0;P&&i<P.count;i++)if(L.getX(i)>0)l.push(freight10.worldToLocal(v.fromBufferAttribute(P,i)).z);return l});
+ ok('у грузовика пробит радиатор: пар перед кабиной',/радиатор/.test(e.told)&&e.steam&&!e.again&&out.length>5&&out.every(z=>z<-3.1),e.told+', '+out.length+' клубов не дальше '+Math.max(...out).toFixed(1)+' м');await game.run('end10(false)');
  const old=await game.run(async()=>{const tick=()=>new Promise(requestAnimationFrame);mended();told='';const c=carDamage();damages.set(cfg(),{...carCrash.car(c.i),zones:{...c.zones,rear:4,wheelFL:3}});for(let i=0;i<20;i++)await tick();const said=told;mended();return said});ok('о повреждениях из прошлой игры второй раз не говорит',old==='',old);
  ok('ошибок страницы нет',!game.errors.length,game.errors.slice(0,3).join(' | '))
 });

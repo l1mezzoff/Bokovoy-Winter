@@ -123,7 +123,7 @@ function work(auto,s,c,{motor,v,side,yaw,dt}){
  if(!(dt>0))return;const e=carCrash.limp(c),S=Math.sin(yaw),C=Math.cos(yaw),vx=C*side-S*v,vz=-C*v-S*side,V1=Math.hypot(v,side);
  // Пар идёт из щелей капота, пока работает мотор. На ходу его сносит назад.
  if(e.steam&&motor){
-  const [,y,z]=carCrash.motorOf(c.i);due+=dt*24;
+  const [,y,z]=carCrash.SHELL[c.i].steam||carCrash.motorOf(c.i);due+=dt*24;
   while(due>1){due--;spot.set(R()*.8,y+.24+R()*.08,z+R()*.5).applyMatrix4(auto.body.matrixWorld);fly.set(vx*.35+R()*.35+.2,.8+Math.random()*.6,vz*.35+R()*.35);puff(spot,fly,.55+Math.random()*.3,1.7,.65+Math.random()*.4,false)}
  }
  // Ступица пашет снег: комья летят назад и в стороны.
