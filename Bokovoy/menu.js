@@ -111,7 +111,7 @@ const DO={
  testMotor:()=>gameSound.testMotor(root.querySelector('[data-do="testMotor"]')),
  light:()=>{sound('open');toggleLights()},
  drift:()=>preset({studs:false,grip:35,gear:4.4,lower:7,kit:true}),
- stock:()=>preset({studs:save.index===mcID,grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
+ stock:()=>preset({studs:save.index===mcID||save.index===mc20ID,grip:62,gear:3.9,lower:0,kit:false,right:fresh(save.index).right}),
  host:()=>{sound('open');connect('')},
  leave:()=>{sound('back');leave()},
  join(){

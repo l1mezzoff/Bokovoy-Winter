@@ -14,12 +14,12 @@ function mcMaterials(c){
  ms.lens.side=ms.tail.side=ms.white.side=T.DoubleSide;
  return ms
 }
-function mcAdd(parent,names,ms){
- if(names.includes('Монокок'))mcFrunk(parent,ms);
- const key=names.join('|');
+function mcAdd(parent,names,ms,pack=mclarenPack){
+ if(pack===mclarenPack&&names.includes('Монокок'))mcFrunk(parent,ms);
+ const key=(pack===mclarenPack?'720S:':'MC20:')+names.join('|');
  if(!mcCache.has(key)){
   const byMaterial=new Map();
-  for(const [name,kind,n,encoded] of mclarenPack){
+  for(const [name,kind,n,encoded] of pack){
    if(!names.includes(name))continue;
    // Краска дисков нужна только дискам, у остальных деталей этот металл своего цвета.
    const mat=kind==='rim'&&!name.startsWith('Диск колеса')?'satin':kind;
@@ -1158,6 +1158,7 @@ function shoulder46(x,z,t){
  if(t<=5.3)return 0;
  if(t>=15)return -.106;
  let u=clamp((t-5.3)/2.8,0,1)*clamp((14-t)/5.9,0,1);
+ if(mc20Clearing(x,z))u*=clamp((Math.abs(z-mc20Lot.z)-7)/4,0,1);
  if(x>mcX-8&&x<mcX+7)u*=clamp((Math.abs(z-mcZ)-7)/3,0,1);
  if(Math.abs(x)<16&&Math.abs(z+280)<15)u*=clamp((Math.hypot(x,z+280)-9)/6,0,1);
  const height=.295+.033*Math.sin(x*.49+z*.31)+.021*Math.cos(z*.91-x*.38);
@@ -1194,6 +1195,7 @@ function strip(points,closed){
 }
 strip(loop,true);strip(access,false);
 function plant(x,z,h,i){
+ if(mc20Clearing(x,z))return;
  if(Math.hypot(x-mcX+2,z-mcZ)<6.4)return;
  if(projectRoad(x,z).dist<8.95||Math.max(Math.abs(x),Math.abs(z))<180)return;
  pine(x,z,h,i,h>7)
@@ -2329,11 +2331,11 @@ function flatCar(c,bare){
  return {root,body,wheels,tail,lamp:ms.lamp,hood,lid,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,2.17,c),headlights:lights,lift:+lights}
 }
 
-const models=['Mark II • JZX100','Chaser • JZX100','Silvia • S13','ВАЗ-2107 • Жигули','Porsche 911 • 991','McLaren • 720S','Supra • Mk4'],colors=['#f4f3ef','#bbc5ce','#7638ab','#eff1f1','#c1121c','#090b0f','#e2560f'],fresh=i=>({color:colors[i],studs:i===mcID,turbo:i===flatSix||i===mcID?0:1,gear:3.9,grip:62,lower:4,rim:0,wing:i===supraID?1:0,kit:i<3,right:i!==flatSix&&i!==mcID&&i!==3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{},cans:{}});
+const models=['Mark II • JZX100','Chaser • JZX100','Silvia • S13','ВАЗ-2107 • Жигули','Porsche 911 • 991','McLaren • 720S','Supra • Mk4','Maserati • MC20'],colors=['#f4f3ef','#bbc5ce','#7638ab','#eff1f1','#c1121c','#090b0f','#e2560f','#0948ad'],fresh=i=>({color:colors[i],studs:i===mcID||i===mc20ID,turbo:i===flatSix||i===mcID||i===mc20ID?0:1,gear:3.9,grip:62,lower:4,rim:0,wing:i===supraID?1:0,kit:i<3,right:i!==flatSix&&i!==mcID&&i!==mc20ID&&i!==3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{},cans:{}});
 let save={index:0,cars:models.map((_,i)=>fresh(i)),cash:10000,best:0,jobs:0};
 try{let q=JSON.parse(localStorage.bok3);if(q&&q.cars.length>=3&&q.cars.length<=models.length){if(q.cars.length===3)q.index=0;while(q.cars.length<models.length)q.cars.push(fresh(q.cars.length));save=q}}catch{}
 look50();
-for(const [i,c] of save.cars.entries())c.studs??=i===mcID;
+for(const [i,c] of save.cars.entries())c.studs??=i===mcID||i===mc20ID;
 if(!save.series04){
  if(save.cars[0].color==='#872b45')save.cars[0].color=colors[0];save.series04=1;save.index=0;
 }
@@ -2351,13 +2353,14 @@ if(!save.irisRoad){let c=save.cars[2];if(c.color==='#316c83')c.color=colors[2];s
 // The VAZ 2107 took the place of the free starter: same slot, parts and money, wheel on the left.
 if(!save.lada39){save.cars[3].right=false;save.lada39=1}
 // Garage 01 is the free starter. Paid projects rotate through garage 02.
-const prices06=[27000,36000,18000,0,60000,mcPrice,100000],sale06=[2,0,1,flatSix,supraID,mcID];
+const prices06=[27000,36000,18000,0,60000,mcPrice,100000,mc20Price],sale06=[2,0,1,flatSix,supraID,mcID,mc20ID];
+const canOrder06=i=>(i!==mcID&&i!==mc20ID)||hasCar06(i);
 save.garage06=Array.isArray(save.garage06)?sale06.filter(i=>save.garage06.includes(i)):[];
 const hasCar06=i=>i===3||save.garage06.includes(i);
 if(!save.garage06.includes(save.right05))save.right05=save.garage06[0]??null;
 if(save.index!==save.right05||!hasCar06(save.index))save.index=3;
 let cfg=()=>save.cars[save.index];function persist(){try{localStorage.bok3=JSON.stringify(night44?.original??save);return true}catch{return false}}
-function hp(i,c){return [235,263,205,186,400,720,330][i]+[0,65,142,232][c.turbo]}
+function hp(i,c){return [235,263,205,186,400,720,330,630][i]+[0,65,142,232][c.turbo]}
 const disk=new T.CylinderGeometry(1,1,1,28),lamps=lit(0xfff9d1),amber=lit(0xff8726);
 const envPic=tex(1024,512,(a,w,h)=>{
 let g=a.createLinearGradient(0,0,0,h);
@@ -2559,7 +2562,7 @@ function sedanCar(i,c,bare){
  return {root,body,wheels,tail,lamp:ms.lamp,hood,bay:group(body),halos,driver,lens:ms.lens,paint:ms.paint,rimcol:ms.rim,effects:groundLights(root,Math.max(-spec.ends[0],spec.ends[1])-.06,c),headlights:lights,lift:+lights}
 }
 function car(i,c,bare=false){
- const obj=i===mcID?mcCar(c,bare):i===2?irisCar(c,bare):i===flatSix?flatCar(c,bare):sedanCar(i,c,bare);
+ const obj=i===mc20ID?mc20Car(c,bare):i===mcID?mcCar(c,bare):i===2?irisCar(c,bare):i===flatSix?flatCar(c,bare):sedanCar(i,c,bare);
  if(!bare&&c.studs)for(const t of obj.wheels){
   const r=(t.radius33||t.mount.position.y)/Math.max(.01,Math.abs(t.mount.scale.y*t.wheel.scale.y));
   const dots=new T.InstancedMesh(new T.CylinderGeometry(.0048,.006,.009,6),mat(0xb9c3cf),96),pose=new T.Object3D();
@@ -2624,7 +2627,7 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  o.lift=clamp(o.lift+clamp(to-o.lift,-dt*2.7,dt*2.7),0,1);
  for(let h of o.halos)h.visible=o.lift>.76;
  illuminate(o);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
-function collision(x,z,r){const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(village.blocks(x,z,r))return true;if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
+function collision(x,z,r){if(mc20Blocked(x,z,r))return true;const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(village.blocks(x,z,r))return true;if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
 const freight10=group(scene),tires10=[],lamps10=[],coal10=0x202935;
 function truck10(){
  let b=(...a)=>box(freight10,...a),red=0xb83829;
@@ -3364,10 +3367,10 @@ function gauge45(c){
  c.restore();faceTex.needsUpdate=true
 }
 
-const themes09=[['#c9ffe1','#214439','#509079'],['#dcf6ff','#152d46','#3278ac'],null,['#ffdc97','#442719','#915029'],['#f1f4f6','#15181c','#3a4046'],['#ffa857','#191b20','#80360d'],['#ffd9b8','#1b1c20','#a1481a']];
+const themes09=[['#c9ffe1','#214439','#509079'],['#dcf6ff','#152d46','#3278ac'],null,['#ffdc97','#442719','#915029'],['#f1f4f6','#15181c','#3a4046'],['#ffa857','#191b20','#80360d'],['#ffd9b8','#1b1c20','#a1481a'],['#bdeaff','#0c182b','#1856a3']];
 const cabins09=themes09.map((theme,i)=>{
  if(!theme)return null;
- const g=group(cabinRoot05),hands=[],labels=[],accent=[0x72402a,0x353c47,0,0x732f29,0x8d9499,0xfc6b17,0x8a3d1c][i],trim=0x141820;
+ const g=group(cabinRoot05),hands=[],labels=[],accent=[0x72402a,0x353c47,0,0x732f29,0x8d9499,0xfc6b17,0x8a3d1c,0x165baf][i],trim=0x141820;
  g.visible=false;
  function part(c,x,y,z,w,h,d,r=.004){return curvedBox(g,c,x,y,z,w,h,d,r)}
  function badge(name,x,y,z,w,h){labels.push(sticker(g,name,x,y,z,w,h,'#10151b',theme[0]))}
@@ -3404,6 +3407,14 @@ const cabins09=themes09.map((theme,i)=>{
   for(let x of [.025,.127,.229])dial(x,-.157,-.723,.045,false);
   part(trim,.537,-.377,-.544,.488,.047,.029);
   badge('SUPRA',.692,-.376,-.527,.125,.024)
+ }else if(i===mc20ID){
+  part(trim,.525,-.339,-.56,.52,.057,.032,.016);
+  part(accent,.525,-.364,-.54,.5,.006,.008,.002);
+  badge('MC20',.62,-.334,-.537,.142,.037);
+  for(const x of [.006,.114,.222])dial(x,-.168,-.703,.043,false);
+  part(0x1b2028,.108,-.55,-.384,.273,.075,.46,.017).rotation.x=.17;
+  tube(g,0x9ea9b7,.114,-.481,-.315,.046,.023,disk);
+  tube(g,accent,.114,-.469,-.315,.037,.005,disk);
  }else if(i===mcID){
   cockpit45(g,labels);
  }else if(i===flatSix){
@@ -3430,7 +3441,7 @@ function cabin09(){
  const {hands,labels}=cabins09[i];
  for(let label of labels)label.scale.x=Math.abs(label.scale.x)*cabinRoot05.scale.x;
  if(i===0){const h=mskHour();hands[0].rotation.z=-h%1*2*pi;hands[1].rotation.z=-h*pi/6}
- if(i===1||i===supraID)[rpm/8000,Math.hypot(state.v,state.side)*3.6/240,motor?Math.abs(state.steer):0].forEach((v,n)=>hands[n].rotation.z=2.3-4.6*clamp(v,0,1))
+ if(i===1||i===supraID||i===mc20ID)[rpm/8000,Math.hypot(state.v,state.side)*3.6/240,motor?Math.abs(state.steer):0].forEach((v,n)=>hands[n].rotation.z=2.3-4.6*clamp(v,0,1))
 }
 const lighting=document.createElement('div');lighting.id='irisLights';lighting.hidden=true;
 const style09=document.createElement('style');style09.textContent=`
@@ -3624,7 +3635,7 @@ function gauge911(c){
 function inside(ms,dt){
  cabin09();dashFrame45(dt);bonnetColor.color.copy(auto.paint.color);
  cockpitBonnet.rotation.x=auto.hood.rotation.x;
- cockpitBonnet.scale.z=[1,.98,.916,.872,1,.91,.94][save.index];
+ cockpitBonnet.scale.z=[1,.98,.916,.872,1,.91,.94,.96][save.index];
  nose911.visible=save.index===flatSix;nose05.visible=!nose911.visible;
  let sign=cabinRoot05.scale.x;driveHands05(sign);wheelHouse.rotation.z=sign*state.steer*2.35;wheelHouse.rotation.x=-.099;
  let at=manual?gear:gear<0?-1:0;
@@ -3903,9 +3914,13 @@ const flatParts=parts,flatModules=modules;
 const mcShop=mcMaterials(save.cars[mcID]);
 parts=[];modules=[];mcBuild();
 const mcParts=parts,mcModules=modules,mcPanelStart=mcParts.findIndex(p=>p.mcBody);
+const mc20Shop=mc20Materials(save.cars[mc20ID]);
+parts=[];modules=[];mc20Build(mc20Shop);
+const mc20Parts=parts,mc20Modules=modules;
+const panelSlot=p=>(p.id-(mcParts[p.id]===p?mcPanelStart:0))%18;
 parts=normalParts;modules=normalModules;
-const setList=i=>{parts=i===mcID?mcParts:i===2?irisParts:i===flatSix?flatParts:normalParts;modules=i===mcID?mcModules:i===2?irisModules:i===flatSix?flatModules:normalModules};
-const listFor=i=>i===mcID?mcParts:i===2?irisParts:i===flatSix?flatParts:normalParts;
+const setList=i=>{parts=i===mc20ID?mc20Parts:i===mcID?mcParts:i===2?irisParts:i===flatSix?flatParts:normalParts;modules=i===mc20ID?mc20Modules:i===mcID?mcModules:i===2?irisModules:i===flatSix?flatModules:normalModules};
+const listFor=i=>i===mc20ID?mc20Parts:i===mcID?mcParts:i===2?irisParts:i===flatSix?flatParts:normalParts;
 
 
 let shop=false,project=false,hoodOpen=false,projectKit=null;
@@ -3916,6 +3931,8 @@ const builds05=models.map((_,i)=>{
  let slots=[];
  try{
   let done=JSON.parse(localStorage.getItem(garageKey05(i)));
+  // A new MC20 is delivered complete. An explicitly empty saved build stays empty.
+  if(i===mc20ID&&done===null&&hasCar06(i))return mc20Parts.map(()=>true);
   if(i===2&&done==null){
    let legacy=JSON.parse(localStorage.getItem('bokAssembly06_2'));
    if(Array.isArray(legacy))done=normalParts.every(p=>legacy.includes(p.id))?irisParts.map(p=>p.id):legacy.filter(id=>id<irisBase)
@@ -4107,6 +4124,7 @@ function workshopFrame(now,dt){
  shopCam.lookAt(focus);ren.render(shopScene,shopCam)
 }
 function installKit(){
+ if(save.index===mc20ID){projectKit=null;return}
  if(save.index===mcID){
   const kit=group(auto.body);
   for(const p of mcParts.slice(0,mcPanelStart)){
@@ -4158,12 +4176,12 @@ function shelve(list){
  const stock=[],lift=[];
  for(let p of list){
  let show=p.g.clone(),place=p.g.clone();place.visible=false;onLift.add(place);lift.push(place);
- if(list!==mcParts&&p.id>=firstBody06){stock.push(group(racks));continue}
+ if(!p.mcBody&&p.id>=firstBody06){stock.push(group(racks));continue}
  let a=new T.Box3().setFromObject(show),v=a.getSize(V()),mid=a.getCenter(V());
  show.position.sub(mid);let pose=group(racks),z,x,y;
  let t=(p.id-2)%144,m=Math.floor(t/48),j=(t%12-5.5)*.527,l=Math.floor(t%48/12);
  if(p.mcBody){
-  const n=(p.id-mcPanelStart)%18;
+  const n=panelSlot(p);
   const f=Math.min(1.15/Math.max(v.x,v.z),.86/Math.min(v.x,v.z),.62/v.y,Math.max(1,.27/Math.max(v.x,v.y,v.z)));
   pose.rotation.y=v.x>v.z?pi/2:0;pose.scale.setScalar(f);
   x=rackX06;y=.242+Math.floor(n/6)*.765+.5*f*v.y;z=26.685+1.35*(n%6)
@@ -4181,6 +4199,7 @@ function shelve(list){
 [stock,liftParts]=shelve(parts);
 const [flatStock,flatLift]=shelve(flatParts);
 const [mcStock,mcLift]=shelve(mcParts);
+const [mc20Stock,mc20Lift]=shelve(mc20Parts);
 let carry=-1,liveID=0,liveTurn=0,liveTime=0;
 const highlightMat=new T.MeshBasicMaterial({color:0x25caff,transparent:true,opacity:.7,depthWrite:false,depthTest:false});
 const activePiece=group(scene),handPiece=group(scene);
@@ -4189,6 +4208,7 @@ let garageComplete=()=>countDone()===parts.length;
 const parked05=group(scene),spares05=group(parked05);
 let spareParts05=parts.map(p=>{let m=p.g.clone();spares05.add(m);return m});
 const normalStock=stock,normalLift=liftParts,normalSpare=spareParts05,flatSpare=flatParts.map(p=>{const m=p.g.clone();spares05.add(m);return m});
+const mc20Spare=mc20Parts.map(p=>{const m=p.g.clone();spares05.add(m);return m});
 const mcSpare=mcParts.map(p=>{const m=p.g.clone();spares05.add(m);return m});
 const irisStock=stock.slice(0,irisBase),irisLift=liftParts.slice(0,irisBase),irisSpare=spareParts05.slice(0,irisBase);
 for(let p of irisParts.slice(irisBase)){
@@ -4203,13 +4223,19 @@ for(let p of irisParts.slice(irisBase)){
 }
 function irisSwitch(i,other){
  // Refresh shows the parts of the two cars in the garage again.
- for(let arr of [normalStock,normalLift,normalSpare,irisStock,irisLift,irisSpare,flatStock,flatLift,flatSpare,mcStock,mcLift,mcSpare])for(let o of arr)o.visible=false;
- for(let p of [...normalParts,...irisParts,...flatParts,...mcParts])p.g.visible=false;
- setList(i);stock=i===mcID?mcStock:i===2?irisStock:i===flatSix?flatStock:normalStock;liftParts=i===mcID?mcLift:i===2?irisLift:i===flatSix?flatLift:normalLift;spareParts05=other===mcID?mcSpare:other===2?irisSpare:other===flatSix?flatSpare:normalSpare;
+ for(let arr of [normalStock,normalLift,normalSpare,irisStock,irisLift,irisSpare,flatStock,flatLift,flatSpare,mcStock,mcLift,mcSpare,mc20Stock,mc20Lift,mc20Spare])for(let o of arr)o.visible=false;
+ for(let p of [...normalParts,...irisParts,...flatParts,...mcParts,...mc20Parts])p.g.visible=false;
+ setList(i);stock=i===mc20ID?mc20Stock:i===mcID?mcStock:i===2?irisStock:i===flatSix?flatStock:normalStock;liftParts=i===mc20ID?mc20Lift:i===mcID?mcLift:i===2?irisLift:i===flatSix?flatLift:normalLift;spareParts05=other===mc20ID?mc20Spare:other===mcID?mcSpare:other===2?irisSpare:other===flatSix?flatSpare:normalSpare;
  tintShop()
 }
 // Цвет и сторона руля у деталей на полках и подъёмнике, как в настройках машины.
 function tintShop(){
+ const car20=save.cars[mc20ID];
+ mc20Shop.paint.color.set(car20.color);mc20Shop.rim.color.set(car20.rimPaint||mc20Rim);
+ const steer20=mc20Parts.find(p=>p.mcKey===mc20Steer);
+ for(const o of [steer20.g,mc20Lift[steer20.id],mc20Spare[steer20.id]]){
+  o.scale.x=car20.right?-1:1;o.position.x=steer20.xyz.x*o.scale.x
+ }
  const mc=save.cars[mcID];
  mcShop.paint.color.set(mc.color);mcShop.rim.color.set(mc.rimPaint||0x999ca2);
  const steering=mcParts.find(p=>p.mcKey===mcSteer);
@@ -4290,7 +4316,7 @@ function arrange05(){
  onLift.scale.set(...chassis39(i));spares05.scale.set(...chassis39(owned?other:null));
  let spec=JSON.stringify([i,cfg().color,cfg().kit,cfg().lower,cfg().wing,cfg().right]);
  if(lastStation05!==spec){
-   if(i!==flatSix&&i!==mcID)for(let p of normalParts.slice(0,irisBase)){
+   if(i!==flatSix&&i!==mcID&&i!==mc20ID)for(let p of normalParts.slice(0,irisBase)){
     if(susp.includes(p.chapter))continue;
     for(let o of [p.g,liftParts[p.id]])seat39(o,p,i)
    }
@@ -4300,7 +4326,7 @@ function arrange05(){
  }
  let alt=JSON.stringify([other,oppositeReady,save.cars[other]]);
  if(lastPark05!==alt){
-   if(other!==flatSix&&other!==mcID)for(let p of normalParts.slice(0,irisBase)){
+   if(other!==flatSix&&other!==mcID&&other!==mc20ID)for(let p of normalParts.slice(0,irisBase)){
     if(susp.includes(p.chapter))continue;
     seat39(spareParts05[p.id],p,other)
    }
@@ -4402,11 +4428,11 @@ function refreshBay(){
  if(carry>=0&&ready[carry])carry=-1;
  liveID=carry>=0?carry:firstOpen();liveTime=0;liveTurn=0;
  for(let p of parts){stock[p.id].visible=!ready[p.id]&&p.id!==carry;liftParts[p.id].visible=!!ready[p.id]}
- if(save.index===mcID){
+ if(save.index===mcID||save.index===mc20ID){
   const used=new Set();
-  for(const p of parts.slice(2)){
+  for(const p of parts.slice(save.index===mc20ID?0:2)){
    if(ready[p.id])continue;
-   const slot=p.mcBody?144+(p.id-mcPanelStart)%18:(p.id-2)%144;
+   const slot=p.mcBody?144+panelSlot(p):(p.id-2)%144;
    if(used.has(slot))stock[p.id].visible=false;
    used.add(slot)
   }
@@ -4428,7 +4454,7 @@ function refreshBay(){
  if(carry>=0){
  activePiece.position.set(stationX(),jigHeight,stationZ());activePiece.scale.copy(onLift.scale);
  let carried=stock[carry].clone();carried.position.set(0,0,0);carried.visible=true;
- carried.scale.multiplyScalar(carry<2?.13:(save.index===mcID?parts[carry].mcBody:carry>=firstBody06)?.28:.68);handPiece.add(carried)
+ carried.scale.multiplyScalar(carry<2?.13:(parts[carry].mcBody||carry>=firstBody06)?.28:.68);handPiece.add(carried)
  }else{activePiece.position.set(0,0,0);activePiece.scale.z=1}
  if(guided061())activePiece.add(sample);
  marker.textContent=carry>=0?'УСТАНОВИТЬ':parts[liveID].name
@@ -4721,7 +4747,7 @@ function status05(key,val){
 }
 const tag05=([text,look])=>'<em class="'+look+'">'+text+'</em>';
 function vehicles06(){
- const available=sale06.filter(i=>i!==mcID||hasCar06(i));
+ const available=sale06.filter(canOrder06);
  const list=available.map(i=>{
   let c=save.cars[i],owned=hasCar06(i);
   return '<button class="pickable" data-pick="'+i+'"><i style="--enamel:'+c.color+'"></i><span><b>'+models[i].replace(' • ',' ')+'</b><small>'+hp(i,c)+' л.с. · '+(i===flatSix?'полный':'задний')+' привод</small></span>'
@@ -4740,7 +4766,7 @@ function updateCar06(){
 }
 function purchase06(){
  const i=choice05;
- if(!sale06.includes(i)||i===save.index||(i===mcID&&!hasCar06(i)))return;
+ if(!sale06.includes(i)||i===save.index||!canOrder06(i))return;
  const cost=hasCar06(i)?0:prices06[i];
  if(!Number.isFinite(save.cash)||save.cash<cost)return;
  if(cost){
@@ -4767,7 +4793,7 @@ function updateOrder05(){
 function select05(value){choice05=value;preview05();updateOrder05()}
 function category05(key){
  // У McLaren своё антикрыло, другие спойлеры на него не ставятся.
- const own=save.index===mcID;if(own&&key==='wing')key='color';
+ const own=save.index===mcID||save.index===mc20ID;if(own&&key==='wing')key='color';
  browse05=key;let kind=styles05[key],c=cfg();
  for(let b of $('categories').children){b.classList.toggle('picked',b.dataset.kind===key);b.hidden=own&&b.dataset.kind==='wing'}
  if(key==='cars')return vehicles06();
@@ -4872,7 +4898,7 @@ function restoreFinish05(){
  if(!inHand05||inHand05.index!==save.index)return;
  let c=cfg();
  if(inHand05.key==='color'){auto.paint.color.set(c.color);bare05.paint.color.set(c.color)}
- if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[save.index===mcID?0x999ca2:save.index===2?0x856244:save.index===flatSix?0xcfd4d8:0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
+ if(inHand05.key==='rimPaint')auto.rimcol.color.set(c.rimPaint||[save.index===mc20ID?mc20Rim:save.index===mcID?0x999ca2:save.index===2?0x856244:save.index===flatSix?0xcfd4d8:0xc8d1d7,0xc89046,0x444b58,0xb7bdc8,0xdad7d0,0xaba8a2][c.rim])
 }
 function putAway05(){
  restoreFinish05();inHand05=null;applying05=false;package05.visible=false;fitTime05=0
@@ -4985,6 +5011,9 @@ function solidsNear(a){
  const out=[],R=4.7;
  for(const b of obstacles)if(Math.abs(a.x-b.x)<b.w+R&&Math.abs(a.z-b.z)<b.d+R)out.push({x:b.x,z:b.z,hw:b.w,hl:b.d});
  for(const b of village.walls)if(Math.abs(a.x-b.x)<b.reach+R&&Math.abs(a.z-b.z)<b.reach+R)out.push(b);
+ if(Math.abs(a.x-mc20Lot.x)<17&&Math.abs(a.z-mc20Lot.z)<16){
+  out.push(...mc20Walls);if(!hasCar06(mc20ID))out.push(mc20Show)
+ }
  if(Math.abs(a.x-mcX)<14&&Math.abs(a.z-mcZ)<12){out.push({x:mcX,z:mcZ,hw:1.76,hl:1.12});if(!hasCar06(mcID))out.push({x:mcX-4,z:mcZ,hw:.98,hl:2.27})}
  for(const b of stores10)if(Math.abs(a.x-b.x)<R+2&&Math.abs(a.z-b.front)<R+2){
   const q=b.door.rotation.y;out.push({x:b.x-.89+.89*Math.cos(q),z:b.front-.89*Math.sin(q),hw:.89,hl:.06,yaw:q})
@@ -5071,7 +5100,7 @@ const o=p.ride;o.frame(now,dt);
  if(Math.hypot(dx,dz)<Math.max(4,dt*100))roll33(p.auto,-dx*Math.sin(h)-dz*Math.cos(h),dx*Math.cos(h)-dz*Math.sin(h),dy,ang,false);
  p.x+=dx;p.z+=dz;p.yaw+=dy;
  display(p.auto,p.x,p.z,p.yaw,ang,0,false,dt);p.auto.root.position.y=terrain46(p.x,p.z)}}
-const engineEnd=()=>save.index===flatSix||save.index===mcID?-1:1;
+const engineEnd=()=>save.index===flatSix||save.index===mcID||save.index===mc20ID?-1:1;
 // Выйти из машины: встать у водительской двери или с любой свободной стороны.
 function outside(){let {x,z,yaw}=state,exitSign=cfg().right?-1:1;walk.set(x-exitSign*1.8*Math.cos(yaw),1.63,z+exitSign*1.8*Math.sin(yaw));heading=yaw-exitSign*pi/2;pitch=-.24;walking=true;
  for(let [s,b] of [[1.8,0],[-1.8,0],[0,3.4],[0,-3.4]]){let X=-exitSign*s*Math.cos(yaw)+b*Math.sin(yaw),Z=exitSign*s*Math.sin(yaw)+b*Math.cos(yaw);if([.3,.55,.8,1].every(k=>!collision(x+X*k,z+Z*k,.25))){walk.x=x+X;walk.z=z+Z;break}}}
@@ -5096,6 +5125,7 @@ onkeydown=e=>{
   if((jobActive&&e.code==='KeyJ')||(truckMode&&e.code==='Escape')){e.preventDefault();if(!e.repeat)board10(true);return}
   if(truckMode&&e.code==='KeyC'){if(!e.repeat)view=view===0?2:0;return}
   if(truckMode&&!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyX','F1','F2','F3','F11'].includes(e.code))return;
+  if(e.code==='KeyE'&&mc20Near()){e.preventDefault();if(!e.repeat)mc20Buy();return}
   if(e.code==='KeyE'&&mcNear()){e.preventDefault();if(!e.repeat)mcBuy();return}
   if(e.code==='KeyT'&&!walking&&!truckMode&&save.index===mcID&&project){
    if(!e.repeat)control('KeyT');
@@ -5139,7 +5169,7 @@ if(walking&&inBay()){
 }
 if(carry!==-1&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code)){carry=-1;refreshBay()}
 if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');nearest();notice('Возврат на дорогу')}
-if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Лесное кольцо  ·  Справа торговец 720S  ·  F выйти':'Берёзовка • Гаражи')}
+if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Слева впереди — MC20 у контейнеров  ·  Справа — 720S  ·  F выйти':'Берёзовка • Гаражи')}
 if(e.code==='KeyH'){if(inBay())pause('tune');else enterGarage()}
 if(e.code==='KeyC')view=(view+1)%4;
 
@@ -5256,6 +5286,7 @@ function minimap(){
  g.fillStyle=c;g.beginPath();g.arc(pos.x+(x-pos.x)/d,pos.z+(z-pos.z)/d,r,0,2*pi);g.fill()}
  if(!jobActive&&pos.z>=-195)for(const p of dispatchers63)if(!p.secret)dot(p.x,p.z,'#ffc252',5);
  if(pos.z<-195&&!jobActive)dot(mcX,mcZ,'#ff853a',6);
+ if(pos.z<-195&&!jobActive&&!hasCar06(mc20ID)){dot(mc20Lot.x,mc20Lot.z,'#ffffff',8);dot(mc20Lot.x,mc20Lot.z,'#1685ff',6)}
  if(pos.z>-195)dot(0,0,'white',5);else if(!jobActive)dot(0,-280,'#ffd191',6);
  if(jobActive)dot(spots[job][0],spots[job][1],'#ff7645',10);
  for(let p of guests.values())dot(p.x,p.z,'#5fffee',8);
@@ -5787,13 +5818,13 @@ function actor13(dt){
  for(let m of [coat13,pants13,trim13,skin13,fabric18,raglan18,denim18])m.emissive.copy(m.color).multiplyScalar((1-day12.value)*(m===denim18?.33:.13));
  if(seat){
   auto.driver.visible=false;
-  const flat=!fp&&save.index===flatSix,mc=!fp&&save.index===mcID,low=!fp&&save.index===supraID,pick=(iris,nine,other,supercar=nine,supra=iris)=>auto.iris?iris:mc?supercar:flat?nine:low?supra:other;
-  const size=pick(.736,.74,.842,.69,.76),dx=(cfg().right?1:-1)*pick(.36,.36,.378,.343,.352);
+  const flat=!fp&&save.index===flatSix,mc=!fp&&(save.index===mcID||save.index===mc20ID),low=!fp&&save.index===supraID,pick=(iris,nine,other,supercar=nine,supra=iris)=>auto.iris?iris:mc?supercar:flat?nine:low?supra:other;
+  const size=pick(.736,.74,.842,.69,.76),dx=(cfg().right?1:-1)*pick(.36,.36,.378,save.index===mc20ID?.311:.343,.352);
   man13.scale.setScalar(size);
   // Match the car's pitch and roll over the snow, including when the suspension compresses.
   if(mc)auto.body.getWorldQuaternion(man13.quaternion);
   else man13.rotation.set(0,overlay?0:state.yaw,0);
-  man13.position.copy(auto.body.localToWorld(V(dx,pick(-.231,-.19,-.237,-.226,-.21),pick(.12,.1,.153,-.115,.07))));
+  man13.position.copy(auto.body.localToWorld(V(dx,pick(-.231,-.19,-.237,-.226,-.21),pick(.12,.1,.153,save.index===mc20ID?.096:-.115,.07))));
   pose13(0,true);
   if(overlay)man13.position.set(cfg().right?.351:-.351,-1.34,.213);
   neck25.visible=head13.visible=!fp;
@@ -5874,7 +5905,7 @@ if(!shopInside&&mcBooth?.visible){
 }
 snowfall.visible=!shopInside;
 if(walking&&active){let hint=use10(false);if(hint)$('hint').textContent=hint;if(shopInside)cam.position.y+=.255*clamp((shopInside.front-walk.z)*shopInside.side*2,0,1)}
-drawStaff63();mcFrame();hint44();
+drawStaff63();mcFrame();hint44();mc20Frame();
 chasePanel.hidden=!saltRun?.active||!active||!jobs10.hidden;
 if(!jobs10.hidden)$('hint').textContent='';
 freight10.visible=truckMode&&!saltRun;
