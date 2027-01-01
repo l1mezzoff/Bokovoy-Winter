@@ -151,7 +151,7 @@ const lonely=()=>{const near=(x,z,r)=>solidsNear(x,z,r).length;for(const l of ha
 // Каждая готовая машина: откуда бить, какой кусок кузова занимает деталь и где прежняя поверхность для взгляда внутрь.
 // eyes — середина обзора водителя на экране: руль у машин с разных сторон. open — что открывается взгляду сверху,
 // когда крышки нет: [название, деталь, место, имя сетки]. steps — [название, деталь, удар, скорости трёх шагов, коробка, отделка, если не краска: она считается там, где стоит после удара]; see — [сколько от глаза до прежней поверхности, ряды точек].
-// deep — насколько середина лежащей детали уходит в снег, если не на 5 см: узкий железный бампер тонет глубже, но верх его виден.
+// deep — насколько середина лежащего бампера уходит в снег, если не на 5 см, как у остальных деталей: узкий железный тонет глубже, но верх его виден.
 const GAME={
  0:{name:'Mark II',hits:{...HIT,'крыша над пассажиром':HIT['крыша о снег']},eyes:[.50,.19,.69,.44],steps:[['передний бампер','bumperF','дерево в середину',[20,36,70],[[-.8,.8],[.2,.56],[-3,-1.9]]],['задний бампер','bumperR','дерево сзади',[20,36,70],[[-.8,.8],[.2,.55],[2.2,3]]],['капот','hood','дерево в середину',[25,60,120],[[-.45,.45],[.76,1],[-1.85,-1.05]]],
   ['крышка багажника','lid','дерево сзади',[25,50,95],[[-.6,.6],[.93,1.03],[1.95,2.4]]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60],[[-1.1,-.88],[.9,1.1],[-.7,-.4]]],['правое крыло','wingR','дерево в правый угол',[30,50,75],[[.76,.9],[.45,.9],[-1.6,-1]]],['левая дверь','doorFL','дерево в левую дверь',[25,60,115],[[-.9,-.75],[.4,.85],[-.7,.2]]]],
@@ -257,7 +257,7 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  console.log('\nВ движении');
  const tree=await game.run(lonely);
  // Первый заход каждой скорости может попасть на чужую работу на этом же компьютере, поэтому берётся лучший из двух.
- const best={};
+ const best={};const low=o=>o.part.startsWith('bumper')?deep:-.05;
  for(const kmh of [60,95,60,95]){
   await game.run(()=>{whole();calm03()});await game.seat(i,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1);
   const r=await game.run((x,z,v)=>new Promise(done=>{
@@ -267,7 +267,7 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
   }),tree.x+.2,tree.z+9,kmh/3.6);
   if(!best[kmh]){best[kmh]=r.slow;continue}
   ok(kmh+' км/ч: кадр удара и отрыва не дольше 50 мс',Math.min(best[kmh],r.slow)<50,best[kmh].toFixed(0)+' и '+r.slow.toFixed(0)+' мс');
-  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>deep&&o.over<.5&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>deep&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
+  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>low(o)&&o.over<.5&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>low(o)&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
  }
  console.log('\nРемонт, перекраска и вторая машина');
  const kept=await game.run(async(front,ready,tick)=>{
