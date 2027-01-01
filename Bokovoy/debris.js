@@ -65,12 +65,17 @@ function grains(tri,cell,from=null){
 // Из них — самые далёкие друг от друга, пока до любой точки детали не останется gap метров или не наберётся most. Возвращает
 // номера точек. Чем раньше точка, тем она важнее: в начале списка уже есть вся деталь, только реже. wide — сколько первых
 // хватает, чтобы между ними было не больше WIDE.
-const FINE=.045,WIDE=.08;
+const FINE=.045,WIDE=.08,LEAST=300;
+// Шаг точек на детали. Мелкую, вроде решётки, удар растягивает втрое, поэтому точек на ней не меньше LEAST.
+function weave(tri){
+ let area=0;for(let i=0;i<tri.length;i+=9){const ux=tri[i+3]-tri[i],uy=tri[i+4]-tri[i+1],uz=tri[i+5]-tri[i+2],vx=tri[i+6]-tri[i],vy=tri[i+7]-tri[i+1],vz=tri[i+8]-tri[i+2];area+=hyp(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)/2}
+ return clamp(Math.sqrt(area/LEAST),.012,.035)
+}
 function spread(P,gap=FINE,most=700){
  const n=P.length/3,d=new Float32Array(n).fill(1e9),out=[];out.wide=0;let k=0,far=-1;for(let i=0;i<n;i++){const l=P[i*3]**2+P[i*3+1]**2+P[i*3+2]**2;if(l>far){far=l;k=i}}
  while(out.length<most){
   const x=P[k*3],y=P[k*3+1],z=P[k*3+2];out.push(k);far=0;
-  for(let i=0;i<n;i++){const l=(P[i*3]-x)**2+(P[i*3+1]-y)**2+(P[i*3+2]-z)**2;if(l<d[i])d[i]=l;if(d[i]>far){far=d[i];k=i}}if(!out.wide&&far<WIDE*WIDE)out.wide=out.length;if(far<gap*gap)break
+  for(let i=0;i<n;i++){const l=(P[i*3]-x)**2+(P[i*3+1]-y)**2+(P[i*3+2]-z)**2;if(l<d[i])d[i]=l;if(d[i]>far){far=d[i];k=i}}if(!out.wide&&far<WIDE*WIDE)out.wide=out.length;if(far<gap*gap&&out.length>=LEAST||!far)break
  }
  out.wide||=out.length;return out
 }
@@ -216,7 +221,7 @@ function world(env={}){
  // Деталь: p и q — оси, в которых заданы её треугольники tri; без них деталь — коробка box. Вместо треугольников можно дать
  // готовые точки: fine — частые, pts — редкие. car — машина, с которой она слетела.
  function add({part,m=1,p,q=[0,0,0,1],v=[0,0,0],w=[0,0,0],tri,box,pts,fine,car=null}){
-  if(!fine){const G=grains(tri||crate(box),.035),l=spread(G);fine=pickOf(G,l);pts=pickOf(G,l,Math.min(MANY,l.wide))}
+  if(!fine){const t=tri||crate(box),G=grains(t,weave(t)),l=spread(G);fine=pickOf(G,l);pts=pickOf(G,l,Math.min(MANY,l.wide))}
   const G=fine,n=G.length/3,c=[0,0,0],C=new Float64Array(9),half=[0,0,0];for(let i=0;i<G.length;i++)c[i%3]+=G[i]/n;
   let reach=0;for(let i=0;i<G.length;i+=3){let l=0;for(let e=0;e<3;e++){const d=G[i+e]-=c[e];half[e]=Math.max(half[e],Math.abs(d));l+=d*d}for(let e=0;e<9;e++)C[e]+=G[i+(e/3|0)]*G[i+e%3]/n;reach=Math.max(reach,l)}
   const t=C[0]+C[4]+C[8],I=C.map((v,e)=>(e%4?0:t+.0015)-v);
@@ -303,6 +308,26 @@ function world(env={}){
    o.p[0]+=nx*top;o.p[1]+=ny*top;o.p[2]+=nz*top
   }
  }
+ // Первый миг. На большой скорости ствол глубже вмятины, и деталь рождается с ним внутри. Толкать её за точки нельзя: она
+ // прыгнула бы вбок или прошла сквозь ствол. Здесь она целиком отходит по прямой туда, где путь короче: по вмятине назад,
+ // к своей машине. Каждой точке в направлении u закрыт отрезок пути, пока она внутри ствола; passed — скольким точкам
+ // пришлось бы пройти сквозь него.
+ const spots=[];
+ function leave(o,L){
+  const {R,p,fine:F}=o;for(const b of L){
+   const rad=b.r+FAT+.002;if(!b.r||gapTo(b,p[0],p[2])>o.reach+FAT)continue;const X=p[0]-b.x,Z=p[2]-b.z;let n=0,held=false;
+   for(let i=0;i<F.length;i+=3){if(p[1]+R[3]*F[i]+R[4]*F[i+1]+R[5]*F[i+2]>b.top+FAT)continue;const x=X+R[0]*F[i]+R[1]*F[i+1]+R[2]*F[i+2],z=Z+R[6]*F[i]+R[7]*F[i+1]+R[8]*F[i+2];spots[n++]=x;spots[n++]=z;if(x*x+z*z<rad*rad)held=true}
+   if(!held)continue;
+   const to=o.home||p,way=Math.atan2(to[2]-b.z,to[0]-b.x);let best=1e9,dx=0,dz=0;
+   for(let k=0;k<24;k++){
+    const a=way+k*Math.PI/12,ux=Math.cos(a),uz=Math.sin(a);let go=0,more=true,passed=0;
+    while(more){more=false;let far=go;for(let i=0;i<n;i+=2){const c=spots[i]*uz-spots[i+1]*ux;if(c>=rad||c<=-rad)continue;const w=Math.sqrt(rad*rad-c*c),t=-spots[i]*ux-spots[i+1]*uz;if(t-w<=go&&t+w>far)far=t+w}if(far>go+1e-5){go=far;more=true}}
+    for(let i=0;i<n;i+=2){const c=spots[i]*uz-spots[i+1]*ux;if(c<rad&&c>-rad){const t=-spots[i]*ux-spots[i+1]*uz-Math.sqrt(rad*rad-c*c);if(t>0&&t<go)passed++}}
+    const cost=go*(1.3-.3*Math.cos(k*Math.PI/12))+4*passed/n;if(cost<best){best=cost;dx=ux*go;dz=uz*go}
+   }
+   p[0]+=dx;p[2]+=dz
+  }
+ }
  // ---------- Один кадр детали ----------
  const nip=[0,0,0];
  function live(o,dt){
@@ -310,10 +335,10 @@ function world(env={}){
   const fast=hyp(...v)+hyp(...w)*o.reach;let L=around(o);const close=fast*dt+o.reach+.1;let hard=L.some(b=>gapTo(b,p[0],p[2])<close+(b.vx!==undefined?.3:0));
   const g=ground(o),low=p[1]-o.reach-Math.abs(Math.min(0,v[1]))*dt-.1<g.top+.1;let pace=fast;for(const H of near)pace=Math.max(pace,fast+hyp(...H.v)+hyp(...H.w)*2);
   const n=clamp(Math.ceil(Math.max(dt/.0085,pace*dt/(hard||near.length?STEP:low?.09:9))),1,48),h=dt/n;let touched=0;
+  const mine=o.car!==null&&cars.get(o.car);o.home=mine&&o.age<1?mine.at:null;if(!o.age&&L.length)leave(o,L);
   // Родилась внутри кузова — каждой точке разрешена та глубина, где она есть.
   if(near.length){for(const H of near)if(H.jump||o.car===H.key&&al[0]===9){o.car=H.key;for(let i=0;i<al.length;i++)al[i]=Math.max(0,hull(H,p[0]+o.r[i*3],p[1]+o.r[i*3+1],p[2]+o.r[i*3+2],0,LIFT))}}
   if(o.car!==null&&!near.some(H=>H.key===o.car)){o.car=null;al.fill(0)}
-  const mine=o.car!==null&&cars.get(o.car);o.home=mine&&o.age<1?mine.at:null;
   for(let s=0;s<n;s++){
    const left=dt-(s+1)*h;o.age+=h;
    // Вес и воздух: лист тормозит плашмя и режет воздух ребром.
@@ -425,7 +450,7 @@ const seeds=new WeakMap();
 function* seed(list){
  if(list.every(o=>seeds.has(o.index)))return;const all=new Float32Array(list.reduce((a,o)=>a+o.index.count,0)*3),from=[];let at=0;
  for(const o of list){o.first=at/9;for(const v of o.index.array)for(let e=0;e<3;e++)all[at++]=o.P[v*3+e]}yield;
- const G=grains(all,.035,from);yield;const l=spread(G);for(const o of list)seeds.set(o.index,o.out=[]);
+ const G=grains(all,weave(all),from);yield;const l=spread(G);for(const o of list)seeds.set(o.index,o.out=[]);
  l.forEach((k,rank)=>{const t=from[k*3];let o=list[0];for(const q of list)if(t>=q.first)o=q;o.out.push({t:t-o.first,u:from[k*3+1],v:from[k*3+2],rank,few:rank<Math.min(MANY,l.wide)})})
 }
 // Где эти точки на сетке g сейчас, в осях матрицы m. turn — какая по счёту часть детали: номер держится на бампере.

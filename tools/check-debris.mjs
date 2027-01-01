@@ -1,5 +1,5 @@
 // Движение обломков из Bokovoy/debris.js: сначала расчёт в Node, потом настоящая игра в скрытом окне.
-// Запуск: node tools/check-debris.mjs, около минуты. С ключом --calc — только расчёт, без окна.
+// Запуск: node tools/check-debris.mjs, около полутора минут. С ключом --calc — только расчёт, без окна, --tell — строка о каждой аварии.
 // Глубину, зазоры и время меряет сама проверка: своими точками на поверхности детали и своей формулой, а не той, что в расчёте.
 import {createRequire} from 'node:module';import fs from 'node:fs';import vm from 'node:vm';import {withGame} from './game.mjs';
 const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),D=need('../Bokovoy/debris.js'),file=n=>fs.readFileSync(new URL('../Bokovoy/'+n,import.meta.url),'utf8');let bad=0;
@@ -32,7 +32,8 @@ const world=o=>{const r=turn.bind(null,o.q);return p=>{const a=r(p);return[a[0]+
 const out=(o,S,R=new Float64Array(S.length*3))=>{const [x,y,z]=[[1,0,0],[0,1,0],[0,0,1]].map(e=>turn(o.q,e));for(let i=0;i<S.length;i++){const [a,b,c]=S[i];for(let e=0;e<3;e++)R[i*3+e]=x[e]*a+y[e]*b+z[e]*c+o.p[e]}return R};
 const worstIn=(o,S,L)=>{let top=-9;const R=out(o,S);for(const b of L)for(let i=0;i<R.length;i+=3){const d=into(b,[R[i],R[i+1],R[i+2]]);if(d>top)top=d}return top};
 // Сколько точек детали между двумя кадрами прошли сквозь ствол или стену: прыжок на ту сторону в самих кадрах не виден.
-const crossed=(A,B,L)=>{let n=0;for(const b of L)for(let i=0;i<A.length;i+=3)for(let k=1;k<8;k++)if(into(b,[0,1,2].map(e=>A[i+e]+(B[i+e]-A[i+e])*k/8))>.04){n++;break}return n};
+// Точка, которая уже была внутри, не в счёт: она из ствола выходит.
+const crossed=(A,B,L)=>{let n=0;for(const b of L)for(let i=0;i<A.length;i+=3)if(into(b,[A[i],A[i+1],A[i+2]])<.01)for(let k=1;k<8;k++)if(into(b,[0,1,2].map(e=>A[i+e]+(B[i+e]-A[i+e])*k/8))>.04){n++;break}return n};
 // Тот же вид твёрдого, что отдаёт игра.
 const solids=l=>C.world({solids:()=>l}).solids,tree=(x,z,r=.16)=>({x,z,r,kind:'tree',top:9}),wall=(x,z,hw,hl,yaw=0)=>({x,z,hw,hl,yaw,kind:'wall',top:3});
 
@@ -76,23 +77,23 @@ console.log('\nСлучайные аварии Mark II');
 const dentedTri=(c,ids)=>Float32Array.from(ids.flatMap(k=>{const T=body[k]||[],out=[];for(let i=0;i<T.length;i+=3)out.push(...C.dented(c,[T[i],T[i+1],T[i+2]]));return out}));
 function accident({solid,x=0,z=0,yaw=0,slip=0,kmh,slow=1,sec=7,seed=1,force=null,height=()=>0}){
  const c=C.car(0),m=C.motion(),w=C.world({solids:()=>solid,height}),W=D.world({solids:w.solids,height}),L=solid.map(b=>({...b})),rnd=dice(seed),V=kmh/3.6,a={x,z,yaw,v:V*Math.cos(slip),side:V*Math.sin(slip),spin:0},born=[],wait=[],kin=[];c.none=['spoiler','sillL','sillR'];
- let t=0,jumps=0,deep=-9,who='',kick=0,rough='',ms=0,top=0,frames=0;
+ let t=0,jumps=0,edge=0,pop=0,popped='',deep=-9,who='',kick=0,rough='',ms=0,top=0,frames=0;
  // Колесо катится дольше, чем ложится лист.
  for(let f=0;f<sec*60*slow||slow===1&&f<1200&&born.some(b=>!(b.o.still>.5));f++){
   const dt=DT/slow;let M;for(let i=0;i<2;i++){const r=C.move(c,m,a,dt/2,w);for(const h of r.hits)for(const e of h.events)if(e.what==='lost')wait.push([t+(C.CORNERS.includes(e.part)?.06:.1),e]);if(!m.run){const k=Math.exp(-dt/2*(c.hits.length?1.5:0));a.v*=k;a.side*=k;a.spin*=k}}t+=dt;if(force&&c.hits.length){if(!c.lost.includes(force)){c.lost.push(force);wait.push([t+.1,{part:force,with:[],v:[0,2.5,-V*.5],w:[-3,.5,.5]}])}force=null}
   if(m.run)M=matrix(m.pose.q,[m.pose.x,m.pose.y,m.pose.z]);else M=stand(a.x,a.z,a.yaw);
   W.follow('car',{form,c,M});
   while(wait.length&&wait[0][0]<=t){const e=wait.shift()[1],own=C.PARTS[0].parts[e.part],tri=own?dentedTri(c,[e.part,...e.with]):corner(e.part),q=m.run?m.pose.q:[0,Math.sin(a.yaw/2),0,Math.cos(a.yaw/2)],spin=v=>turn(q,v);
-   const o=W.add({part:e.part,m:own?own.m:17,tri,p:[M[12],M[13],M[14]],q:[...q],v:spin(e.v),w:spin(e.w),car:'car'}),S=skin(tri,700,rnd);for(const p of S)for(let i=0;i<3;i++)p[i]-=o.mid[i];born.push({o,S,t,fast:Math.hypot(...o.v),was:[...o.p],sunk:worstIn(o,S,L)>.02})}
+   const o=W.add({part:e.part,m:own?own.m:17,tri,p:[M[12],M[13],M[14]],q:[...q],v:spin(e.v),w:spin(e.w),car:'car'}),S=skin(tri,700,rnd);for(const p of S)for(let i=0;i<3;i++)p[i]-=o.mid[i];born.push({o,S,t,fast:Math.hypot(...o.v),was:[...o.p],sunk:worstIn(o,S,L)>.02,at:out(o,S)})}
   const from=performance.now();W.step(dt);const spent=performance.now()-from;ms+=spent;top=Math.max(top,spent);frames++;
-  for(const b of born){if(b.o.still<.6){const d=worstIn(b.o,b.S,L);if(d>deep){deep=d;who=b.o.part+' на '+t.toFixed(2)+' с'}if(slow>1){const at=out(b.o,b.S);if(b.at)jumps+=crossed(b.at,at,L);b.at=at}}
+  for(const b of born){if(b.o.still<.6){const d=worstIn(b.o,b.S,L);if(d>deep){deep=d;who=b.o.part+' на '+t.toFixed(2)+' с'}if(slow>1||b.at){const at=out(b.o,b.S);const n=crossed(b.at,at,L);if(b.fresh!==false)edge=Math.max(edge,n/b.S.length);else jumps+=n;b.fresh=false;b.at=slow>1?at:null}}
    // Рывок: на сколько метров за кадр деталь ушла дальше, чем велит её скорость и скорость машины. Если нос машины в этот миг
-   // сам в стене, деталь рождается в ней и первым кадром выходит: это не рывок, внутри стены её не видно.
-   const step=Math.hypot(...b.o.p.map((v,i)=>v-b.was[i]))-(Math.max(Math.hypot(...b.o.v),b.fast||0)+Math.hypot(a.v,a.side))*dt;if(t-b.t<.6&&step>kick&&!b.sunk){kick=step;rough=b.o.part}b.sunk=false;b.was=[...b.o.p];b.fast=Math.hypot(...b.o.v)}
+   // сам в стволе или стене, деталь рождается в них и первым кадром выходит: pop — на сколько её при этом сдвинуло.
+   const step=Math.hypot(...b.o.p.map((v,i)=>v-b.was[i]))-(Math.max(Math.hypot(...b.o.v),b.fast||0)+Math.hypot(a.v,a.side))*dt;if(b.sunk&&L[0].r&&step>pop){pop=step;popped=b.o.part}if(t-b.t<.6&&step>kick&&!b.sunk){kick=step;rough=b.o.part}b.sunk=false;b.was=[...b.o.p];b.fast=Math.hypot(...b.o.v)}
  }
  // Что от детали осталось внутри помятого кузова, когда всё улеглось.
  const M=m.run?matrix(m.pose.q,[m.pose.x,m.pose.y,m.pose.z]):stand(a.x,a.z,a.yaw),left=ray(skin(dentedTri(c,Object.keys(body).filter(k=>!c.lost.includes(k))),60000,rnd));let sunk=0,stuck='';for(const b of born){const at=world(b.o),d=Math.max(...b.S.map(s=>left(back(M,at(s)))));if(d>sunk){sunk=d;stuck=b.o.part}b.low=Math.min(...b.S.map(s=>{const p=at(s);return p[1]-height(p[0],p[2])}));b.near=d}
- return{c,W,born,jumps,deep,who,kick,rough,sunk,stuck,ms:ms/frames,top,still:born.filter(b=>b.o.still>.5).length,name:kmh.toFixed(0)+' км/ч '+(solid[0].r?'в ствол '+(solid[0].r*200).toFixed(0)+' см':'в стену')}
+ return{c,W,born,jumps,edge,pop,popped,deep,who,kick,rough,sunk,stuck,ms:ms/frames,top,still:born.filter(b=>b.o.still>.5).length,name:kmh.toFixed(0)+' км/ч '+(solid[0].r?'в ствол '+(solid[0].r*200).toFixed(0)+' см':'в стену')}
 }
 {
  const rnd=dice(77),all=[],from=performance.now();
@@ -103,6 +104,7 @@ function accident({solid,x=0,z=0,yaw=0,slip=0,kmh,slow=1,sec=7,seed=1,force=null
  const wheels=all.flatMap(r=>r.born).filter(b=>C.CORNERS.includes(b.o.part)).length;ok('детали летят, и колёса тоже',bits>75&&wheels>2,bits+' деталей, колёс '+wheels+', '+all.filter(r=>r.born.length).length+' аварий из '+all.length+', '+((performance.now()-from)/1000).toFixed(0)+' с');
  ok('ни одна не входит в ствол или стену глубже 4 см',d.deep<.04,cm(d.deep)+' см: '+d.who+', '+d.name);
  ok('обломок выходит из кузова без рывка',j.kick<.12,cm(j.kick)+' см за кадр: '+j.rough+', '+j.name);
+ {const p=worst('pop'),c=worst('edge');ok('родилась со стволом внутри — выходит к машине, а не сквозь него',p.pop<.3&&c.edge<.05&&!worst('jumps').jumps,cm(p.pop)+' см: '+p.popped+', '+p.name+'; кромкой задело '+(c.edge*100).toFixed(0)+'% точек')}
  ok('улеглись все',full.every(r=>r.still===r.born.length),full.reduce((a,r)=>a+r.born.length-r.still,0)+' не спят');
  ok('в кузове никто не застрял',s.sunk<.1,cm(s.sunk)+' см: '+s.stuck+', '+s.name);
  const air=full.flatMap(r=>r.born.filter(b=>b.low>.06&&b.near<-.1).map(b=>b.o.part+' '+cm(b.low)+' №'+r.n));ok('никто не висит в воздухе',!air.length,air.slice(0,4).join(', '))
@@ -111,8 +113,8 @@ function accident({solid,x=0,z=0,yaw=0,slip=0,kmh,slow=1,sec=7,seed=1,force=null
  // Капот после лобового в дерево на 90 и больше: летит вперёд, а ствол стоит прямо перед ним. Замедление — чтобы поймать прыжок между кадрами.
  const all=[];let n=0;for(const kmh of [90,110])for(const r of [.11,.2])for(const off of [-.5,-.2,0,.3])all.push({off,...accident({solid:[tree(0,0,r)],x:off,z:5,kmh,slow:4,sec:1.6,seed:n++,force:'hood'})});
  const hoods=all.filter(r=>r.born.some(b=>b.o.part==='hood')),far=r=>{const o=r.born.find(b=>b.o.part==='hood').o;return-o.p[2]},top=(k)=>all.reduce((a,b)=>b[k]>a[k]?b:a);
- if(process.argv.includes('--tell'))for(const r of hoods)console.log('   ',r.name,'сбоку',r.off,'| глубже всего',cm(r.deep),r.who,'| сквозь',r.jumps,'| капот за стволом на',far(r).toFixed(2));
- ok('капот после лобового на 90 не пролетает сквозь ствол',hoods.length===16&&!all.some(r=>r.jumps)&&top('deep').deep<.04,hoods.length+' аварий, глубже всего '+cm(top('deep').deep)+' см, точек сквозь ствол '+top('jumps').jumps)
+ if(process.argv.includes('--tell'))for(const r of hoods)console.log('   ',r.name,'сбоку',r.off,'| глубже всего',cm(r.deep),r.who,'| сквозь',r.jumps,'| сдвиг при рождении',cm(r.pop),r.popped,'| капот за стволом на',far(r).toFixed(2));
+ ok('капот после лобового на 90 не пролетает сквозь ствол',hoods.length===16&&!all.some(r=>r.jumps)&&top('pop').pop<.4&&top('edge').edge<.05&&top('deep').deep<.04,hoods.length+' аварий, глубже всего '+cm(top('deep').deep)+' см, точек сквозь ствол '+top('jumps').jumps+', при рождении сдвинуло на '+cm(top('pop').pop)+' см, кромкой задело '+(top('edge').edge*100).toFixed(0)+'% точек')
 }
 console.log('\nЗажало, сдвинули, убрали');
 {
