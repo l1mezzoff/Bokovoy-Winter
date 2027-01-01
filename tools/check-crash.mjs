@@ -188,6 +188,8 @@ console.log('\nДве машины сразу');
  const one=()=>car(0,{x:.3}),two=()=>car(3,{x:20.4,v:17,side:4}),three=()=>car(5,{x:41,v:30,yaw:.2});
  const apart=[one,two,three].map(f=>go([f()],w())[0]),mixed=go([one(),two(),three()],w());
  ok('вместе и по отдельности — одно и то же',same(apart,mixed)&&new Set(mixed).size===3)
+ // Прогон на черновике идёт в свободное время, когда игра уже едет.
+ const W=w();let bits=0;for(const _ of C.drill(0))bits++;ok('прогон по кусочкам ничего не меняет',bits>200&&same(go([one()],W)[0],apart[0]),bits+' кусочков')
 }
 
 console.log('\nКачка в обычной езде');

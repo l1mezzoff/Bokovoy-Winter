@@ -3516,8 +3516,10 @@ function warmCabin(){
   collect(interior,0);collect(auto.root,1);collect(mcBooth,1);collect(mcDemo.root,1);collect(scene,1);collect(scene,2)
  }
  if(!warmList.length){dents.warm(auto);return}
- const place=warmList[0][1],part=[];while(part.length<4&&warmList[0]?.[1]===place)part.push(warmList.shift()[0]);
- const group={traverse:f=>part.forEach(f),traverseVisible(){}};
+ // Новый шейдер — один за кадр, а предметов столько, сколько успеется за миллисекунду: почти все берут готовый. По четыре предмета за
+ // кадр список кончался через семь секунд, и последние шейдеры дёргали кадр уже после «Играть».
+ const place=warmList[0][1],from=performance.now(),had=ren.info.programs.length;
+ const group={traverse(f){for(let n=0;warmList[0]?.[1]===place&&ren.info.programs.length===had&&(n<4||performance.now()-from<1);n++)f(warmList.shift()[0])},traverseVisible(){}};
  if(place<2){ren.compile(group,place?cam:eye,place?scene:interior);return}
  // Зеркала рисуются в свой буфер и без своей машины.
  const seen=auto.root.visible,old=ren.getRenderTarget();auto.root.visible=false;

@@ -65,6 +65,9 @@ try{
  // Профиль только что создан: в нём лишь то, что положила проверка, и свежее сохранение самой игры.
  const save=await game.run(()=>({cash:save.cash,index:save.index,extra:Object.keys(localStorage).filter(k=>!/^bok(Assembly06_\d|IrisRoad1|Motor|3)$/.test(k))}));
  ok('сохранение новое, не игрока',save.cash===10000&&save.index===3&&!save.extra.length,save.cash+' ₽, лишних ключей '+save.extra.length);
+ // Шейдеры мира игра готовит в меню, понемногу за кадр. Если список тянется, последние собираются уже после «Играть» и дёргают кадр.
+ const warm=await game.run(()=>new Promise(ok=>{let n=-1;const f=()=>{if(n<0){if(!warmList.length&&warmKey){warmKey='';n=0}}else if(n++&&!warmList.length)return ok(n);requestAnimationFrame(f)};f()}));
+ ok('подготовка шейдеров не тянется',warm<220,'второй раз по всему списку за '+warm+' кадров');
 
  // Дополнительный источник звука. Постоянный сигнал 1 показывает громкость, с которой он дошёл до общего выхода.
  await game.run(()=>{

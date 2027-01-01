@@ -217,10 +217,10 @@ function field(i,h,s0=h.from,D=h.depth){
   },
   pleat(a,b,set=lines){let o=0;for(const q of set){const x=a-q.a0,y=b-q.b0,t=(x*q.u+y*q.v)/q.l;if(t<-.04||t>1.04)continue;const e=(x*q.v-y*q.u)/Math.sqrt(q.l),k=Math.abs(e)/(e>0?q.w0:q.w1);if(k<1)o+=q.h*(1-k)*Math.min(1,(t+.04)*6,(1.04-t)*2.2)}return o},
   snap(a,b,lim,o,set=lines){o.a=o.b=0;for(const q of set){const x=a-q.a0,y=b-q.b0,t=(x*q.u+y*q.v)/q.l;if(t<.02||t>.98)continue;const m=Math.sqrt(q.l),e=(x*q.v-y*q.u)/m;if(Math.abs(e)<lim){lim=Math.abs(e);o.a=-e*q.v/m;o.b=e*q.u/m}}},
-  at(x,y,z,o,even){
+  at(x,y,z,o){
    const X=x-p[0],Y=y-p[1],Z=z-p[2],s=X*d[0]+Y*d[1]+Z*d[2]-s0,a=X*ax[0]+Y*ax[1]+Z*ax[2],b=X*up[0]+Y*up[1]+Z*up[2];o.s=s;o.a=a;o.b=b;
    let q=Math.max(0,(flat?poly(a,b):Math.abs(a))-core)/w,g=Math.max(0,s)/L;if(q>1.75||g>1.75||q+g>2.2){o.g=g;o.q=q;return o.u=-1}
-   if(!even){const wob=1+.22*noise(x*2.3+seed,y*2.3,z*2.3);q*=wob;g*=wob}
+   const wob=1+.22*noise(x*2.3+seed,y*2.3,z*2.3);q*=wob;g*=wob;
    o.g=g;o.q=q;let u=1-Math.pow(Math.pow(q,1.25)+Math.pow(g,1.25),.8);if(u>0){if(door)u*=.62+.38*u;else if(narrow)u*=.7+.3*u}
    // Крыша уже дверей и держится на стойках: при ударе в бок ей достаётся меньше.
    if(u>0&&y>.92&&Math.abs(d[0])>.6)u*=1-.62*smooth(.92,1.3,y);
@@ -230,6 +230,26 @@ function field(i,h,s0=h.from,D=h.depth){
    o.k=0;if(u>0){let m=D*u;for(let i=0;i<hard.length;i++){const c=hard[i],qa=Math.abs(a-c.a)-c.A;if(qa>M)continue;const qb=Math.abs(b-c.b)-c.B;if(qb>M)continue;const gap=c.s>s?c.s-s:s>c.back?Math.min(m,(s-c.back)*.25):0;if(m<=gap)continue;
      const e=Math.max(0,qa)/M,f=Math.max(0,qb)/M,l=1-Math.min(1,e*e+f*f);if(l<=0)continue;const n=gap+(m-gap)*c.give;m+=(n-m)*l;if(l>o.k)o.k=l}u=m/D}
    return o.u=u
+  },
+  // Сдвигает точки Y с номерами ids, отмечает их в hot и возвращает, сдвинулось ли что-нибудь. even — поле без неровностей: так едет то, что под листами.
+  // Формула та же, что в at(), только без шума и записей о месте: точек у мотора и салона десятки тысяч, и всё это в кадре удара.
+  // Корни вместо pow(…,1.25) расходятся с ним в шестнадцатом знаке, а место точки хранит семь.
+  carry(Y,ids,even,hot){
+   let any=false;
+   if(!even){for(let n=0;n<ids.length;n++){const i=ids[n]*3,u=this.at(Y[i],Y[i+1],Y[i+2],place);if(u<=0)continue;any=true;hot[ids[n]]=1;const m=D*u;Y[i]+=d[0]*m;Y[i+1]+=d[1]*m;Y[i+2]+=d[2]*m}return any}
+   const [dx,dy,dz]=d,[px,py,pz]=p,[ux,uy,uz]=ax,[vx,vy,vz]=up,side=Math.abs(dx)>.6,N=hard.length,B=new Float64Array(N*7);hard.forEach((c,i)=>B.set([c.a,c.A,c.b,c.B,c.s,c.back,c.give],i*7));
+   for(let n=0;n<ids.length;n++){
+    const i=ids[n]*3,y=Y[i+1],X=Y[i]-px,V=y-py,Z=Y[i+2]-pz,s=X*dx+V*dy+Z*dz-s0;if(s>=L)continue;
+    const a=X*ux+V*uy+Z*uz,b=X*vx+V*vy+Z*vz,q=Math.max(0,(flat?poly(a,b):Math.abs(a))-core)/w;if(q>=1)continue;
+    const g=Math.max(0,s)/L,t=q*Math.sqrt(Math.sqrt(q))+g*Math.sqrt(Math.sqrt(g));if(t>=1)continue;
+    let u=1-Math.pow(t,.8);if(door)u*=.62+.38*u;else if(narrow)u*=.7+.3*u;
+    if(side&&y>.92)u*=1-.62*smooth(.92,1.3,y);if(roof)u*=smooth(.95,1.2,y);if(u<=0)continue;
+    let m=D*u;for(let k=0;k<B.length;k+=7){
+     const e=Math.abs(a-B[k])-B[k+1];if(e>M)continue;const f=Math.abs(b-B[k+2])-B[k+3];if(f>M)continue;
+     const c=B[k+4],r=B[k+5],gap=c>s?c-s:s>r?Math.min(m,(s-r)*.25):0;if(m<=gap)continue;
+     const h=Math.max(0,e)/M,j=Math.max(0,f)/M,l=1-Math.min(1,h*h+j*j);if(l<=0)continue;m+=(gap+(m-gap)*B[k+6]-m)*l}
+    any=true;hot[ids[n]]=1;m=D*(m/D);Y[i]+=dx*m;Y[i+1]+=dy*m;Y[i+2]+=dz*m}
+   return any
   }}
 }
 // Где сейчас точка p целого кузова: каждый удар списка сдвигает её дальше.
@@ -1403,6 +1423,13 @@ function play(c,m,a,dt,W){
  if(m.run)shove(c,m,a,dt,W);
  return out
 }
+// Первый удар не должен ждать, пока браузер разгонит расчёт: в свободное время машина i бьётся на черновике, в пустом мире с одним деревом.
+// Сначала по одному шагу записи: неразогнанный удар целиком задержал бы кадр. Звать next(), пока не кончится, см. drill() в dents.js.
+function* drill(i){
+ const W=world({solids:()=>[{id:1,x:0,z:0,r:.2,c:1,s:0,top:5}]}),at=()=>({x:.2,z:4.5,yaw:0,v:20,side:0,spin:0});
+ {const c=car(i),m=motion(),r=begin(i,m,at(),W,[],c);yield;for(let k=0;k<240;k++){extend(r,1);sample(r,r.n*DT,m.pose);yield}for(const h of r.hits){bruise(c,h,{v:[0,0,-9],w:[0,0,0]});yield}}
+ for(let n=0;n<3;n++){const c=car(i),m=motion(),a=at();a.v+=n*3;for(let k=0;k<75;k++){move(c,m,a,1/60,W);yield}}
+}
 // Какая доля вмятины mark вдавлена прямо сейчас: металл идёт вместе с препятствием, больше 1 — ещё пружинит.
 // undefined — удар обошёлся без записи, и сколько он длился, неизвестно.
 function pressed(m,mark){
@@ -1481,6 +1508,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,carry,pressed}
+return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,carry,pressed,drill}
 })();
 if(typeof module==='object')module.exports=carCrash;
