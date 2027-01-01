@@ -23,7 +23,12 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,
 // Не у каждой машины: model — откуда её сетка, если она не из sedans-data.js; near — что на панели гнётся вместе с листами, а не
 // едет целым куском: {панель: листы}; under — листы, под которыми прячется чёрная подкладка панели 0; lips — края панелей
 // подвёрнуты внутрь: [градусы, метры] — что завёрнуто круче, чем лист вокруг, в лист не входит, а держится на нём. Иначе ровная сетка рвёт кромку.
-// parts — деталь держится не за тот лист, что в PARTS ниже.
+// Ещё: beam(p,k,x,y,z) — железный бампер, который не часть листа: какие треугольники отделки k панели p ему принадлежат. Он гнётся
+//   одной балкой по общей форме удара, и препятствие касается его первым. trim — отделка, которая держится не как у всех: 'панель+отделка' → привязка
+//   для bond(), parts — то же для номеров и обвеса, см. PARTS ниже. slack — если металл в месте удара ушёл дальше, чем знает расчёт, на столько, м,
+//   то препятствие прошло мимо него и глубина считается по расчёту.
+// UNDER — подкладка, которая гнётся вместе со своим листом, LOOSE — то, что мнётся само, по общей форме удара.
+const UNDER={mode:'bind',cut:.08},LOOSE={mode:'field',cut:.1};
 const CARS={0:{
  sheets:{
   0:{hold:.1,tent:.04,wave:.12,facet:.18,fine:.045},nose:{hold:.03,tent:.1,wave:.6,facet:.09},16:{hold:.006,tent:.8,wave:.25,facet:.165},13:{hold:.008,tent:.62,wave:.3,facet:.16},
@@ -47,6 +52,18 @@ const CARS={0:{
   '5a':{hold:.04,facet:.19},'6a':{hold:.04,facet:.19},14:{hold:.02,facet:.15},15:{hold:.02,facet:.14}},
  // Дверь с каждой стороны одна.
  cut:{nose:-9,doors:9}
+},3:{
+ // ВАЗ-2107: передние крылья кончаются у фар, носа отдельно нет. Железо тонкое: капот сильнее встаёт домиком, крылья глубже идут гармошкой.
+ sheets:{
+  0:{hold:.1,tent:.04,wave:.12,facet:.17,fine:.045},16:{hold:.006,tent:.95,wave:.3,facet:.15},13:{hold:.008,tent:.75,wave:.35,facet:.15},
+  1:{tent:.2,wave:1.15,facet:.115},2:{tent:.2,wave:1.15,facet:.115},3:{tent:.18,wave:1.05,facet:.12},4:{tent:.18,wave:1.05,facet:.12},
+  '5a':{facet:.14},'5b':{facet:.14},'6a':{facet:.14},'6b':{facet:.14},14:{hold:.02,facet:.11},15:{hold:.02,facet:.1}},
+ cut:{nose:-9,doors:.238},slack:.5,
+ beam:(p,k,x,y,z)=>p===15?(k==='silver'||k==='plastic')&&y<.51&&(z<-1.7||Math.abs(x)>.6):p===14&&k!=='paint'&&k!=='chrome'&&y<.53&&(z>2.11||Math.abs(x)>.62),
+ near:{13:['13'],16:['16']},trim:{'14black':UNDER,'14chrome':LOOSE,'14grey':LOOSE,'3black':{mode:'bind',cut:.07},'4black':{mode:'bind',cut:.07},
+  '1black':LOOSE,'1plastic':LOOSE,'1grey':LOOSE,'1trim':LOOSE,'2black':LOOSE,'2plastic':LOOSE,'2grey':LOOSE,'2trim':LOOSE,'3plastic':LOOSE,'4plastic':LOOSE,
+  '5black':LOOSE,'5seat':LOOSE,'5plastic':LOOSE,'5grey':LOOSE,'6black':LOOSE,'6seat':LOOSE,'6plastic':LOOSE,'6grey':LOOSE},
+ parts:{plateF:{mode:'field',cut:.08},kitF:{mode:'field',cut:.08},kitR:{mode:'field',cut:.08},fins:{mode:'field',cut:.08}}
 }};
 // Porsche: панели крыльев кончаются у фар, носа отдельно нет, дверь одна. Полоса под лобовым (краска панели 7) идёт за капотом.
 CARS[4]={
@@ -231,7 +248,7 @@ function* align({P,F},c,lim){
 // Всё, что не зависит от раскраски и ударов. Считается один раз на модель, около двух секунд.
 // source — {rows, bytes}, см. sourceOf().
 function* build(i,{rows,bytes}){
- const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2']}=CARS[i],sets=new Map(),small=[],fine=[],big=[];
+ const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2'],beam,trim}=CARS[i],sets=new Map(),small=[],fine=[],big=[];
  for(const r of rows){const [p,k,,ni]=r;if(k!=='paint'||p>16)continue;const {v,ix}=rowOf(bytes,r);
   for(let q=0;q<ni;q+=3){const t=[];for(let e=0;e<3;e++)t.push(v[ix[q+e]*3]*1e-4,v[ix[q+e]*3+1]*1e-4,v[ix[q+e]*3+2]*1e-4);
    const name=FLAT.has(p)?sheetOf(p,(t[2]+t[5]+t[8])/3,cut):'m'+p;if(!sets.has(name))sets.set(name,{name,panel:p,tris:[]});sets.get(name).tris.push(t)}yield}
@@ -275,13 +292,19 @@ function* build(i,{rows,bytes}){
   else if(p===11||p===12)near=['0',p===11?'5a':'6a'];else if(p===14&&k!=='black'){mode='bind';near=['14','13','3','4'];cut=.07}
   else if(p===15){near=['nose','15','16'];if(k!=='lens'){mode='bind';cut=.07}}else if(p===20){mode='bind';near=['0'];cut=.14}
   if(soft[p]){mode='bind';near=soft[p];cut=.07}
-  M.trim.push({panel:p,finish:k,key:p+k,...yield* bond(M,{...rowMesh(rows,bytes,p,k),mode,near,cut,under})})}
+  const all=rowMesh(rows,bytes,p,k),[bar,q]=beam?halves(all,beam.bind(null,p,k)):[null,all];
+  if(!bar||q.F.length)M.trim.push({panel:p,finish:k,key:p+k,...yield* bond(M,{...q,mode,near,cut,under,...trim?.[p+k]})});
+  if(bar?.F.length)M.trim.push({panel:p,finish:k,key:p+k+'beam',beam:true,...yield* bond(M,{...bar,mode:'field',cut:.06})})}
+ // Точки бампера отдельно: по ним видно, чего препятствие коснётся первым.
+ const bars=M.trim.filter(b=>b.beam);if(bars.length){const R=Float32Array.from(bars.flatMap(({own,R})=>[...own].flatMap(v=>[R[v*3],R[v*3+1],R[v*3+2]]))),n=R.length/3;M.beam={R,ids:Int32Array.from({length:n},(_,v)=>v),hot:new Uint8Array(n)}}
  return M
 }
 const sheetsOf=p=>({5:['5a','5b'],6:['6a','6b'],1:['1','nose'],2:['2','nose']})[p]||[''+p];
 const cell=v=>Math.floor(v/.12),cellAt=(a,b,c)=>(a+64)*65536+(b+64)*256+c+64,cellOf=(x,y,z)=>cellAt(cell(x),cell(y),cell(z));
 // Только те точки, что нужны треугольникам F.
 function compact(P,F){const map=new Map(),q=[];return{F:F.map(v=>{let u=map.get(v);if(u===undefined){u=q.length/3;map.set(v,u);q.push(P[v*3],P[v*3+1],P[v*3+2])}return u}),P:q}}
+// Делит кусок надвое: треугольники, середина которых подошла, и остальные.
+function halves({P,F},test){const l=[[],[]];for(let q=0;q<F.length;q+=3)l[test(...middle(P,F,q/3))?0:1].push(F[q],F[q+1],F[q+2]);return l.map(F=>compact(P,F))}
 function rowMesh(rows,b,p,k){
  const P=[],F=[],U=[];for(const r of rows){if(r[0]!==p||r[1]!==k)continue;const base=P.length/3,{v,uv,ix}=rowOf(b,r);for(const x of v)P.push(x*1e-4);if(uv)for(const x of uv)U.push(x/8192);for(const x of ix)F.push(x+base)}
  return{P,F,U:U.length?U:null}
@@ -398,7 +421,7 @@ class Sheets{
   this.M=M;const mk=g=>({X:g.R.slice(),W:new Float32Array(g.n),H:null,free:null,torn:new Uint8Array(g.K.n),bl:g.B.len.slice()}),n=M.f.n;this.c=mk(M.c);this.f=mk(M.f);this.c.H=new Float32Array(M.c.n);this.c.free=M.c.R.slice();
   this.X=this.f.X;this.cn=M.c.N.slice();this.own=new Float32Array(n*3);this.wear=new Float32Array(n);this.pit=new Float32Array(n);this.wide=new Float32Array(n);this.fn=M.f.N.slice();
   // old — где точки стояли в прошлый раз, fresh — у каких из них с тех пор поменялось хоть что-нибудь: остальные показывать заново незачем.
-  this.old=this.X.slice();this.fresh=new Uint8Array(n);
+  this.old=this.X.slice();this.fresh=new Uint8Array(n);this.beam=M.beam?.R.slice();
   // turn — сколько раз металл сдвигали, when — в который раз менялись точка или её нормаль: по ним отделка узнаёт, что ей догонять.
   this.turn=0;this.when=new Uint16Array(n)
  }
@@ -406,9 +429,9 @@ class Sheets{
  *hit(h){
   const {i:id,c,f:g,bind}=this.M,S=this.c,G=this.f,d=h.dir,p=h.p,lim=Math.min(h.r,.9),{X,W,H,free}=S,F=G.X;
   // Чего препятствие коснётся первым: оттуда и считается глубина, поэтому повторный удар мнёт дальше. Бока круглого ствола отстоят назад.
-  const {ax,up,flat,narrow}=field(id,h,0);let s0=9;for(let q=0;q<F.length;q+=3){const x=F[q]-p[0],y=F[q+1]-p[1],z=F[q+2]-p[2],a=x*ax[0]+y*ax[1]+z*ax[2];if(a>=lim||a<=-lim)continue;const s=x*d[0]+y*d[1]+z*d[2]+(narrow?lim-Math.sqrt(lim*lim-a*a):0);if(s<s0&&s>-.6&&(!flat||Math.abs(x*up[0]+y*up[1]+z*up[2])<lim))s0=s}
-  if(s0>1.2)s0=h.from;
-  const f=field(id,h,s0),D=f.D,act=[],seed=h.seed*3.1,strain=Math.min(1,D/f.L*3),{sheets}=CARS[id],P=c.parts,hold=P.map(q=>sheets[q.name]?.hold??.03),tent=P.map(q=>sheets[q.name]?.tent??.08),wave=P.map(q=>sheets[q.name]?.wave??.35);yield;
+  const {ax,up,flat,narrow}=field(id,h,0);let s0=9;for(const F of this.beam?[G.X,this.beam]:[G.X])for(let q=0;q<F.length;q+=3){const x=F[q]-p[0],y=F[q+1]-p[1],z=F[q+2]-p[2],a=x*ax[0]+y*ax[1]+z*ax[2];if(a>=lim||a<=-lim)continue;const s=x*d[0]+y*d[1]+z*d[2]+(narrow?lim-Math.sqrt(lim*lim-a*a):0);if(s<s0&&s>-.6&&(!flat||Math.abs(x*up[0]+y*up[1]+z*up[2])<lim))s0=s}
+  if(s0>Math.min(1.2,h.from+(CARS[id].slack??9)))s0=h.from;
+  const f=field(id,h,s0),D=f.D,act=[],seed=h.seed*3.1,strain=Math.min(1,D/f.L*3),{sheets}=CARS[id],P=c.parts,hold=P.map(q=>sheets[q.name]?.hold??.03),tent=P.map(q=>sheets[q.name]?.tent??.08),wave=P.map(q=>sheets[q.name]?.wave??.35);if(this.beam)f.carry(this.beam,this.M.beam.ids,true,this.M.beam.hot);yield;
   for(let v=0;v<c.n;v++){W[v]=0;const q=v*3,k=c.part[v],x=X[q],y=X[q+1],z=X[q+2],u=f.at(x,y,z,O),ease=f.roof?smooth(.88,1.04,y):1;if(u<-.35||ease<=0)continue;act.push(v);W[v]=ease; // под крышей двери стоят
    const t0=u>0?u:0,m=D*t0,nx=c.N[q],ny=c.N[q+1],nz=c.N[q+2],nd=nx*d[0]+ny*d[1]+nz*d[2],side=1-Math.min(1,Math.abs(nd)*1.15);let dx=d[0]*m,dy=d[1]*m,dz=d[2]*m;
    if(t0>0){

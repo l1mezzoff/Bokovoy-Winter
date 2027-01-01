@@ -6,16 +6,17 @@ const need=createRequire(import.meta.url),D=need('../Bokovoy/dents.js'),C=need('
 const ok=(name,pass,info='')=>{if(!pass)bad++;console.log((pass?'  да  ':'  НЕТ ')+name.padEnd(56)+(info?' '+info:''))},cm=v=>Math.round(v*100);
 
 const data=(file,name)=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/'+file,import.meta.url),'utf8')+';'+name),bytes=s=>new Uint8Array(Buffer.from(s,'base64')).buffer,sedan=i=>{const p=data('sedans-data.js','sedanPacks')[i];return{rows:p.rows,bytes:bytes(p.data)}};
-// sheets — сколько у кузова листов, roll — на каких скоростях боком на вал машина переворачивается, doors — середины дверей вдоль борта.
+// till — докуда от носа доходит вмятина от дерева на 55, если не до −0,6 м. sheets — сколько у кузова листов, roll — на каких скоростях боком на вал машина переворачивается, doors — середины дверей вдоль борта.
 const CARS={
  0:{name:'Mark II',source:()=>sedan(0),sheets:14,doors:[-.3,.7],roll:[80,110,130],at:{nose:-2.25,tail:2.51,roof:1.33,side:-.89},kit:8},
  1:{name:'Chaser',source:()=>sedan(1),sheets:13,doors:[-.3,.7],roll:[80,110,140],at:{nose:-2.17,tail:2.49,roof:1.33,side:-.89},kit:8},
+ 3:{name:'ВАЗ-2107',source:()=>sedan(3),sheets:13,doors:[-.22,.68],roll:[80,95,110],at:{nose:-1.86,tail:2.26,roof:1.37,side:-.83},kit:8,till:-.21},
  4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7},
  6:{name:'Supra',source:()=>sedan(6),sheets:11,doors:[-.1,1],roll:[90,110,130],at:{nose:-2.19,tail:2.27,roof:1.25,side:-.9},kit:8}
-},only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number),picked=Object.keys(CARS).map(Number).filter(i=>!only.length||only.includes(i));
+},spoilt={},only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number),picked=Object.keys(CARS).map(Number).filter(i=>!only.length||only.includes(i));
 if(!only.length)ok('проверены все легковые, которые мнутся',String(Object.keys(D.cars).filter(i=>i<I.TRUCK))===String(Object.keys(CARS)),Object.values(CARS).map(o=>o.name).join(', '));
 for(const i of picked){
- const {name,source,sheets,doors:[front,rear],roll:speeds}=CARS[i],{hw,hl,off}=I.bodies[i],{top:high}=C.SHELL[i],nose=off-hl;console.log('\nФорма кузова: '+name);
+ const {name,source,sheets,doors:[front,rear],roll:speeds,till=-.6}=CARS[i],{hw,hl,off}=I.bodies[i],{top:high}=C.SHELL[i],nose=off-hl;console.log('\nФорма кузова: '+name);
  const M=D.build(i,source()),R=M.f.R;
  const tree=(x,kmh)=>({p:[x,.5,nose],dir:[0,0,1],kind:'tree',r:.15,speed:kmh/3.6}),wall=kmh=>({p:[0,.5,nose],dir:[0,0,1],kind:'wall',r:3,speed:kmh/3.6}),door=(z,kmh)=>({p:[hw,.5,z],dir:[-1,0,0],kind:'tree',r:.15,speed:kmh/3.6}),roof=kmh=>({p:[.35,high-.04,.1],dir:[0,-1,0],kind:'ground',r:.45,speed:kmh/3.6});
  const list=(...hits)=>{const c=C.car(i);for(const h of hits)C.hit(c,h);return c},metal=l=>{const m=D.metal(M);D.finish(m.hit(l));return m},shape=(...hits)=>metal(list(...hits).hits);
@@ -28,7 +29,7 @@ for(const i of picked){
   const kinds={'дерево в середину':tree(0,55),'дерево в угол':tree(.65,55),'дерево наискось':{...tree(.3,55),dir:[-.5,0,.866]},'стена':wall(55),'дерево в дверь':door(front,55),'дерево в борт за дверью':door(rear,55),'крыша':roof(35)},l=Object.entries(kinds).map(([n,h])=>[n,shape(h).S.X]);let near=9,who='';
   for(const [i,[a,A]] of l.entries())for(const [b,B] of l.slice(0,i)){const m=gap(A,B).top;if(m<near){near=m;who=a+' и '+b}}ok('место, угол и предмет дают разную форму',near>.12,'ближе всего '+who+': до '+cm(near)+' см');
   const deep=(X,ok)=>{let top=0;for(let i=0;i<X.length;i+=3){const d=Math.hypot(X[i]-R[i],X[i+1]-R[i+1],X[i+2]-R[i+2]);if(d>top&&!ok(R[i],R[i+1],R[i+2]))top=d}return top};
-  ok('мнётся там, куда ударили',deep(l[0][1],(x,y,z)=>z<-.6)<.02&&deep(l[4][1],(x,y,z)=>x>0||y>high-.27)<.03&&deep(l[6][1],(x,y)=>y>.88)<.02)
+  ok('мнётся там, куда ударили',deep(l[0][1],(x,y,z)=>z<till)<.02&&deep(l[4][1],(x,y,z)=>x>0||y>high-.27)<.03&&deep(l[6][1],(x,y)=>y>.88)<.02)
  }
  const twice=[55,56].map(v=>shape(tree(0,v)).S.X);ok('почти такой же удар рисует другие складки',!same(...twice)&&gap(...twice).top>.01,'до '+cm(gap(...twice).top)+' см');
  const many=list(tree(0,45),door(front,40),{...tree(.6,8)},roof(30),tree(.1,50),wall(40)),one=metal(many.hits);
@@ -57,9 +58,10 @@ for(const i of picked){
  }
  {
   // Глубина у расчёта и у вида одна, счёт от металла: повторный удар мнёт дальше у обоих. Габарит в расчёте прямой, а кузов скруглён, отсюда допуск.
-  const at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.05&&Math.abs(X[i+1]-p[1])<.2)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(0,40)],[tree(0,60)],[wall(60)],[tree(0,45),tree(0,45)],[tree(0,45),wall(50)]].map(hits=>{const c=list(...hits),h=c.hits.at(-1),X=metal(c.hits).S.X;return[C.dented(c,h.p)[2]-h.p[2],at(X,h.p)-at(R,h.p)]});
+  // Железный бампер стоит впереди листов и касается препятствия первым, он тоже металл.
+  const full=({X,beam})=>beam?Float32Array.from([...X,...beam]):X,F0=full({X:R,beam:M.beam?.R}),at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.05&&Math.abs(X[i+1]-p[1])<.2)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(0,40)],[tree(0,60)],[wall(60)],[tree(0,45),tree(0,45)],[tree(0,45),wall(50)]].map(hits=>{const c=list(...hits),h=c.hits.at(-1),X=full(metal(c.hits).S);return[C.dented(c,h.p)[2]-h.p[2],at(X,h.p)-at(F0,h.p)]});
   ok('глубина у физики и у вида одна',rows.every(([a,b])=>Math.abs(a-b)<.07),rows.map(r=>r.map(cm).join('/')).join(', ')+' см');
-  const c=list(tree(0,70)),X=metal(c.hits).S.X,h=c.hits[0],z=h.p[2]+h.depth-h.r;let in1=0;for(let i=0;i<X.length;i+=3)in1=Math.max(in1,h.r-Math.hypot(X[i]-h.p[0],X[i+2]-z));ok('внутри ствола металла не остаётся',in1<.02,cm(Math.max(0,in1))+' см')
+  const c=list(tree(0,70)),X=full(metal(c.hits).S),h=c.hits[0],z=h.p[2]+h.depth-h.r;let in1=0;for(let i=0;i<X.length;i+=3)in1=Math.max(in1,h.r-Math.hypot(X[i]-h.p[0],X[i+2]-z));ok('внутри ствола металла не остаётся',in1<.02,cm(Math.max(0,in1))+' см')
  }
  {
   let seed=11,worst=0,far=0,n=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),E=M.f.E,lim=[hw,.7,hl];
@@ -69,6 +71,12 @@ for(const i of picked){
    for(let e=0;e<E.n;e++){const i=E.id[e*2]*3,j=E.id[e*2+1]*3;worst=Math.max(worst,Math.hypot(X[i]-X[j],X[i+1]-X[j+1],X[i+2]-X[j+2])-E.len[e])}}
   ok('случайные серии: лист не рвётся и не улетает',worst<.3&&far<.3,n+' ударов, ребро длиннее на '+cm(worst)+' см, за габарит '+cm(far)+' см')
  }
+ // Сколько металла помято одним и тем же ударом: самое глубокое место, м, и доля точек, которые сдвинулись дальше 3 см.
+ spoilt[i]=Object.fromEntries(Object.entries({'дерево в середину':tree(0,40),'дерево в угол':tree(hw*.7,40),'стена':wall(40),'дерево в дверь':door(front,35),'крыша':roof(30)}).map(([n,h])=>{const {X}=shape(h).S;let k=0;for(let q=0;q<X.length;q+=3)if(Math.hypot(X[q]-R[q],X[q+1]-R[q+1],X[q+2]-R[q+2])>.03)k++;return[n,[gap(X,R).top,k/X.length*3]]}))
+}
+if(spoilt[0]&&spoilt[3]){
+ const l=Object.entries(spoilt[0]).map(([n,a])=>[n,a,spoilt[3][n]]);console.log('\nСлабый кузов');
+ ok('ВАЗ от того же удара каждый раз помят глубже, а всего шире',l.every(([,a,b])=>b[0]>a[0]*1.2)&&l.reduce((s,[,,b])=>s+b[1],0)>l.reduce((s,[,a])=>s+a[1],0)*1.15,l.map(([n,a,b])=>n+' '+cm(a[0])+'→'+cm(b[0])+' см, '+cm(a[1])+'→'+cm(b[1])+' %').join('; '))
 }
 console.log('\nТот же удар по разным машинам');
 {
@@ -137,8 +145,8 @@ await withGame({w:960,h:540},async game=>{
   // Доля точек, которые заметно отличаются, %.
   window.differ=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>60)n++;return n/a.length*400};
   window.copy=o=>{let g=null;o.body.traverse(m=>{if(m.userData.common&&m.parent.parent===o.body)g=m.parent});return g?.visible?g:null};
-  // Точки листов. Вырезанные детали (part) берут их из тех же массивов, поэтому второй раз не считаются.
-  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&m.name==='paint')out.push(...m.geometry.attributes.position.array)});return out};
+  // Точки листов. Вырезанные детали (part) берут их из тех же массивов, поэтому второй раз не считаются. Железный бампер мнётся первым, он тоже тут.
+  window.skin=o=>{const out=[];o.body.traverse(m=>{if(m.userData.common&&!m.userData.part&&(m.name==='paint'||/beam$/.test(m.userData.key)))out.push(...m.geometry.attributes.position.array)});return out};
   window.blow=(c,h)=>carCrash.hit(c,{kind:'tree',r:.15,p:[0,.5,spot.nose],dir:[0,0,1],panel:-1,...h});
   window.whole=c=>carCrash.mend(c);
  },spot);

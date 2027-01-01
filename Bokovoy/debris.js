@@ -463,7 +463,7 @@ function add({part,m,event:e,body,meshes}){
  if(list.every(o=>seeds.has(o.index))){const l=[];for(const o of list)sown(o.geometry,o.index,o.local,o.turn||0,l);l.sort((a,b)=>a.rank-b.rank);const row=l=>Float32Array.from(l.flatMap(o=>[o.x,o.y,o.z]));shape.fine=row(l);shape.pts=row(l.filter(o=>o.few))}
  else{const tris=list.map(o=>facets(o.geometry,o.local)),tri=shape.tri=new Float32Array(tris.reduce((a,t)=>a+t.length,0));let at=0;for(const t of tris){tri.set(t,at);at+=t.length}}
  const g=new T.Group(),car=[...follows].find(a=>a.body.matrixWorld===body)||null;
- const o=W.add({part,m,...shape,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.said=o.heard=0;
+ const o=W.add({part,m,...shape,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.voice=e.voice;o.said=o.heard=0;
  for(const q of list){const s=new T.Mesh(q.geometry,q.material);s.name=q.name;s.castShadow=q.castShadow;s.renderOrder=q.renderOrder;s.matrixAutoUpdate=false;s.matrix.copy(q.local).premultiply(mx.makeTranslation(-o.mid[0],-o.mid[1],-o.mid[2]));q.geometry.computeBoundingSphere();g.add(s)}
  g.name='debris';g.position.set(...o.p);g.quaternion.set(...o.q);scene.add(g);return o
 }
@@ -524,7 +524,7 @@ function frame(dt){
  W.step(dt);follows.clear();
  for(const o of items){if(o.still>.5&&o.shown)continue;o.shown=o.still>.5;
   // Слышно первые касания, потом деталь уже только катится. Звуки — в noise.js.
-  if(o.bang>1.1&&o.age-o.said>.14){if(o.heard++<(o.m>2?4:2))crashSound.part(o.part,o.bang,o.p);o.said=o.age}
+  if(o.bang>1.1&&o.age-o.said>.14){if(o.heard++<(o.m>2?4:2))crashSound.part(o.voice||o.part,o.bang,o.p);o.said=o.age}
   o.g.position.set(...o.p);o.g.quaternion.set(...o.q)}
  if(!grain)return;let any=false;
  for(const o of crumbs){if(!o||!o.on&&o.shown)continue;any=true;o.shown=!o.on;if(o.lie===null&&dt)swing(o.q,o.w[0]*dt,o.w[1]*dt,o.w[2]*dt);grain.setMatrixAt(o.id,mx.compose(v3.set(...o.p),q5.set(...o.q),one.set(...o.s)))}
