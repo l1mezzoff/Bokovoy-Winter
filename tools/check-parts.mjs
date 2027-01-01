@@ -93,11 +93,36 @@ console.log('\nНа ходу');
 }
 console.log('\nПравила — данные машины');
 {
- const own=k=>!k.startsWith('wheel'),none=[1,2,3,4,5,6,7,8].map(i=>{const c=C.car(i);return Object.values(HIT).flatMap(h=>C.hit(c,h(90)).events).filter(e=>own(e.part)).length+c.lost.filter(own).length});ok('машина без своих данных теряет только колёса',none.every(n=>!n));
+ const own=k=>!k.startsWith('wheel'),none=[1,2,3,4,5,6,7,8].filter(i=>!C.PARTS[i]).map(i=>{const c=C.car(i);return Object.values(HIT).flatMap(h=>C.hit(c,h(90)).events).filter(e=>own(e.part)).length+c.lost.filter(own).length});ok('машина без своих данных теряет только колёса',none.every(n=>!n));
  // Своя запись у другой машины: металлический бампер, который держится крепче, и единственная фара.
  C.PARTS[3]={parts:{bumperF:{at:[[0,.45,-1.8]],ties:[[-.6,.45,-1.6],[.6,.45,-1.6]],give:.2,last:2,jolt:40,m:9,fly:[.16,.07,.03,.4]}},glass:{lampL:{at:[[-.6,.65,-1.75]],give:.03}},screen:null};
  const row=[30,50,110].map(v=>step(beat([['дерево в середину',v]],3).c,'bumperF'));ok('другая машина — только другая запись',row[0]===0&&row[1]===1&&row[2]===2&&beat([['дерево в левый угол',60]],3).c.lost.includes('lampL'),row.join(' '));delete C.PARTS[3]
 }
+// Остальные готовые машины: у каждой свои места и детали, а правила плана те же. Удары — с настоящих сторон по её габариту.
+// name, lack — чего у машины нет, rear — что бьётся от удара в борт за дверью: у двухдверной там форточка, а не дверь.
+const READY={4:{name:'Porsche 911',lack:['grille','doorRL','doorRR'],rear:'glassR'}};
+for(const [n,{name,lack,rear}] of Object.entries(READY)){
+ const i=+n,{hw,hl,off}=need('../Bokovoy/impact.js').bodies[i],{parts,glass}=C.PARTS[i],F=[0,0,1],B=[0,0,-1],L=[1,0,0],R=[-1,0,0],at={перёд:[[0,.5,off-hl],F],'левый угол':[[-hw*.73,.5,off-hl+.05],F],'правый угол':[[hw*.73,.5,off-hl+.05],F],зад:[[.1,.5,off+hl],B],'левая дверь':[[-hw,.5,-.05],L],'правая дверь':[[hw,.5,-.05],R],'за левой дверью':[[-hw,.5,.75],L]};
+ const hit=(where,kmh,o=TREE)=>({...o,p:at[where][0],dir:at[where][1],panel:-1,speed:kmh/3.6}),roof=kmh=>({kind:'snow',r:.45,p:[-.35,C.SHELL[i].top,.2],dir:[0,-1,0],panel:-1,speed:kmh/3.6}),go=(...l)=>{const c=C.car(i),told=l.flatMap(h=>C.hit(c,h).events);return{c,told}};
+ console.log('\n'+name);
+ const all=Object.keys(C.PARTS[0].parts);ok('детали те же, что у Mark II, кроме тех, которых у машины нет',same(all.filter(k=>!parts[k]),all.filter(k=>lack.includes(k)))&&same(Object.keys(glass).sort(),Object.keys(C.PARTS[0].glass).sort()),'нет: '+lack.join(', '));
+ const mirror=(a,b)=>a&&b&&a.every((p,k)=>p[0]===-b[k][0]&&p[1]===b[k][1]&&p[2]===b[k][2]);ok('правая сторона как левая',Object.keys({...parts,...glass}).filter(k=>k.endsWith('L')).every(k=>{const o={...parts,...glass};return mirror(o[k].at,o[k.slice(0,-1)+'R'].at)}));
+ const wrong=[],say=[];for(const [id,where,crash] of [['bumperF','перёд'],['bumperR','зад'],['hood','перёд'],['lid','зад'],['spoiler','зад'],['mirrorL','левая дверь'],['mirrorR','правая дверь'],['sillL','левая дверь'],['wingL','левый угол',1],['wingR','правый угол',1]]){
+  const row=SPEEDS.map(v=>step(go(hit(where,v)).c,id)),first=n=>SPEEDS[row.findIndex(s=>s>=n)];say.push(id+' '+first(1)+'/'+first(2));
+  if(!(row[0]===0&&row[1]===0&&first(1)<first(2)&&row.at(-1)===2&&row.every((s,k)=>row.every((q,j)=>SPEEDS[k]<SPEEDS[j]+15||s>=q))||crash&&!(first(2)>=60)))wrong.push(id+' '+row.join(''))
+ }
+ ok('каждая деталь: вмятина, болтается, отлетела',!wrong.length,wrong.join('; ')||say.join(', '));
+ const lost=(...l)=>go(...l).c.lost,panes=l=>l.filter(k=>k.startsWith('glass')).sort().join(' ');
+ ok('до 80 км/ч дверь не отлетает, снова и снова — с зеркалом и стеклом',![30,50,70,80].some(v=>Object.keys(at).some(w=>lost(hit(w,v)).some(k=>k.startsWith('door'))))&&['doorFL','mirrorL','glassFL'].every(k=>lost(...Array(4).fill(hit('левая дверь',70))).includes(k)));
+ const seen=[panes(lost(hit('перёд',50))),panes(lost(hit('левая дверь',18))),panes(lost(hit('левая дверь',40))),panes(lost(hit('за левой дверью',50))),panes(lost(hit('зад',25))),panes(lost(hit('зад',90)))];
+ ok('бьётся то стекло, которое задело',!seen[0]&&!seen[1]&&seen[2].includes('glassFL')&&!/F?R$/.test(seen[2].replace('glassRL',''))&&seen[3].includes(rear+'L')&&!seen[4]&&seen[5].includes('glassB'),seen.map(s=>s||'целы').join(' | '));
+ const cracks=(...l)=>C.parts(go(...l).c).cracks;ok('лобовое трескается от крыши, от слабого удара в перёд нет',cracks(roof(35)).length===1&&!cracks(hit('перёд',35)).length&&!cracks(hit('зад',110)).length&&cracks(...Array(9).fill(0).map((_,k)=>k%2?roof(30+k*4):hit('левая дверь',40+k*5))).length<=3);
+ const q=C.lamps(go(hit('левый угол',35)).c),both=C.lamps(go(hit('левый угол',60),hit('правый угол',60)).c),back=C.lamps(go({...hit('зад',70,WALL),p:[0,.5,off+hl]}).c);ok('фары: гаснет задетая, последняя тлеет, фонари гаснут',q.L===0&&q.R===1&&both.L===0&&both.R>.1&&both.R<.6&&!back.tailL&&!back.tailR&&back.L===1,[q,both,back].map(o=>Object.values(o).join(' ')).join(' | '));
+ // Сохранение и ремонт: список ударов переживает запись, после ремонта машина как новая.
+ const c=go(hit('перёд',62),hit('левая дверь',48),hit('зад',55),roof(30)).c,d=C.unpack(i,JSON.parse(JSON.stringify(C.pack(c)))),told=c=>[c.lost,C.parts(c),C.lamps(c),C.limp(c)];ok('сохранили и загрузили — повреждения те же',same(told(c),told(d))&&c.lost.length>4,c.lost.join(' '));
+ const r=C.repair(c,1e5);C.mend(c);ok('ремонт возвращает целую машину',r.price>=300&&same(c,C.car(i)),r.price+' ₽')
+}
+ok('проверены все готовые легковые',C.PARTS.every((o,i)=>!o||!i||i>7||READY[i]),Object.values(READY).map(o=>o.name).join(', '));
 console.log('\nОбломок падает и ложится');
 {
  // Земля с уклоном: обломок должен лечь на неё, а не в неё, и заснуть.
