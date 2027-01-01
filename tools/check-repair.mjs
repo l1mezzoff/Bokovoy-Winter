@@ -1,9 +1,9 @@
 // Сохранение повреждений и ремонт: node tools/check-repair.mjs, полторы минуты. С ключом --calc — только расчёт, без окна, несколько секунд.
 // Ожидания — из плана аварий и docs/решения-аварии.md, а не из кода.
 import {createRequire} from 'node:module';import {withGame} from './game.mjs';
-const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js');
+const need=createRequire(import.meta.url),C=need('../Bokovoy/crash.js'),{TRUCK}=need('../Bokovoy/impact.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(62)+text);return good};
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),CARS=[0,1,2,3,4,5,6];
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),CARS=[...Array(TRUCK).keys()];
 // Случайные удары, каждый раз одни и те же. lo, hi — скорость поперёк препятствия, км/ч.
 let seed=11;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),any=l=>l[Math.floor(rnd(0,l.length))];
 function blow(lo,hi){
@@ -66,10 +66,10 @@ for(const [i,lo,hi] of [[0,10,90],[0,16,25],[5,10,90]]){
 }
 console.log('\nЦена и время ремонта');
 {
- const TREE={kind:'tree',r:.17,panel:-1,p:[0,.5,-2.2],dir:[0,0,1]},one=(i,kmh)=>{const c=C.car(i);C.hit(c,{...TREE,speed:kmh/3.6});return c},ALL=[...CARS,7];
+ const TREE={kind:'tree',r:.17,panel:-1,p:[0,.5,-2.2],dir:[0,0,1]},one=(i,kmh)=>{const c=C.car(i);C.hit(c,{...TREE,speed:kmh/3.6});return c},ALL=[...CARS,TRUCK];
  ok('целую машину чинить незачем',ALL.every(i=>C.repair(C.car(i),1e5)===null));
  const row=[8,20,32,50,70].map(v=>C.repair(one(0,v),1e5));ok('сильнее удар — дороже и дольше',row.every((r,k)=>!k||r.price>row[k-1].price&&r.time>row[k-1].time),row.map(r=>r.price+' ₽ за '+r.time.toFixed(1)+' с').join(', '));
- let wrong='',top=0;for(const i of ALL){const c=C.car(i);let was={price:0,time:0};for(let k=0;k<60;k++){C.hit(c,blow(5,100));const r=C.repair(c,1e5);if(r.price<was.price||r.time<was.time||r.price>3000||r.price<50||!Number.isInteger(r.price)||r.time<3||r.time>6||r.pay!==r.price)wrong||=i+': '+JSON.stringify([was,r]);was=r}top=Math.max(top,was.price);if(i<7&&was.price<3000)wrong||=i+' дёшево: '+was.price}
+ let wrong='',top=0;for(const i of ALL){const c=C.car(i);let was={price:0,time:0};for(let k=0;k<60;k++){C.hit(c,blow(5,100));const r=C.repair(c,1e5);if(r.price<was.price||r.time<was.time||r.price>3000||r.price<50||!Number.isInteger(r.price)||r.time<3||r.time>6||r.pay!==r.price)wrong||=i+': '+JSON.stringify([was,r]);was=r}top=Math.max(top,was.price);if(i<TRUCK&&was.price<3000)wrong||=i+' дёшево: '+was.price}
  ok('до 3 000 ₽ и 3–6 секунд, с каждым ударом не дешевле',!wrong&&top===3000,wrong||'разбитая со всех сторон стоит '+top+' ₽');
  const c=one(0,70),{price}=C.repair(c,1e5);ok('хватает ровно — платит, не хватает рубля — бесплатно',C.repair(c,price).pay===price&&C.repair(c,price-1).pay===0&&C.repair(c,0).pay===0&&C.repair(c,price-1).price===price,price+' ₽');
  ok('испорченный счёт денег — тоже бесплатно',[NaN,undefined,null,'много',-500].every(v=>C.repair(c,v).pay===0));
@@ -89,14 +89,16 @@ console.log('\nНовый спойлер на битую машину');
 if(process.argv.includes('--calc')){console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0)}
 
 // ---------- Настоящая игра ----------
-// Сохранения прежних версий. Первое — из времён трёх машин, второе — до Supra, третье — версия 0.68.
+// Сохранения прежних версий. Первое — из времён трёх машин, второе — до Supra, третье — версия 0.68, четвёртое — 0.72
+// с восьмой машиной и ступенями тормозов и руля. Сохранение новее игры пропускаем.
 const OLD={
  'три машины':{index:1,cars:[{color:'#123456',turbo:2,gear:4.1,grip:60,lower:5,rim:3,wing:1,kit:true},{color:'#abcdef',turbo:1,gear:3.9,grip:62,lower:4,rim:0,wing:0,kit:true},{color:'#7638ab',turbo:3,gear:3.7,grip:50,lower:8,rim:2,wing:0,kit:false}],cash:45600,best:2310,jobs:12},
  'шесть машин':{index:0,series04:1,catalog05:1,irisRoad:1,garage06:[2,0],right05:0,cars:[0,1,2,3,4,5].map(i=>({color:'#0000f'+i,studs:i===5,turbo:i<3?1:0,gear:3.9,grip:62,lower:4,rim:i%4,wing:0,kit:i<3,right:i<3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{rim3:true,turbo1:true},cans:{'color#00ff00':1}})),cash:123456,best:777,jobs:3},
- 'семь машин':{index:0,series04:1,catalog05:1,irisRoad:1,lada39:1,garage06:[2,0,1,6],right05:0,studio50:{wall:'#111111',floor:'#222222',light:'#333333'},outfit13:{hat:1},cars:[0,1,2,3,4,5,6].map(i=>({color:'#00aa0'+i,studs:true,turbo:2,gear:4,grip:55,lower:6,rim:2,wing:i===0?3:0,kit:true,right:true,rimPaint:'#ffffff',headColor:'#ffffff',neon:'#00ffff',under:true,owned:{wing3:true,wing1:true,rim2:true,turbo1:true,turbo2:true},cans:{},lightsOn:true})),cash:3999999,best:5120,jobs:88}
+ 'семь машин':{index:0,series04:1,catalog05:1,irisRoad:1,lada39:1,garage06:[2,0,1,6],right05:0,studio50:{wall:'#111111',floor:'#222222',light:'#333333'},outfit13:{hat:1},cars:[0,1,2,3,4,5,6].map(i=>({color:'#00aa0'+i,studs:true,turbo:2,gear:4,grip:55,lower:6,rim:2,wing:i===0?3:0,kit:true,right:true,rimPaint:'#ffffff',headColor:'#ffffff',neon:'#00ffff',under:true,owned:{wing3:true,wing1:true,rim2:true,turbo1:true,turbo2:true},cans:{},lightsOn:true})),cash:3999999,best:5120,jobs:88},
+ 'восемь машин':{index:0,series04:1,catalog05:1,irisRoad:1,lada39:1,garage06:[2,0,1,7],right05:0,cars:[0,1,2,3,4,5,6,7].map(i=>({color:'#00aa0'+i,studs:true,turbo:2,gear:4,grip:55,brakes:3,steering:1,lower:6,rim:2,wing:0,kit:true,right:true,rimPaint:'#ffffff',headColor:'#ffffff',neon:'#00ffff',under:true,owned:{rim2:true,turbo1:true,turbo2:true,brakes1:true,brakes2:true,brakes3:true,steering1:true},cans:{}})),cash:777777,best:99,jobs:5}
 };
 // Деньги, рекорды и купленное: то, что игрок боится потерять.
-const wealth=()=>({cash:save.cash,best:save.best,jobs:save.jobs,garage:save.garage06,index:save.index,cars:save.cars.map(({color,turbo,gear,grip,lower,rim,wing,kit,owned,cans,rimPaint})=>({color,turbo,gear,grip,lower,rim,wing,kit,owned,cans,rimPaint}))});
+const wealth=()=>({cash:save.cash,best:save.best,jobs:save.jobs,garage:save.garage06,index:save.index,cars:save.cars.map(({damage,...c})=>c)});
 const whole=()=>save.cars.every((c,i)=>{const d=damageOf(i);return !d.hits.length&&!d.lost.length&&Object.values(d.zones).every(v=>!v)});
 const TREE=kmh=>({kind:'tree',r:.17,p:[.3,.5,-2.2],dir:[0,0,1],panel:-1,speed:kmh/3.6}),SIDE=kmh=>({kind:'wall',r:.8,p:[-.89,.5,-.2],dir:[1,0,0],panel:-1,speed:kmh/3.6});
 // Что помнит машина и как от этого едет.
@@ -105,14 +107,16 @@ const memory=()=>{const c=carDamage();return{hits:c.hits,lost:c.lost,spare:c.spa
 const seen=()=>{let bent=0;auto.root.traverseVisible(m=>{const g=m.geometry?.attributes;if(g?.rest&&g.wear)for(let i=0;i<g.rest.array.length;i+=3)bent=Math.max(bent,Math.hypot(...[0,1,2].map(e=>g.position.array[i+e]-g.rest.array[i+e])))});return{bent,root:auto.root.visible,debris:debris.items.length,notice:$('notice').textContent}};
 async function saves(log){
  const ok=(...a)=>log.push(a);
- const olds=Object.entries(OLD);
+ const all=CARS.length,olds=Object.entries(OLD).filter(([,o])=>o.cars.length<=all);
  await withGame({w:640,h:360,life:240,storage:{bok3:JSON.stringify(olds[0][1])}},async game=>{
   const load=async o=>{await game.run(s=>{localStorage.bok3=s},JSON.stringify(o));await game.reload()};
   for(const [n,[name,o]] of olds.entries()){
    if(n)await load(o);const {cash,best,jobs,cars}=await game.run(wealth);
-   ok(name+': деньги, машины и тюнинг на месте',cash===o.cash&&best===o.best&&jobs===o.jobs&&o.cars.every((c,i)=>['color','turbo','gear','grip','lower','rim','kit'].every(k=>cars[i][k]===c[k])&&Object.keys(c.owned||{}).every(k=>cars[i].owned[k]))&&cars.length===7,cash+' ₽, машин '+o.cars.length);
+   ok(name+': деньги, машины и тюнинг на месте',cash===o.cash&&best===o.best&&jobs===o.jobs&&o.cars.every((c,i)=>['color','turbo','gear','grip','brakes','steering','lower','rim','kit'].every(k=>!(k in c)||cars[i][k]===c[k])&&Object.keys(c.owned||{}).every(k=>cars[i].owned[k]))&&cars.length===all,cash+' ₽, машин '+o.cars.length);
    ok(name+': все машины целые, повреждений в сохранении нет',await game.run(whole)&&await game.run(()=>{persist();return !localStorage.bok3.includes('"damage"')}))
   }
+  // Поля, о которых расчёт аварии не знает, не его дело: они остаются как есть.
+  await game.run(()=>{for(const c of save.cars)Object.assign(c,{brakes:2,steering:1,later:{any:[1,2]}})});
   // Ломаются деталь, стекло, колесо; докатка после R.
   const before=await game.run((a,b)=>{const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b);c.lost.push('wheelFL');carCrash.fitSpares(c);c.lost.push('wheelRR');carCrash.hit(damageOf(3),a);return null},TREE(70),SIDE(50));
   await game.wait(1.2);const was=await game.run(memory),rich=await game.run(wealth);
@@ -123,7 +127,7 @@ async function saves(log){
   ok('новый удар после перезапуска даёт крошку стекла',await game.run(()=>new Promise(ok=>{const end=performance.now()+40000,f=()=>debris.models().every(m=>m.visible)?ok(true):performance.now()>end?ok(false):requestAnimationFrame(f);f()}),{limit:60}));
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
   // Испорченное поле у каждой машины своё.
-  const spoiled=JSON.parse(await game.run(()=>localStorage.bok3));spoiled.cars.forEach((c,i)=>c.damage=['мусор',{v:1},{v:1,zones:[9,9],hits:[[1]],lost:3},[],{v:99},-1,{v:1,zones:Array(10).fill(0),hits:[[1,1,1,0,0,1,'NaN',1,1,1,1,'tree']],lost:[],spare:[]}][i]);
+  const spoiled=JSON.parse(await game.run(()=>localStorage.bok3));spoiled.cars.forEach((c,i)=>c.damage=['мусор',{v:1},{v:1,zones:[9,9],hits:[[1]],lost:3},[],{v:99},-1,{v:1,zones:Array(10).fill(0),hits:[[1,1,1,0,0,1,'NaN',1,1,1,1,'tree']],lost:[],spare:[]}][i%7]);
   await load(spoiled);ok('испорченные повреждения: игра открылась, машины целые',await game.run(whole));ok('деньги, машины и тюнинг целы',same(rich,await game.run(wealth)));
   ok('следующее сохранение уже исправно',await game.run(()=>{persist();return !localStorage.bok3.includes('"damage"')}));
   ok('ошибок на странице нет',!game.errors.length,game.errors.slice(0,2).join(' | '))
