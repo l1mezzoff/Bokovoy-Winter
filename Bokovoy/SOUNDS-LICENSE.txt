@@ -1,0 +1,125 @@
+Звук удара: 95 записей в файле noise-data.js. По отдельности они лежат в папке source/sounds репозитория.
+
+Все записи — CC0 1.0, общественное достояние: https://creativecommons.org/publicdomain/zero/1.0/
+Указывать авторов CC0 не требует, но здесь они названы. Лицензия проверена на странице каждого набора 30 и 31 декабря 2026 года.
+
+Наборы
+
+Sunset Editorial / USC Cinema — рабочая библиотека шумов студии Sunset Editorial и киношколы USC, 1930–80-е годы.
+Оцифровал Craig Smith (CalArts), выложил Internet Archive. По описанию архива, это шумы, сделанные для студий, а не звук,
+вырезанный из готовых фильмов. Кто записывал каждый шум, на странице не указано: CC0 здесь — заявление тех, кто выложил архив.
+  DESTRUCTION SSE Library: DESTRUCTION    https://archive.org/details/SSE_Library_DESTRUCTION
+  METAL       SSE Library: METAL          https://archive.org/details/SSE_Library_METAL
+  ICE         SSE Library: ICE            https://archive.org/details/SSE_Library_ICE
+  ROCKS       SSE Library: ROCKS          https://archive.org/details/SSE_Library_ROCKS
+  IMPACTS     Red Library: Impacts        https://archive.org/details/Red_Library_Impacts
+  CRASHES     Red Library: Crashes        https://archive.org/details/Red_Library_Crashes
+
+The Designer’s Choice — записал и сам выложил Nicholas A. Judy.
+  CHOICE      https://archive.org/details/designers-choice-complete
+
+graphite412 — собственные записи автора.
+  GRAPHITE    https://archive.org/details/Djt002-Graphite412FoleyAndProductionTools
+
+Что изменено: вырезан нужный кусок, убран гул ниже 30–300 Гц, выровнена громкость, добавлено затухание, сжато в Opus. Петли loop
+склеены без стыка, loop-snow и loop-wall собраны из множества коротких кусочков записи. У части записей приглушены узкие звонкие
+тоны выше 1,6 кГц. crumb собран из сотен кусочков по 6–22 мс. Низ удара, щелчок касания, верхний хруст и лесное эхо игра считает
+сама, записей для них нет.
+
+Записи: имя в игре, что это, исходный файл и с какой секунды он взят
+
+  smash1       полный удар                  DESTRUCTION  DESTRCrsh_Big heavy car crash_CS_USC.wav, 0.77 с
+  smash2       полный удар                  DESTRUCTION  DESTRCrsh_Huge skid and good crash bits_CS_USC.wav, 9.7 с
+  smash3       полный удар                  METAL        METLImpt_Car Crashes; four versions_CS_USC.wav, 5.69 с
+  smash4       полный удар                  METAL        METLImpt_Car Crashes; four versions_CS_USC.wav, 15.71 с
+  smash5       полный удар                  METAL        METLCrsh_Car crash; no engine sound until end_CS_USC.wav, 2.68 с
+  smash6       полный удар                  DESTRUCTION  DESTRCrsh_Lincoln Mercury car hits a pile of parked_CS_USC.wav, 32.76 с
+  smash7       полный удар                  DESTRUCTION  DESTRCrsh_Lincoln Mercury car hits a pile of parked_CS_USC.wav, 31.2 с
+  crunch1      сминаемая сталь              METAL        METLImpt_Car crash metal sweetener_CS_USC.wav, 0.44 с
+  crunch2      сминаемая сталь              METAL        METLCrsh_Two cars crash foley; good metallic bump_CS_USC.wav, 0.94 с
+  crunch3      сминаемая сталь              DESTRUCTION  DESTRCrsh_Various side swipes and metallic crashes;_CS_USC.wav, 40.12 с
+  crunch4      сминаемая сталь              METAL        METLCrsh_Car crash; no engine sound until end_CS_USC.wav, 0.47 с
+  crunch5      сминаемая сталь              METAL        METLCrsh_Two cars crash foley; good metallic bump_CS_USC.wav, 0.55 с
+  crunch6      сминаемая сталь              DESTRUCTION  DESTRCrsh_Huge skid and good crash bits_CS_USC.wav, 7.62 с
+  crunch7      сминаемая сталь              METAL        METLImpt_Metal foley for car crash; much crunching_CS_USC.wav, 3.83 с
+  crunch8      сминаемая сталь              METAL        METLImpt_Metal foley for car crash; much crunching_CS_USC.wav, 1.38 с
+  crunch9      сминаемая сталь              METAL        METLImpt_Car Crashes; four versions_CS_USC.wav, 0.62 с
+  dent1        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 5.15 с
+  dent2        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 7.65 с
+  dent3        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 12.2 с
+  dent4        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 24.3 с
+  dent5        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 31.95 с
+  dent6        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 39.45 с
+  dent7        глухая вмятина               METAL        METLImpt_Man falling on car hood; foley_CS_USC.wav, 41.15 с
+  roof1        кузов о землю                METAL        METLImpt_Man falling over car hood; sounds wooden_CS_USC.wav, 6.22 с
+  roof2        кузов о землю                METAL        METLImpt_Man falling over car hood; sounds wooden_CS_USC.wav, 10 с
+  roof3        кузов о землю                METAL        METLImpt_Man falling over car hood; sounds wooden_CS_USC.wav, 14.6 с
+  roof4        кузов о землю                METAL        METLImpt_Man falling over car hood; sounds wooden_CS_USC.wav, 17.33 с
+  roof5        кузов о землю                METAL        METLImpt_Man falling over car hood; sounds wooden_CS_USC.wav, 31.06 с
+  roll1        кувырок                      DESTRUCTION  DESTRCrsh_Car rolls down hill; crashing all the way_CS_USC.wav, 1.2 с
+  roll2        кувырок                      DESTRUCTION  DESTRCrsh_Car rolls down hill; crashing all the way_CS_USC.wav, 3.25 с
+  roll3        кувырок                      DESTRUCTION  DESTRCrsh_Car rolls down hill; crashing all the way_CS_USC.wav, 4.42 с
+  tap1         лёгкий стук                  CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Back Porch Railing Hit 01_Nicholas Judy_TDC.wav, 0 с
+  tap2         лёгкий стук                  CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Back Porch Railing Hit 02_Nicholas Judy_TDC.wav, 0 с
+  tap3         лёгкий стук                  CHOICE       VEHDoor-Samsung Galaxy Smartphone_Car Door, Close_Nicholas Judy_TDC.wav, 0 с
+  tap4         лёгкий стук                  CHOICE       VEHDoor-Samsung Galaxy Smartphone, CU_Truck, Open, Close_Nicholas Judy_TDC.wav, 1.85 с
+  graze1       царапина бортом              METAL        METLImpt_Car crash sweetener; sideswiping fender_CS_USC.wav, 0.02 с
+  graze2       царапина бортом              METAL        METLImpt_Car crash sweetener; sideswiping fender_CS_USC.wav, 1.12 с
+  bang1        пустой короб                 CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Bang_Nicholas Judy_TDC.wav, 0 с
+  bang2        пустой короб                 CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Air Conditioner Hit_Nicholas Judy_TDC.wav, 0 с
+  bang3        пустой короб                 CHOICE       DOORAppl-Samsung Galaxy Smartphone, CU_Washing Machine Door, Slam_Nicholas Judy_TDC.wav, 0 с
+  hard1        жёсткий удар о стену         METAL        METLImpt_Metal hits against metal; foley_CS_USC.wav, 0.52 с
+  hard2        жёсткий удар о стену         METAL        METLImpt_Metal hits against metal; foley_CS_USC.wav, 5.05 с
+  hard3        жёсткий удар о стену         METAL        METLImpt_Metal hits against metal; foley_CS_USC.wav, 8 с
+  wood1        удар о ствол                 IMPACTS      R28-55-Thumps on Large Hollow Wooden Surface.wav, 0.48 с
+  wood2        удар о ствол                 IMPACTS      R28-55-Thumps on Large Hollow Wooden Surface.wav, 2.65 с
+  wood3        удар о ствол                 IMPACTS      R28-55-Thumps on Large Hollow Wooden Surface.wav, 12.05 с
+  wood4        удар о ствол                 IMPACTS      R28-56-Sand Bags Dropped onto Wood Floor.wav, 7.7 с
+  wood5        удар о ствол                 IMPACTS      R28-56-Sand Bags Dropped onto Wood Floor.wav, 10.92 с
+  crack1       треск дерева                 CHOICE       WOODBrk-Blue Snowball Microphone, CU_Stick, Small, Breaks, X3_Nicholas Judy_TDC.wav, 1.08 с
+  crack2       треск дерева                 CHOICE       WOODBrk-Blue Snowball Microphone, CU_Stick, Small, Breaks, X3_Nicholas Judy_TDC.wav, 2.38 с
+  crack3       треск дерева                 CHOICE       WOODImpt-Blue Snowball Microphone, CU_Twig, Medium, Snaps_Nicholas Judy_TDC.wav, 1.83 с
+  crack4       треск дерева                 CHOICE       WOODImpt-Blue Snowball Microphone, CU_Twig, Medium, Snaps_Nicholas Judy_TDC.wav, 4.35 с
+  snow1        снег                         CHOICE       FGHTBf-Samsung Galaxy Smartphone, CU_Bodyfall, Snow_Nicholas Judy_TDC.wav, 0.2 с
+  snow2        снег                         CHOICE       SNOWImpt-Samsung Galaxy Smartphone, CU_Snowball, Hit_Nicholas Judy_TDC.wav, 0.01 с
+  snow3        снег                         IMPACTS      R28-56-Sand Bags Dropped onto Wood Floor.wav, 9.2 с
+  pop1         закалённое стекло лопнуло    CRASHES      R28-13-Glass Windows Smashed.wav, 8.53 с
+  pop2         закалённое стекло лопнуло    CRASHES      R28-13-Glass Windows Smashed.wav, 12.62 с
+  pop3         закалённое стекло лопнуло    ICE          ICECrsh_Dropping large piece of ice onto cement;_CS_USC.wav, 0.38 с
+  crumb1       крошка закалённого стекла    CHOICE       FOODIngr-Samsung Galaxy Smartphone, CU_Cereal, Pour Into Plastic Bowl_Nicholas Judy_TDC.wav, 0.7 с
+  crumb2       крошка закалённого стекла    CHOICE       FOODIngr-Samsung Galaxy Smartphone, CU_Cereal, Pour Into Plastic Bowl_Nicholas Judy_TDC.wav, 0.7 с
+  crumb3       крошка закалённого стекла    CHOICE       ROCKCrsh-Samsung Galaxy Smartphone, CU_Small Stones, Kicked, X4_Nicholas Judy_TDC.wav, 0 с
+  crumb4       крошка закалённого стекла    CHOICE       ROCKCrsh-Samsung Galaxy Smartphone, CU_Small Stones, Kicked, X4_Nicholas Judy_TDC.wav, 0 с
+  shield1      лобовое, триплекс            ICE          ICECrsh_Cement slab falling onto ice; ice crash;_CS_USC.wav, 0.02 с
+  shield2      лобовое, триплекс            ICE          ICECrsh_Dropping large piece of ice onto cement;_CS_USC.wav, 0.6 с
+  shield3      лобовое, триплекс            ICE          ICECrsh_Dropping large piece of ice onto cement;_CS_USC.wav, 0.36 с
+  lamp1        фара                         CHOICE       OBJFash-Blue Snowball Microphone, CU_Sunglasses, Drop_Nicholas Judy_TDC.wav, 1.23 с
+  lamp2        фара                         CHOICE       OBJFash-Blue Snowball Microphone, CU_Sunglasses, Drop_Nicholas Judy_TDC.wav, 3.2 с
+  lamp3        фара                         CHOICE       OBJFash-Blue Snowball Microphone, CU_Sunglasses, Drop_Nicholas Judy_TDC.wav, 5.28 с
+  lamp4        фара                         CHOICE       OBJFash-Blue Snowball Microphone, CU_Sunglasses, Drop_Nicholas Judy_TDC.wav, 7.34 с
+  stone1       бетонная крошка              CHOICE       ROCKCrsh-Samsung Galaxy Smartphone, CU_Small Stones, Kicked, X4_Nicholas Judy_TDC.wav, 0 с
+  stone2       бетонная крошка              CHOICE       ROCKCrsh-Samsung Galaxy Smartphone, CU_Small Stones, Kicked, X4_Nicholas Judy_TDC.wav, 4.93 с
+  stone3       бетонная крошка              ROCKS        ROCKCrsh_Heavy stone falling onto stone_CS_USC.wav, 2.62 с
+  plast1       пластик                      CHOICE       PLASImpt-Blue Snowball Microphone, CU_Item, Plastic, Drop_Nicholas Judy_TDC.wav, 0.03 с
+  plast2       пластик                      CHOICE       PLASImpt-Blue Snowball Microphone, CU_Item, Plastic, Drop_Nicholas Judy_TDC.wav, 2.6 с
+  plast3       пластик                      CHOICE       PLASImpt-Blue Snowball Microphone, CU_Item, Plastic, Drop_Nicholas Judy_TDC.wav, 16.82 с
+  plast4       пластик                      CHOICE       PLASImpt-Samsung Galaxy Smartphone, CU_Cup, Plastic, Drop_Nicholas Judy_TDC.wav, 2.95 с
+  plast5       пластик                      CHOICE       PLASImpt-Samsung Galaxy Smartphone, CU_Cup, Plastic, Drop_Nicholas Judy_TDC.wav, 8.05 с
+  snap1        хрупкий излом                CHOICE       ICEBrk-Samsung Galaxy Smartphone, CU_Breaking, X2_Nicholas Judy_TDC.wav, 0.02 с
+  snap2        хрупкий излом                CHOICE       ICEBrk-Samsung Galaxy Smartphone, CU_Breaking, X2_Nicholas Judy_TDC.wav, 1.42 с
+  debris1      мелочь после удара           METAL        METLImpt_Metal objects hitting and fall_CS_USC.wav, 3.2 с
+  debris2      мелочь после удара           METAL        METLImpt_Metal objects hitting and fall_CS_USC.wav, 1.65 с
+  debris3      мелочь после удара           METAL        METLImpt_Metal objects hitting and fall_CS_USC.wav, 4.57 с
+  debris4      мелочь после удара           METAL        METLMvmt_Mtetal objects spilling out of car; beer_CS_USC.wav, 20.65 с
+  debris5      мелочь после удара           METAL        METLCrsh_Heavy metal objets crashing on stone floor;_CS_USC.wav, 2.12 с
+  debris6      мелочь после удара           METAL        METLMvmt_Mtetal objects spilling out of car; beer_CS_USC.wav, 11.42 с
+  debris7      мелочь после удара           CHOICE       METLImpt-Blue Snowball Microphone, CU_Bolt, Drop_Nicholas Judy_TDC.wav, 2.42 с
+  ring1        колпак колеса                CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Hubcap, Drop, Spin_Nicholas Judy_TDC.wav, 4.55 с
+  ring2        колпак колеса                CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Hubcap, Drop, Spin_Nicholas Judy_TDC.wav, 10.6 с
+  ring3        колпак колеса                CHOICE       METLImpt-Samsung Galaxy Smartphone, CU_Hubcap, Drop, Spin_Nicholas Judy_TDC.wav, 14.2 с
+  groan1       стон металла                 METAL        METLMisc-CAR CRUSHER_Car body crushed by machine; leaks and moans_CS_USC.wav, 8.75 с
+  groan2       стон металла                 METAL        METLMisc-CAR CRUSHER_Car body crushed by machine; leaks and moans_CS_USC.wav, 12.1 с
+  loop-belly   петля скрежета               METAL        METLMvmt_Car skids on its belly on cement; foley_CS_USC.wav, 3.9 с
+  loop-wall    петля скрежета               METAL        METLFric_Sliding metal scrapes_CS_USC.wav, 0.6 с
+  loop-rattle  петля скрежета               METAL        METLMvmt_Fender flapping on damaged car; bouncing_CS_USC.wav, 1.5 с
+  loop-snow    петля скрежета               GRAPHITE     walking_on_snow.wav.wav, 34 с
