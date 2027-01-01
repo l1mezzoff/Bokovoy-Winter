@@ -729,7 +729,7 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+ number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,mound:(x,z)=>heaps22.top(x,z),seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
 });
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
@@ -5337,12 +5337,15 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const was=moves.stage,run=moves.run,step=carCrash.move(carDamage(),moves,a,dt,world03),{lost,hits,dug}=step,now=performance.now();
+ const was=moves.stage,run=moves.run,step=carCrash.move(carDamage(),moves,a,dt,world03),{lost,hits,dug,tow}=step,now=performance.now();
  if(dug)debris.stir(a.x,a.z,3);
  if(dug&&!rush05){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
  noise09(a,step,dt,now);
  // Ломкое: сбитое сразу перестаёт быть твёрдым.
- for(const h of hits)if(h.broke)fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);else{fragile20.lean(h,a,now);if(h.kind==='tree')bark21(h,a)}
+ for(const h of hits)if(h.broke){const r=fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);if(r?.snow&&!r.snow[0]&&!rush05)puff25(r,a)}else{fragile20.lean(h,a,now);if(h.kind==='tree')bark21(h,a)}
+ // Сдвинутую машину расчёт везёт сам, картинка идёт по его времени. prev — время этого кадра. При пропуске сцены она проезжает
+ // всё за один кадр, поэтому обломки на её пути будим здесь.
+ for(const q of tow){fragile20.sync(q.id,q.sec,prev);const o=rush05&&fragile20.items.get(q.id).spot;if(o)debris.stir(o.x,o.z,Math.hypot(o.hw,o.hl))}
  for(const h of hits)for(const e of h.events)torn07(mine73(),e);
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
@@ -5396,8 +5399,8 @@ const cab05=()=>active&&!walking&&!truckMode&&view===1&&!scene05.shot;
 // а при пропуске сцены — один раз на весь остаток. Металл и обломки берут то же время каждый кадр в dents03();
 // при пропуске они не проматываются, а долетают после него.
 function live05(sec,real){
- // Сбитое падает по часам: сдвигаем начало падения на разницу.
- if(sec!==real)for(const [id,r] of fragile20.down)if(!fragile20.items.get(id).still)r.at+=(real-sec)*1000;
+ // Сбитое падает по часам: сдвигаем начало падения на разницу. Тяжёлое при пропуске уже стоит по времени расчёта, см. sync().
+ if(sec!==real)for(const [id,r] of fragile20.down){const o=fragile20.items.get(id);if(!o.still&&!(rush05&&o.solid.mass))r.at+=(real-sec)*1000}
  document.body.classList.toggle('crash-scene',scene05.on);gap05.value[0].w=+!!scene05.shot
 }
 // Камера сцены: место и угол уже выбраны.
@@ -5414,7 +5417,7 @@ function skip05(){
  while(moves.run&&!moves.lying&&moves.run.tau<moves.run.n/120){moveCar(1/120,state,0);coast(1/120,state);to+=1/120}
  // Патруль едет по следу машины. Промотанный путь — не возврат на дорогу, след продолжается.
  if(saltRun){const {trail}=saltRun,q=trail.at(-1);trail.push({x:state.x,z:state.z,d:q.d+Math.hypot(state.x-q.x,state.z-q.z)})}
- rush05=false;live05(to-from,0);return true
+ live05(to-from,0);rush05=false;return true
 }
 // Клавиша во время сцены: true — игре её не отдавать. Зажатое помним, чтобы после сцены ехать дальше без нового нажатия.
 // Esc и F1–F12 работают всегда. R заодно возвращает на дорогу. Открыто окно заказа — клавиши его.
@@ -5423,6 +5426,11 @@ function key05(e){
  const own=/^(Escape|F\d+)$/.test(e.code);if(!own){e.preventDefault();held[e.code]=1}
  if(!e.repeat&&skip05()&&e.code==='KeyR')return false;
  return !own
+}
+// С машины под снегом от первого удара слетает всё сразу: облако над капотом и над багажником.
+function puff25(r,a){
+ const s=Math.sin(a.yaw),c=Math.cos(a.yaw),{hw,hl}=fragile20.items.get(r.id).solid,l=Math.max(hw,hl)/2,yaw=r.yaw+(hw>hl?Math.PI/2:0);
+ for(const k of [-l,l])burst22({v:.4,x:r.x+Math.sin(yaw)*k,y:.9,z:r.z+Math.cos(yaw)*k},c*a.side-s*a.v,-c*a.v-s*a.side)
 }
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
 // Всё твёрдое рядом с машиной в виде, который понимает carImpact.move(). Состав тот же, что в collision().
