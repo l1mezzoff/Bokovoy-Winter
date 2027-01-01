@@ -112,7 +112,8 @@ async function saves(log){
  const ok=(...a)=>log.push(a);
  const all=CARS.length,olds=Object.entries(OLD).filter(([,o])=>o.cars.length<=all);
  await withGame({w:640,h:360,life:240,storage:{bok3:JSON.stringify(olds[0][1])}},async game=>{
-  const load=async o=>{await game.run(s=>{localStorage.bok3=s},JSON.stringify(o));await game.reload()};
+  // Копии рядом ещё нет: её завела версия 0.73, а эти сохранения старше.
+  const load=async o=>{await game.run(s=>{localStorage.removeItem('bok3copy');localStorage.bok3=s},JSON.stringify(o));await game.reload()};
   for(const [n,[name,o]] of olds.entries()){
    if(n)await load(o);const {cash,best,jobs,cars}=await game.run(wealth);
    ok(name+': деньги, машины и тюнинг на месте',cash===o.cash&&best===o.best&&jobs===o.jobs&&o.cars.every((c,i)=>['color','turbo','gear','grip','brakes','steering','lower','rim','kit'].every(k=>!(k in c)||cars[i][k]===c[k])&&Object.keys(c.owned||{}).every(k=>cars[i].owned[k]))&&cars.length===all,cash+' ₽, машин '+o.cars.length);
