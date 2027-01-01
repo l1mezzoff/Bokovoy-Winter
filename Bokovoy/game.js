@@ -6115,7 +6115,7 @@ function followCam13(dt){
  reach13=Math.min(dist,mix(reach13,dist,1-Math.exp(-dt*7)));
  follow13=true;cam.position.set(walk.x+s*k*reach13,top-v*reach13,walk.z+c*k*reach13);cam.fov=65
 }
-const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);scene.add(pedalLamp26);
+const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);pedalLamp26.visible=false;scene.add(pedalLamp26); // погашена сразу: шейдеры готовятся под те лампы, что горят
 // Продавленная крыша или дверь теснит водителя: он сползает ниже и пригибается внутрь салона, вокруг таза, а не ступней.
 let bent13=false;const hip13=V(),lean13=new T.Quaternion();
 function duck13(){
