@@ -1262,6 +1262,8 @@ const stands=r=>{const o=(r.n-1)*ROW;return r.f[o+18]>.85&&r.f[o+17]>2};
 const posed=()=>({p:[0,0,0],q:[0,0,0,1],v:[0,0,0],w:[0,0,0],comp:[0,0,0,0],down:4,up:1,stand:false,x:0,y:0,z:0});
 // Поза в любой миг записи. x, y, z — начало осей кузова: точка дороги под центром, как у машины в игре.
 function sample(r,t,o=posed()){
+ // Чужая машина только что ударила: в новой записи ещё ни шага, и машина там, откуда она продолжится.
+ if(!r.n){const s=r.s,c=mul(mat(s.q),[0,r.B.h,0]);for(const k of ['p','v','w','q','comp'])for(let e=0;e<s[k].length;e++)o[k][e]=s[k][e];o.down=s.down;o.up=s.up;o.stand=false;o.x=s.p[0]-c[0];o.y=s.p[1]-c[1];o.z=s.p[2]-c[2];return o}
  const u=clamp(t/DT-1,0,r.n-1),i=Math.floor(u),j=Math.min(r.n-1,i+1),k=u-i,a=i*ROW,b=j*ROW,f=r.f,s=f[a+3]*f[b+3]+f[a+4]*f[b+4]+f[a+5]*f[b+5]+f[a+6]*f[b+6]<0?-1:1;let l=0;
  for(let e=0;e<3;e++){o.p[e]=f[a+e]+(f[b+e]-f[a+e])*k;o.v[e]=f[a+7+e]+(f[b+7+e]-f[a+7+e])*k;o.w[e]=f[a+10+e]+(f[b+10+e]-f[a+10+e])*k}
  for(let e=0;e<4;e++){o.q[e]=f[a+3+e]*(1-k)+f[b+3+e]*k*s;l+=o.q[e]**2;o.comp[e]=f[a+13+e]*(1-k)+f[b+13+e]*k}

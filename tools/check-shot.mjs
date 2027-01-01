@@ -194,6 +194,9 @@ lag=ms;console.log(' '+name);
  const q=film(0,into(90),{solids:TREE,alone:()=>false,blow(f,{rivals,a}){if(f.t>.8&&!rivals.length)rivals.push(Object.assign(I.body(0),{apart:true,x:a.x-6,z:a.z+.5,yaw:-Math.PI/2,vx:13}));for(const b of rivals)b.vx*=.97}}),eyes=q.seen.filter(f=>f.view).map(f=>f.view),
   jump=Math.max(...eyes.map((v,k)=>k?Math.hypot(...v.eye.map((x,i)=>x-eyes[k-1].eye[i])):0)),moved=Math.hypot(q.end.x-film(0,into(90),{solids:TREE}).end.x,0);
  ok('друг бьёт машину посреди сцены: камера не скачет',moved>.5&&jump<.08&&q.long<=2.55&&eyes.every(v=>[...v.eye,...v.at,v.fov].every(Number.isFinite)),'машину сдвинуло на '+moved.toFixed(1)+' м, камера до '+(jump*100).toFixed(0)+' см за кадр');
+ // Толчок может прийтись и на последний шаг кадра: в новой записи ещё ничего нет, а камере уже надо куда-то смотреть.
+ const odd=[0,1,2,3,4,5,6,7].filter(k=>film(0,into(90),{solids:TREE,alone:()=>false,blow(f,{rivals,a}){if(f.t>.8&&!rivals.length)rivals.push(Object.assign(I.body(0),{apart:true,x:a.x-6-k*.05,z:a.z+.5,yaw:-Math.PI/2,vx:13}))}}).seen.some(f=>f.view&&![...f.view.eye,...f.view.at,f.view.fov].every(Number.isFinite)));
+ ok('на какой бы шаг кадра ни пришёлся толчок, камера видит машину',!odd.length,odd.length+' раз из 8 смотрит в никуда');
  const own=film(0,into(90),{solids:TREE}).seen.filter(f=>f.view).map(f=>f.view),far=Math.max(...own.map((v,k)=>k?Math.hypot(...v.at.map((x,i)=>x-own[k-1].at[i])):0));
  ok('взгляд идёт плавно',far<.25,'до '+(far*100).toFixed(0)+' см за кадр')
 }
