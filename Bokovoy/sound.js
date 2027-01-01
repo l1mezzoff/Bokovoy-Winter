@@ -1,4 +1,4 @@
-// Звуки улицы и машины синтезируются. Файлы есть только у радио: radio-*.ogg, авторы и лицензии в MUSIC-LICENSE.txt.
+// Звуки улицы и машины синтезируются. Файлы есть у радио: radio-*.ogg, авторы и лицензии в MUSIC-LICENSE.txt. Удар — в noise.js.
 // Файл подключён раньше game.js и пользуется его переменными, поэтому работает только после запуска игры.
 // Звук из другой части игры подключается через gameSound.plug(), см. «Дополнительные источники».
 'use strict';
@@ -94,17 +94,6 @@ const make={
   const f=rnd(128,96);
   for(const [at,a] of [[.002,1],[rnd(.078,.06),.38]]){grain(d,RATE,at,f,.014,a);grain(d,RATE,at,f*2.7,.007,a*.5);for(let i=0;i<9;i++)grain(d,RATE,at+rnd(.004),rnd(2600,700),.0012,a*rnd(.2))}
   edges(d,RATE);level(d,0,.4)})),
- thud:()=>buffer(.6,d=>{
-  let p=0;const body=new Float32Array(d.length);
-  for(let i=0;i<d.length;i++){const t=i/RATE;p+=TAU*(54+92*Math.exp(-t/.045))/RATE;d[i]=Math.sin(p)*Math.exp(-t/.095)*Math.min(1,t/.002);body[i]=rnd(1,-1)*Math.exp(-t/.05)}
-  low(body,RATE,420);low(body,RATE,700);for(let i=0;i<d.length;i++)d[i]+=body[i]*6;
-  edges(d,RATE);level(d,0,.8)}),
- crash:()=>buffer(.7,d=>{
-  const hiss=new Float32Array(d.length);for(let i=0;i<d.length;i++)hiss[i]=rnd(1,-1)*Math.exp(-i/RATE/.06);
-  low(hiss,RATE,1500);for(let i=0;i<d.length;i++)d[i]=hiss[i]*1.1;
-  for(let i=0;i<7;i++)grain(d,RATE,rnd(.02),rnd(980,260),rnd(.035,.012),rnd(.35,.1));
-  for(let i=0;i<120;i++)grain(d,RATE,.03+.34*Math.random()**1.6,rnd(3600,700),.0014,rnd(.22));
-  edges(d,RATE);level(d,0,.7)}),
  starter:()=>buffer(.86,d=>{
   let p=0;for(let i=0;i<d.length;i++){const t=i/RATE,bite=Math.sin(TAU*9.5*t);p+=(232-24*bite)*(1-.25*Math.exp(-t/.06))/RATE;
    d[i]=((p%1)*2-1+.5*((p*3.02)%1*2-1)+rnd(.3,-.3))*(.75+.25*bite)}
@@ -166,9 +155,11 @@ function build(){
  press.threshold.value=-9;press.knee.value=6;press.ratio.value=14;press.attack.value=.003;press.release.value=.16;press.connect(trim);
  g.out=wide(vol(0,filt('highpass',24,.7,press)));g.out.gain.setTargetAtTime(1,audio.currentTime+.05,.12);
  const white=loop(sound('white')),soft=loop(sound('soft'));
+ // Через эти две ручки дополнительный источник на время приглушает мотор с шинами и музыку с ветром. Обычно обе открыты.
+ g.drive=wide(vol(1,g.out));g.around=wide(vol(1,g.out));
 
  // Мотор
- g.boom=filt('peaking',96,.9,g.out,0);g.side=audio.createStereoPanner();g.side.connect(g.boom);
+ g.boom=filt('peaking',96,.9,g.drive,0);g.side=audio.createStereoPanner();g.side.connect(g.boom);
  g.wallM=filt('lowpass',16000,.5,g.side);g.motor=wide(vol(0,g.wallM));
  g.gate=vol(1,g.motor);g.chop=vol(0,g.gate.gain);
  const saw=audio.createOscillator();saw.type='square';saw.frequency.value=12.5;saw.start();saw.connect(filt('lowpass',70,.5,g.chop));
@@ -183,14 +174,14 @@ function build(){
  g.rush=filt('bandpass',3000,9,vol(1.6,g.whistle));white.connect(g.rush);
 
  // Шины и снег
- g.wallT=filt('lowpass',16000,.5,g.out);g.tyres=wide(vol(0,g.wallT));
+ g.wallT=filt('lowpass',16000,.5,g.drive);g.tyres=wide(vol(0,g.wallT));
  const layer=(src,type,f,q)=>{const v=vol(0,g.tyres),b=filt(type,f,q,v);src.connect(b);return{v:v.gain,f:b.frequency}};
  g.roll=layer(soft,'lowpass',260,.6);g.slide=layer(white,'bandpass',900,.75);
  g.creakS=loop(sound('creak'));g.creak=layer(g.creakS,'highpass',500,.6);
  g.sprayS=loop(sound('spray'));g.spray=layer(g.sprayS,'bandpass',1500,.6);
 
  // Место
- g.wallP=filt('lowpass',16000,.5,g.out);g.place=wide(vol(0,g.wallP));g.close=wide(vol(0,g.out));
+ g.wallP=filt('lowpass',16000,.5,g.around);g.place=wide(vol(0,g.wallP));g.close=wide(vol(0,g.out));
  const wind=(type,f,q,src=soft)=>{const v=vol(0,g.place),b=filt(type,f,q,v);src.connect(b);return{v:v.gain,f:b.frequency}};
  g.gustLow=wind('bandpass',140,.5);g.gust=wind('bandpass',480,.7);g.howl=wind('bandpass',900,9);g.crowns=wind('bandpass',800,.45);g.sift=wind('bandpass',4300,.8,white);
  const mains=wave(100,[1,.55,.42,.3,.34,.16,.2,.1,.12,.06,.08]),buzz=filt('highpass',170,.6);mains.connect(buzz);
@@ -198,7 +189,7 @@ function build(){
  g.town=vol(0,g.place);wave(50,[1,.8,.25,.35,.1,.12]).connect(filt('lowpass',190,.5,g.town));
 
  // Радио
- g.radio=vol(0,g.out);g.speaker=filt('lowpass',14000,.6,g.radio);
+ g.radio=vol(0,g.around);g.speaker=filt('lowpass',14000,.6,g.radio);
  audio.createMediaElementSource(player).connect(g.speaker);
 
  // Чужие машины
@@ -208,12 +199,14 @@ function build(){
 
 // ---------- Дополнительные источники ----------
 // Другая часть игры добавляет свой звук, не меняя этот файл:
-//   const my=gameSound.plug((audio,out)=>{…создать узлы и подключить их к out…});
-//   my.volume=.5;
+//   const my=gameSound.plug((audio,out,under)=>{…создать узлы и подключить их к out…});
+//   my.volume=.5;my.frame=({cabin,indoor,still})=>{…};
 // Функция вызывается один раз, когда игрок включит звук: раньше браузер не даёт. out — стерео, дальше общий ограничитель.
 // volume — своя громкость, 1 — обычная. Она умножается на «Звук машины» из «Настроек». В меню и за ноутбуком источник молчит.
+// frame, если задан, зовётся каждый кадр: cabin — игрок в салоне, indoor — в магазине, still — игра на паузе или в меню.
+// under — {motor, music}: параметры громкости мотора и музыки, 1 — обычная. Кто приглушил, тот и возвращает.
 const plugs=[];
-function wire(p){p.out=wide(vol(0,G.out));p.build(audio,p.out)}
+function wire(p){p.out=wide(vol(0,G.out));p.build(audio,p.out,{motor:G.drive.gain,music:G.around.gain})}
 function plug(build){const p={build,own:{volume:1}};plugs.push(p);if(audio)wire(p);return p.own}
 
 // ---------- Радио: бразильский фонк и качающие биты вперемешку, без повторов, пока не сыграют все ----------
@@ -356,7 +349,7 @@ function radio(on,dt){
 }
 
 // ---------- Кадр ----------
-let engine=null,revs=0,load=0,boost=0,gasTop=0,flare=0,wasOn=false,wasCrank=0,lastDump=0,calm=0,heat=0,ping=0,lastHit=0,lastThud=-1e4,thudH=0,pace=0,lastStep=0,foot2=1;
+let engine=null,revs=0,load=0,boost=0,gasTop=0,flare=0,wasOn=false,wasCrank=0,lastDump=0,calm=0,heat=0,ping=0,pace=0,lastStep=0,foot2=1;
 let barkIn=rnd(24,9),trainIn=rnd(150,70),nextLook=0;
 const trail=new WeakMap();
 // Обороты чужой машины по скорости, как у автомата.
@@ -402,15 +395,8 @@ function frame(dt,now){
  const side=lim((slip-.5)/9);to(g.slide.v,snow*.1*side**.8,.05);to(g.slide.f,620+210*slip-240*fresh,.05);
  const churn=skid/(skid+2.5);to(g.spray.v,snow*(skid>.4?(locked?.17:.2)*churn:0),.05);to(g.spray.f,locked?620+30*v:1100+130*Math.min(18,skid),.05);to(g.sprayS.playbackRate,locked?.55+.02*v:lim(.6+Math.abs(wheel)*.045,.6,1.7),.06);
  to(g.creak.v,snow*.1*lim(v/.9)*lim((11-v)/8)*(1-.55*fresh),.09);to(g.creakS.playbackRate,.62+.075*Math.min(v,11),.1);
- // Удар
- const hit=s.hitAt||0;
- if(hit!==lastHit){
-  const h=lim(((s.hitSpeed||0)-.5)/13);
-  if(ride&&h>0&&(hit-lastThud>150||h>thudH*1.2)){lastThud=hit;thudH=h;shot(sound('thud'),g.tyres,.12+.6*h**.8,1.18-.3*h);if(h>.16)shot(sound('crash'),g.tyres,.75*h,rnd(1.08,.92))}
-  lastHit=hit
- }
 
- for(const p of plugs)to(p.out.gain,still?0:motorV*p.own.volume,.06);
+ for(const p of plugs){to(p.out.gain,still?0:motorV*p.own.volume,.06);p.own.frame?.({cabin,indoor:shopIn,still})}
 
  // Место. Когда мотор молчит, мир проступает через пару секунд.
  const noise=still?0:lim(loud*fall*1.6+v*.03);calm=near(calm,1-noise,1-Math.exp(-dt*(1-noise>calm?.75:3)));
@@ -476,7 +462,7 @@ function start(){
  if(audio){if(audio.state==='suspended')audio.resume();return}
  audio=new AudioContext();build();plugs.forEach(wire);
  // Остальные заготовки делаются по одной между кадрами.
- const later=['snow','floor','thud','crash','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
+ const later=['snow','floor','starter','dump','tick','bark','train','pops four','pops flat','pops lada','pops six','pops diesel'],next=()=>{const k=later.shift();if(k){sound(k);setTimeout(next,60)}};setTimeout(next,300)
 }
 // Свёрнутое окно не рисует кадры, поэтому звук глушим сами.
 document.addEventListener('visibilitychange',()=>{if(audio)to(G.out.gain,document.hidden?0:1,.05);if(document.hidden)player.pause()});
