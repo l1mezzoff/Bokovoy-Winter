@@ -781,13 +781,17 @@ const mend=(auto,k)=>looks.get(auto)?.mend(k)||0;
 const release=auto=>looks.get(auto)?.release();
 // Готова ли копия машины к удару. shown — видна ли она вместо целой.
 const ready=auto=>!!looks.get(auto)?.linked,shown=auto=>!!looks.get(auto)?.shown;
-// Готовая копия один раз рисуется вместо обычной машины: так её сетки уходят в видеокарту до удара.
-// Разницы не видно, пока машина цела. Если есть непоказанные удары, копию не трогаем: она мятая наполовину.
+// Готовая копия рисуется два кадра вместо обычной машины: так её сетки уходят в видеокарту до удара, во втором кадре — с нутром под
+// капотом. Разницы не видно, пока машина цела. Если есть непоказанные удары, копию не трогаем: она мятая наполовину.
 function warm(auto){
- const L=looks.get(auto);if(!L?.linked||L.job||L.veiled||L.warm>2||L.c.hits.length!==L.metal.done.length)return;L.warm++;
- // Во второй раз — с нутром под капотом и с местом, откуда металл пойдёт к первой вмятине.
- if(L.warm===1&&!L.shown)L.show(true);else if(L.warm===2&&L.shown&&!L.metal.done.length){for(const a of [...L.skin.flatMap(a=>[a.position,a.normal,a.wear,a.cave]),...L.tails.flatMap(a=>[a.position,a.normal])])flowOf(a).from.set(a.array)}
- else if(L.warm>2&&!L.metal.done.length&&!L.busy)L.show(false);else return;L.rig.warm(L.warm===2);for(const m of L.meshes)m.frustumCulled=L.warm>2
+ const L=looks.get(auto);if(!L?.linked||L.job||L.veiled||L.warm>2||L.c.hits.length!==L.metal.done.length)return;
+ if(!L.warm&&L.shown){L.warm=3;return}const whole=!L.metal.done.length;L.warm++;
+ if(L.warm===1)L.show(true);
+ // Заодно готово место, откуда металл пойдёт к первой вмятине.
+ else if(L.warm===2&&whole)for(const a of [...L.skin.flatMap(a=>[a.position,a.normal,a.wear,a.cave]),...L.tails.flatMap(a=>[a.position,a.normal])])flowOf(a).from.set(a.array);
+ // Ударилась раньше, чем закончили, — копия остаётся на экране.
+ else{L.warm=3;if(whole)L.show(false)}
+ L.rig.warm(L.warm===2);for(const m of L.meshes)m.frustumCulled=L.warm>2
 }
 // Мятый капот перед лобовым стеклом. holder — место капота в сцене салона, его ось — петли. Возвращает, нужен ли он там.
 function bonnet(auto,holder){

@@ -125,11 +125,14 @@ await withGame({w:960,h:540},async game=>{
  for(const kmh of [60,90]){
   await game.run(()=>{whole(carDamage());calm03()});await game.seat(0,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(.6);
   const r=await game.run((x,z,v)=>new Promise(done=>{
-   Object.assign(state,{x,z,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[];let at=-1,n=0,was=skin(auto),first=null;const old=animate;
-   let over=false;animate=now=>{if(over)return old(now);const from=performance.now();old(now);const ms=performance.now()-from;log.push(ms);if(at<0&&c.hits.length){at=log.length-1;if(copy(auto))first=log.length-1}else if(at>=0&&first===null&&copy(auto))first=log.length-1;
-    if(at>=0&&++n>70){over=true;animate=old;const X=skin(auto);let top=0;for(let i=0;i<X.length;i+=3)top=Math.max(top,Math.hypot(X[i]-was[i],X[i+1]-was[i+1],X[i+2]-was[i+2]));done({slow:Math.max(...log.slice(at,at+30)),usual:[...log].sort((a,b)=>a-b)[log.length>>1],late:first-at,top,depth:c.hits[0].depth})}}
+   Object.assign(state,{x,z,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[],gl=ren.getContext(),ask=gl.getProgramInfoLog;let at=-1,n=0,was=skin(auto),first=null,fresh=0;const old=animate;
+   // Об ошибках сборки three.js спрашивает один раз, когда шейдер рисует впервые.
+   gl.getProgramInfoLog=function(q){fresh++;return ask.call(this,q)};
+   let over=false;animate=now=>{if(over)return old(now);const from=performance.now();old(now);const ms=performance.now()-from;log.push(ms);if(at<0&&!c.hits.length)fresh=0;if(at<0&&c.hits.length){at=log.length-1;if(copy(auto))first=log.length-1}else if(at>=0&&first===null&&copy(auto))first=log.length-1;
+    if(at>=0&&++n>70){over=true;animate=old;gl.getProgramInfoLog=ask;const X=skin(auto);let top=0;for(let i=0;i<X.length;i+=3)top=Math.max(top,Math.hypot(X[i]-was[i],X[i+1]-was[i+1],X[i+2]-was[i+2]));done({slow:Math.max(...log.slice(at,at+30)),usual:[...log].sort((a,b)=>a-b)[log.length>>1],late:first-at,top,fresh,depth:c.hits[0].depth})}}
   }),tree.x+.2,tree.z+9,kmh/3.6);
   ok(kmh+' км/ч: кадр удара не дольше 50 мс',r.slow<50,r.slow.toFixed(0)+' мс, обычный '+r.usual.toFixed(0));ok(kmh+' км/ч: металл мнётся сразу и на свою глубину',r.late<=1&&r.top>r.depth*.8&&r.top<r.depth+.25,'через '+r.late+' кадр, '+cm(r.top)+' из '+cm(r.depth)+' см')
+  ok(kmh+' км/ч: всё, что открылось, видеокарта уже рисовала',!r.fresh,'новых шейдеров '+r.fresh)
  }
  await game.press('KeyR');await game.wait(.4);ok('после R вмятина на месте',await game.run(()=>!!copy(auto)));
 
