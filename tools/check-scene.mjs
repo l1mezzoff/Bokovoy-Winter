@@ -74,8 +74,9 @@ const cases=()=>{
 
 await withGame({w:1280,h:720},async game=>{
  await game.run(tools);await game.seat(0);await game.run('mskHour=()=>12.4');const list=await game.run(cases);
- // Сразу после запуска кузов ещё готовится мяться, см. dents.js: на снимках вмятин бы не было.
- for(let i=0;i<40&&!await game.run('dents.ready(auto)');i++)await game.wait(.5);
+ // Сразу после запуска кузов ещё готовится мяться, см. dents.js: на снимках вмятин бы не было. Ждём и шейдеры мира и зеркал,
+ // которые игра собирает в фоне, см. warmCabin(): иначе они попали бы в счёт новых.
+ for(let i=0;i<60&&!await game.run('dents.ready(auto)&&!warmList.length');i++)await game.wait(.5);
  // Камера сцены сразу смотрит туда, куда игрок ещё не смотрел. Сборка шейдера на ходу — остановка на треть секунды.
  const fresh=await game.run(()=>new Promise(done=>{
   Object.assign(state,{x:-303,z:-333.6,yaw:.697,v:0,side:0,spin:0});calm03();settle46();drag=true;let n=0,from=0;
@@ -94,7 +95,8 @@ await withGame({w:1280,h:720},async game=>{
  }
  console.log('Дерево падает в сцене');
  {
-  const c=await game.run(pair),r=await game.run((c,shots)=>{put(c);return record(6,{shots})},c,DIR?[.15,.55,1,1.6]:[],{limit:40}),seen=r.log.filter(q=>q.part!==undefined),mean=seen.reduce((a,q)=>a+q.part,0)/seen.length;
+  // Чиним: после восьми аварий машина без колёс тормозит сама и до толстого дерева доезжает слишком медленно.
+  const c=await game.run(pair),r=await game.run((c,shots)=>{carCrash.mend(carDamage());put(c);return record(6,{shots})},c,DIR?[.15,.55,1,1.6]:[],{limit:40}),seen=r.log.filter(q=>q.part!==undefined),mean=seen.reduce((a,q)=>a+q.part,0)/seen.length;
   r.pics.forEach((p,k)=>fs.writeFileSync(path.join(DIR,'9-'+c.name.replaceAll(' ','-')+'-'+(k+1)+'.jpg'),Buffer.from(p.split(',')[1],'base64')));
   ok('тонкое сломано, о толстое — сцена',r.ended&&await game.run(id=>fragile20.down.has(id),c.thin),r.long.toFixed(2)+' с');
   ok('  упавшее машину не закрывает',mean>.8&&seen.filter(q=>q.part<.6).length<=seen.length*.08,'видно '+Math.round(mean*100)+' %, хуже всего '+Math.round(Math.min(...seen.map(q=>q.part))*100)+' %')
