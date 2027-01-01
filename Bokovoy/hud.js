@@ -25,7 +25,7 @@ function sign(){
  }
  if(walking&&inBay()){
   if(inHand05)return [label05(inHand05.key,inHand05.val),'Заказ для '+car];
-  return [carry>=0?parts[carry].name:car,garageComplete()?'Сборка завершена':'Собрано '+countDone()+' из '+parts.length+(guided061()?' · '+parts[liveID].chapter.name:'')]
+  return [carry>=0?parts[carry].name:car,garageComplete()?fix11?'Ремонт':carCrash.repair(carDamage())?'Нужен ремонт':'Сборка завершена':'Собрано '+countDone()+' из '+parts.length+(guided061()?' · '+parts[liveID].chapter.name:'')]
  }
  return [p.z<-176?'Лесное кольцо':'Берёзовка',(walking?'Пешком':car)+' · '+hourText12]
 }
@@ -41,6 +41,7 @@ function hints(){
   if(inHand05)return [['E','Применить'],['Q','На склад']];
   if(carry>=0)return [['E','Поставить'],['Q','Вернуть'],['T',guided061()?'Без подсказок':'Подсказки']];
   const other=jobActive?['J','Заказ']:save.right05===null?['E','Заказы у ворот']:['Tab','Другой бокс'];
+  if(broken11()&&!atDesk11())return [['E','Ремонт'],['F','Сесть'],other,['Esc','Меню']];
   return garageComplete()?[['N','Ноутбук'],['H','Регулировка'],other,['Esc','Меню']]:[['T',guided061()?'Без подсказок':'Подсказки'],['G','Журнал'],['N','Ноутбук'],other]
  }
  const home=jobActive?['J','Заказ']:['H','В гараж'];
