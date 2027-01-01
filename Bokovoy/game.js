@@ -2333,7 +2333,26 @@ function flatCar(c,bare){
 
 const models=['Mark II • JZX100','Chaser • JZX100','Silvia • S13','ВАЗ-2107 • Жигули','Porsche 911 • 991','McLaren • 720S','Supra • Mk4','Maserati • MC20'],colors=['#f4f3ef','#bbc5ce','#7638ab','#eff1f1','#c1121c','#090b0f','#e2560f','#0948ad'],fresh=i=>({color:colors[i],studs:i===mcID||i===mc20ID,turbo:i===flatSix||i===mcID||i===mc20ID?0:1,gear:3.9,grip:62,brakes:0,steering:0,lower:4,rim:0,wing:i===supraID?1:0,kit:i<3,right:i!==flatSix&&i!==mcID&&i!==mc20ID&&i!==3,rimPaint:'',headColor:'#fff1d2',neon:'#25caff',under:false,owned:{},cans:{}});
 let save={index:0,cars:models.map((_,i)=>fresh(i)),cash:10000,best:0,jobs:0};
-try{let q=JSON.parse(localStorage.bok3);if(q&&q.cars.length>=3&&q.cars.length<=models.length){if(q.cars.length===3)q.index=0;while(q.cars.length<models.length)q.cars.push(fresh(q.cars.length));save=q}}catch{}
+// Версии до 0.72 не понимают сохранение, где машин больше, и начинают игру заново поверх него. Поэтому рядом лежит копия bok3copy.
+// Если в bok3 машин стало меньше, чем в копии, его переписала старая версия: берём копию, а её запись оставляем в bok3old.
+// later73 — машины из версий новее этой. Показать их нельзя, но при записи они возвращаются на место.
+let later73=null;
+{
+ const read=key=>{try{const q=JSON.parse(localStorage[key]);return q?.cars?.length>=3?q:null}catch{return null}};
+ let q=read('bok3');const copy=read('bok3copy');
+ if(copy&&!(q?.cars.length>=copy.cars.length)){
+  try{if(localStorage.bok3)localStorage.bok3old=localStorage.bok3}catch{}
+  q=copy
+ }
+ if(q){
+  if(q.cars.length===3)q.index=0;
+  while(q.cars.length<models.length)q.cars.push(fresh(q.cars.length));
+  // Копия нужна сразу: до первой записи игрок может закрыть эту версию и открыть старую.
+  try{localStorage.bok3=localStorage.bok3copy=JSON.stringify(q)}catch{}
+  if(q.cars.length>models.length)later73={cars:q.cars.splice(models.length),own:Array.isArray(q.garage06)?q.garage06.filter(i=>i>=models.length):[]};
+  save=q
+ }
+}
 look50();
 for(const [i,c] of save.cars.entries())c.studs??=i===mcID||i===mc20ID;
 if(!save.series04){
@@ -2362,7 +2381,15 @@ save.garage06=Array.isArray(save.garage06)?sale06.filter(i=>save.garage06.includ
 const hasCar06=i=>i===3||save.garage06.includes(i);
 if(!save.garage06.includes(save.right05))save.right05=save.garage06[0]??null;
 if(save.index!==save.right05||!hasCar06(save.index))save.index=3;
-let cfg=()=>save.cars[save.index];function persist(){try{localStorage.bok3=JSON.stringify(night44?.original??save);return true}catch{return false}}
+let cfg=()=>save.cars[save.index];function persist(){
+ try{
+  let q=night44?.original??save;
+  if(later73)q={...q,cars:[...q.cars,...later73.cars],garage06:[...q.garage06,...later73.own]};
+  const text=JSON.stringify(q);localStorage.bok3=text;
+  try{localStorage.bok3copy=text}catch{}
+  return true
+ }catch{return false}
+}
 function hp(i,c){return [235,263,205,186,400,720,330,630][i]+[0,65,142,232][c.turbo]}
 const disk=new T.CylinderGeometry(1,1,1,28),lamps=lit(0xfff9d1),amber=lit(0xff8726);
 const envPic=tex(1024,512,(a,w,h)=>{
@@ -4182,7 +4209,8 @@ function shelve(list){
  const stock=[],lift=[];
  for(let p of list){
  let show=p.g.clone(),place=p.g.clone();place.visible=false;onLift.add(place);lift.push(place);
- if(!p.mcBody&&p.id>=firstBody06){stock.push(group(racks));continue}
+ // У McLaren свои детали идут и дальше firstBody06. Пустые места нужны только панелям остальных машин.
+ if(list!==mcParts&&!p.mcBody&&p.id>=firstBody06){stock.push(group(racks));continue}
  let a=new T.Box3().setFromObject(show),v=a.getSize(V()),mid=a.getCenter(V());
  show.position.sub(mid);let pose=group(racks),z,x,y;
  let t=shelfSlot(p),m=Math.floor(t/48),j=(t%12-5.5)*.527,l=Math.floor(t%48/12);
@@ -4459,7 +4487,7 @@ function refreshBay(){
  if(carry>=0){
  activePiece.position.set(stationX(),jigHeight,stationZ());activePiece.scale.copy(onLift.scale);
  let carried=stock[carry].clone();carried.position.set(0,0,0);carried.visible=true;
- carried.scale.multiplyScalar(carry<2?.13:(parts[carry].mcBody||carry>=firstBody06)?.28:.68);handPiece.add(carried)
+ carried.scale.multiplyScalar(carry<2?.13:(parts[carry].mcBody||save.index!==mcID&&carry>=firstBody06)?.28:.68);handPiece.add(carried)
  }else{activePiece.position.set(0,0,0);activePiece.scale.z=1}
  if(guided061())activePiece.add(sample);
  marker.textContent=carry>=0?'УСТАНОВИТЬ':parts[liveID].name
@@ -5102,18 +5130,17 @@ p.on('connection',c=>{if(host)link(c,p);else c.close()});
 p.on('error',e=>{if(peer!==p)return;let s=e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type;if(connecting)failed(s);else info(s)})}
 // Вход не удался: закрываем попытку, чтобы в меню снова появилось поле с кодом.
 function failed(s){let code=host?'':room;leave();info(s);if($('code'))$('code').value=code}
-const NET43=47;let sent43=0;
+const NET43=48;let sent43=0;
 function networking(now,dt){
 if(connecting&&now-connecting>18000)failed('Нет ответа. Проверьте код и доступ к сети.')
 if(links.size&&now>sendAt){
 // Пока игрок в меню или идёт пешком, машина стоит, а скорость в state остаётся прежней.
 const live=active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop,cut=(v,k,m)=>live?clamp(Math.round(v*k)/k,-m,m):0;
-// Transmit the actual front axle angle in units of stock lock. Old clients
-// still read the 21-field packet and cap the animation at their stock limit.
+// Transmit the actual front axle angle in units of stock lock.
 let c=saltRun?saltSpec:cfg(),a=state;
 const steerScale=c.steering&&!saltRun&&!truckMode?carPhysics.steeringLimit(save.index,c.steering)/carPhysics.CARS[save.index].lock:1;
 const data=[Math.round(a.x*1e3)/1e3,Math.round(a.z*1e3)/1e3,Math.round(a.yaw*1e4)/1e4,Math.round(a.steer*steerScale*1e3)/1e3,saltRun?3:save.index,parseInt(c.color.slice(1),16),c.rim,c.lower,+c.wing,+c.kit,Math.floor(chain),+(saltRun?saltCar:auto).headlights,c.rimPaint?parseInt(c.rimPaint.slice(1),16):-1,parseInt(c.headColor.slice(1),16),c.under?parseInt(c.neon.slice(1),16):-1,+c.right,cut(a.v,1e3,90),cut(a.side,1e3,90),cut(a.spin,1e4,15),+live,!saltRun&&save.index===mcID?auto.wingMode:0];
-sendAt=now+50;sent43++;const mine=project?[['host',sent43,0,data]]:[];
+sendAt=now+50;sent43++;const mine=project||saltRun?[['host',sent43,0,data]]:[];
 for(let conn of links)if(conn.open&&conn.bufferSize<3){
 const rows=[...mine];if(host)for(let link of links){const p=guests.get(link.peer);if(link!==conn&&p)rows.push([link.peer,p.n,Math.max(0,Math.round(now-p.at)),p.data])}
 try{conn.send([NET43,Math.round(now),...conn.lag.echo(now),rows])}catch{}}
