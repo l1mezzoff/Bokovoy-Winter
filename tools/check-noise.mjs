@@ -20,7 +20,7 @@ console.log('Файл записей');
 if(process.argv.includes('--files'))end();
 
 
-// Два окна сразу, каждое печатает своё целиком.
+// Два окна сразу, каждое печатает своё целиком. «Сцена аварии» выключена: она растягивает время, а здесь звуки ищутся по секундам.
 const {withGame}=await import('./game.mjs');
 const report=()=>{const out=[];return{say:t=>out.push(t),ok(name,good,text=''){if(!good)bad++;out.push((good?'  да  ':'  НЕТ ')+name.padEnd(62)+' '+text);return good},show:()=>console.log(out.join('\n'))}};
 // Дерево, к которому можно подъехать с юга: вокруг и на пути ничего твёрдого. Чтобы сравнить препятствия на одном месте, ему меняют вид.
@@ -66,7 +66,7 @@ const helpers=()=>{
  }
 };
 
-const one=withGame({w:640,h:360,life:420},async game=>{
+const one=withGame({w:640,h:360,life:420,storage:{bokScene:'0'}},async game=>{
  const {say,ok,show}=report();
  await game.run(helpers);const tree=await game.run(lonely),name=await game.run(()=>models.slice());
  await game.seat(1,{x:tree.x,z:tree.z+9,yaw:0,speed:0});const loaded=await game.run(()=>loaded(),{limit:90});
@@ -103,7 +103,7 @@ const one=withGame({w:640,h:360,life:420},async game=>{
  await game.run(()=>{aim.kind='tree'});ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '));show()
 });
 
-const two=withGame({w:640,h:360,life:420},async game=>{
+const two=withGame({w:640,h:360,life:420,storage:{bokScene:'0'}},async game=>{
  const {say,ok,show}=report();
  await game.run(helpers);const tree=await game.run(lonely);
  await game.seat(0,{x:-300,z:-400,yaw:0,speed:0});await game.run(()=>loaded(),{limit:90});

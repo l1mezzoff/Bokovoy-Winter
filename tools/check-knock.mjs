@@ -15,6 +15,8 @@ const open=(kind,skip=0)=>{
    for(const w of [0,.65,-.65]){
    const yaw=k*Math.PI/16,s=Math.sin(yaw),c=Math.cos(yaw),X=o.x+c*w,Z=o.z-s*w;let free=true;
    for(let d=-4;d<=9&&free;d+=.7)if(solidsNear(X+s*d,Z+c*d,1.15).some(b=>!b.breaks||b.kind==='tree')||isShopPoint(X+s*d,Z+c*d)||Math.abs(terrain46(X+s*d,Z+c*d)-terrain46(o.x,o.z))>.3)free=false;
+   // Там, где машина стоит до разгона, нет и мелочи: иначе она трогается со столбиком внутри кузова.
+   for(let d=4;d<=9&&free;d+=.5)if(solidsNear(X+s*d,Z+c*d,1.15).some(b=>b!==o.solid))free=false;
    if(free&&!skip--)return{id:o.solid.id,x:X+s*6.5,z:Z+c*6.5,yaw}
    }
   }

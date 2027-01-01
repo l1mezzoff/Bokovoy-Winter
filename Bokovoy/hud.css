@@ -80,3 +80,5 @@
  & .list58 button[aria-pressed=true]{color:#87ece2;background:#143b40}
  & small{color:#bdcada}
 }
+/* Во время сцены аварии на экране только она */
+#hud{transition:opacity .2s}body.crash-scene #hud{opacity:0}

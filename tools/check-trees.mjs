@@ -57,7 +57,9 @@ await withGame({w:640,h:360},async game=>{
  ok('ломкие все деревья до 20 см и ни одного толще',n('tree10')>150&&n('tree15')>300&&n('tree20')>900&&await game.run(()=>trees.every(t=>t.dressed||(t.r<=.1)===fragile20.items.has(t.id))),n('tree10')+', '+n('tree15')+' и '+n('tree20'));
  ok('молодые деревья теперь твёрдые',await game.run(()=>trees.every(t=>t.dressed||t.id&&solidsNear(t.x,t.z).includes(t)&&collision(t.x,t.z,.3))));
 
- const hit=async(o,kmh,sec=1.2,d=8)=>{await game.seat(0,{x:o.x+Math.sin(o.yaw)*d,z:o.z+Math.cos(o.yaw)*d,yaw:o.yaw,speed:kmh/3.6});await game.wait(sec);return{at:await game.where(),lost:await game.run(id=>took.filter(t=>t[0]===id).at(-1)?.[1],o.id),now:await game.run(look,o.id)}};
+ // Секунды игры, а не часов: на занятом компьютере она идёт медленнее, и машина не успевает доехать.
+ const ride=sec=>game.run(sec=>new Promise(done=>{let t=0,last;const f=now=>{t+=Math.min(.06,(now-(last??now))/1000);last=now;t<sec?requestAnimationFrame(f):done()};requestAnimationFrame(f)}),sec);
+ const hit=async(o,kmh,sec=1.2,d=8)=>{await game.seat(0,{x:o.x+Math.sin(o.yaw)*d,z:o.z+Math.cos(o.yaw)*d,yaw:o.yaw,speed:kmh/3.6});await ride(sec);return{at:await game.where(),lost:await game.run(id=>took.filter(t=>t[0]===id).at(-1)?.[1],o.id),now:await game.run(look,o.id)}};
  const down=[],mass=await game.run(()=>carImpact.bodies[0].m/1300);
  for(const [name,lo,hi,birch,kmh,from,to] of [['Молодая ель до 10 см',4,10,false,40,.5,1.6],['Ель 10–15 см',11,15,false,60,3,5],['Берёза 15–20 см',15.5,19.9,true,62,7.4,10.6]]){
   const o=await game.run(pick,lo,hi,birch);if(!ok(name+': нашлась',!!o))continue;
