@@ -533,7 +533,7 @@ class Look{
   const all=[...this.meshes,...this.rig.spare],cabin=m=>m.userData.panel===16||m.userData.panel===-1||m.userData.cabin;
   if(!this.queue){const seen=new Set();this.queue=all.filter(m=>{const id=m.material.id+(cabin(m)?'к':'');return !seen.has(id)&&seen.add(id)})}
   while(this.queue.length&&performance.now()<end){const m=this.queue.shift();gpu.start(m,cabin(m))}
-  this.linked=!this.queue.length&&all.every(m=>gpu.ready(m.material))
+  this.linked=!this.queue.length&&all.every(m=>gpu.ready(m.material));if(this.linked&&this.rig.guts)for(const m of debris.models())m.visible=true
  }
  // Собирает копию машины из мятых сеток. Обычные части пока видны, копия ждёт первого удара.
  *dress(M){
