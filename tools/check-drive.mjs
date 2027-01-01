@@ -128,4 +128,19 @@ for(const i of [0,3]){
  console.log(' '+NAMES[i]);for(const [n,r] of Object.entries(rows))console.log('   '+n.padEnd(13)+r.map((v,k)=>v.toFixed(k===2?2:1)).join(' · '));
  const a=rows['с завода'],b=rows['для дрифта'];check('«Для дрифта» скользче и боком дальше',(b[1]/a[1]*100-100).toFixed(0)+' % пути, +'+(b[3]-a[3]).toFixed(0)+'°',b[1]>a[1]*1.08&&b[3]>a[3]+4)
 }
+console.log('\nТорможение 80–0 км/ч на укатанном снегу и выворот · уровни 0–III');
+for(const i of CARS){
+ const levels=[0,1,2,3],locks=levels.map(steering=>make(i,{steering}).lock*deg);
+ check(NAMES[i]+' · выворот',locks.map(x=>Math.round(x)+'°').join(' → '),locks.every((x,j)=>x<=65.01&&(!j||x>locks[j-1])));
+ for(const studs of [false,true]){
+  const stops=levels.map(brakes=>{
+   const p=make(i,{brakes,studs}),s=start(80/3.6);let distance=0;
+   ride(p,s,'S',10,{each:s=>{if(!distance&&s.v<.25)distance=-s.z}});
+   return distance
+  });
+  check(NAMES[i]+(studs?' · шипы':' · без шипов'),stops.map(x=>x.toFixed(1)).join(' → ')+' м',stops.every((x,j)=>x>0&&(!j||x<stops[j-1])))
+ }
+}
+const hauler=make(TRUCK,{brakes:3,steering:3});
+check('Тюнинг не переносится на грузовик',Math.round(hauler.lock*deg)+'°',hauler.lock===make(TRUCK).lock&&hauler.brakeBoost===0);
 console.log('\n'+(bad?'Не прошло: '+bad:'Всё в порядке'));process.exitCode=bad?1:0;

@@ -61,13 +61,27 @@ function mc20Build(ms){
  function stage(title,tip,cam=[2.5,.51,5.8]){
   prev=moduleOf(title,tip,cam,prev?[prev]:[])
  }
+ // A 0.71 slot represents one whole assembly. Each detail now owns its own
+ // mesh, fasteners, shelf position and stable save key, even on mirrored wheels.
+ let assembly=0,large=0,small=0;
+ const details=new Map();
+ for(const [key,,,,label] of mc20Pack){
+  if(!details.has(key))details.set(key,new Set());
+  details.get(key).add(label)
+ }
  function packed(name,key,flip=false,fast=3){
-  const p=item(name,0,0,0,fast,(_,t,g)=>{
-   const section=group(g);section.scale.x=flip?-1:1;mcAdd(section,[key],ms,mc20Pack);
-   const center=new T.Box3().setFromObject(section).getCenter(V());
-   section.position.sub(center);g.position.copy(center)
-  });
-  p.xyz.copy(p.g.position);p.mcBody=true;p.mcKey=key
+  const legacy=assembly++,suffix=name.match(/ (?:[ЛП]|[ПЗ][ЛП])$/)?.[0]||'';
+  for(const label of details.get(key)){
+   const size=V(),title=label?label+suffix:name;
+   const p=item(title,0,0,0,label?2:fast,(_,t,g)=>{
+    const section=group(g);section.scale.x=flip?-1:1;mcAdd(section,[key],ms,mc20Pack,label);
+    const bounds=new T.Box3().setFromObject(section),center=bounds.getCenter(V());
+    bounds.getSize(size);section.position.sub(center);g.position.copy(center)
+   });
+   p.xyz.copy(p.g.position);p.mcBody=true;p.mcKey=key;
+   p.assembly71=legacy;p.save72=legacy+'/'+label;
+   p.slot72=Math.max(size.x,size.y,size.z)>.85?144+large++%18:small++%144
+  }
  }
  const left=new Set(mc20Shell);
  function fit(...keys){
@@ -99,9 +113,19 @@ function mc20Build(ms){
  if(left.size)throw Error('MC20: '+[...left])
 }
 
-// Shipping yard, left of the first straight on the forest ring.
+// A missing build is a turnkey car. An empty array is an intentionally stripped car.
+function mc20BuildState(saved,owned){
+ if(saved===null&&owned)return mc20Parts.map(()=>true);
+ const legacy=Array.isArray(saved),keys=new Set(legacy?saved:Array.isArray(saved?.fitted)?saved.fitted:[]);
+ const slots=[];
+ for(const p of mc20Parts){
+  if(keys.has(legacy?p.assembly71:p.save72)&&p.deps.every(id=>slots[id]))slots[p.id]=true
+ }
+ return slots
+}
+// Left of the north access road from the village, before the forest ring.
 // World coordinates also drive walking, road grading, vehicle collision and the map.
-const mc20Lot={x:-314,z:-447,yaw:-2.17,confirm:0};
+const mc20Lot={x:-15,z:-234,yaw:-2.17,confirm:0};
 const mc20Crates=[
  [-6.4,0,0,0x195778],[-6.4,0,2.63,0x913e2e],
  [1,-6.8,0,0x933e25],[1,-6.8,2.63,0x185064],
@@ -111,7 +135,7 @@ const mc20Walls=mc20Crates.filter(q=>!q[2]).map(([x,z])=>({
  x:mc20Lot.x+x,z:mc20Lot.z+z,hw:x===-6.4?1.26:6.08,hl:x===-6.4?6.08:1.26
 }));
 const mc20Show={x:mc20Lot.x,z:mc20Lot.z,hw:.99,hl:2.34,yaw:mc20Lot.yaw};
-function mc20Clearing(x,z){return x>-325&&x< -302&&Math.abs(z-mc20Lot.z)<12}
+function mc20Clearing(x,z){return Math.abs(x-mc20Lot.x)<12&&Math.abs(z-mc20Lot.z)<12}
 function mc20Blocked(x,z,r){
  if(!mc20Clearing(x,z))return false;
  if(mc20Walls.some(b=>Math.abs(x-b.x)<b.hw+r&&Math.abs(z-b.z)<b.hl+r))return true;
@@ -137,7 +161,7 @@ function mc20Yard(){
   if(h||z===7)box(p,ice,0,2.69,0,12.21,.16,2.59);
   if(!h&&z!==-6.8)sign(p,'NORD',-3.63,1.73,1.26,3.8,.7,'#162733','#d7eced');
   // Small shipping labels on the door ends, outside the two dealer boards.
-  for(const s of [-1,1])sign(p,h?'BKV  071':'T 07',s*6.13,1.85,.56,.94,.24,'#162733','#ffffff',s*pi/2);
+  for(const s of [-1,1])sign(p,h?'BKV  072':'T 07',s*6.13,1.85,.56,.94,.24,'#162733','#ffffff',s*pi/2);
   if(!h)castSoft(p,0,.026,0,16,5.1,.55)
  };
  for(const row of mc20Crates)crate(...row);
@@ -152,7 +176,8 @@ function mc20Yard(){
   box(g,white,-5.08,2.54,s*3.5,.15,.095,1.66)
  }
  sign(g,'MASERATI    /    MC20',1,3.94,-5.52,8.9,1.47,'#081622','#c4edff');
- sign(g,'←    MC20',4.03,1.47,7,2.15,.59,'#081622','#9fe8ff',pi/2);
+ sign(g,'←    MC20',4.04,1.47,7,2.15,.59,'#081622','#9fe8ff',pi/2);
+ sign(g,'←   ТЕРМИНАЛ 07    /    MC20',-1.6,1.55,8.29,8.55,.93,'#081622','#9fe8ff');
  sign(g,'ТЕРМИНАЛ   07',-5.12,3.88,0,7.8,1.12,'#142234','#f8c892',pi/2);
  bake(g);g.position.set(mc20Lot.x,0,mc20Lot.z);mc20Lot.g=g;
  const demo=mc20Car(fresh(mc20ID));

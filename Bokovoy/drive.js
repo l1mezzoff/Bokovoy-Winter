@@ -55,16 +55,20 @@ function curve(t,x){
 
 // Машина с её регулировками. Главная пара, зацеп и посадка идут от «заводских» 3,9 · 62 % · 0 см.
 // Низкая острее слушается руля и дольше едет боком, но сильнее вязнет в рыхлом снегу.
+// The same limits are used on the road, in the laptop and on remote cars.
+const steeringLimit=(i,level=0)=>Math.min(CARS[i].lock+level*Math.PI/30,65*Math.PI/180);
+const brakeGain=[0,.12,.24,.36];
 function car(i,c,hp,truck){
  const o=truck?TRUCK:CARS[i],studs=!truck&&c.studs,L=o.L,a=L*(1-o.front),b=L-a,grip=truck?0:c.grip-62,pair=truck?1:c.gear/3.9,low=truck?0:c.lower;
  let top=0;for(const [n,t] of o.tq)top=Math.max(top,n*t);
  const power=(o.hp||hp)*735.5,scale=power/(top*Math.PI/30),kick=clamp(power/o.m/165,.4,2);
- return{...o,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
+ const boost=truck?0:brakeGain[c.brakes]||0,lock=truck?o.lock:steeringLimit(i,c.steering||0);
+ return{...o,lock,brakeBoost:boost,a,b,I:o.k*o.m*a*b,h:o.h-.012*low,mu:MU*(o.tyre||1)*(1+grip*(grip<0?.0042:.0036))*(studs?1.5:1),
   // На шипах газ и руль не срывают зад, боком едут только с ручником: он держит колёса сильнее.
   studs,hand:studs?1.1:.55,
   // Меньше зацепа — раньше уходит зад.
-  tail:o.tail+grip*.0011+(studs?.22:0),fd:o.fd*pair,tune:scale,angle:(o.angle-grip*.16+(pair-1)*30+low*.4)*Math.PI/180,
-  pull:.16*(.5+.5*kick)*pair,slip:o.slip*(.5+.5*kick)*pair**1.5*(1-grip*.004)*(studs?.2:1),turn:o.turn*(1+.05*low),bite:o.bite*(1+.02*low),
+  tail:o.tail+grip*.0011+(studs?.22:0),fd:o.fd*pair,tune:scale,angle:(o.angle-grip*.16+(pair-1)*30+low*.4)*Math.PI/180+(lock-o.lock)*.55,
+  pull:.16*(.5+.5*kick)*pair,slip:o.slip*(.5+.5*kick)*pair**1.5*(1-grip*.004)*(studs?.2:1),turn:o.turn*(1+.05*low)*(lock/o.lock),bite:o.bite*(1+.02*low)+(lock-o.lock)*.14,
   soft:o.soft*(1-.055*low),low,box:3.4*scale*Math.max(...o.tq.map(t=>t[1]))}
 }
 const ratio=(p,n)=>n?(n<0?-p.back:p.gears[Math.min(n,5)-1])*p.fd:0;
@@ -106,7 +110,7 @@ function step(s,p,u,ground,dt){
 
  // ---- Клавиши 0/1 превращаются в плавные педали.
  const pedal=(k,to,up,down)=>q[k]=ease(q[k],to,dt*(to>q[k]?up:down));
- pedal('gas',back?u.brake:u.gas,6,10);pedal('brake',back?u.gas||+(V>11):u.brake,7,10);pedal('hand',u.hand,6,2.6);
+ pedal('gas',back?u.brake:u.gas,6,10);pedal('brake',back?u.gas||+(V>11):u.brake,7*(1+3*p.brakeBoost),10);pedal('hand',u.hand,6,2.6);
  const want=u.straight?0:u.steer;
  q.key=ease(q.key,want,dt*(want*q.key<0||Math.abs(want)<Math.abs(q.key)?7:p.turn));
  q.age=Math.abs(q.key)>.9?q.age+dt:0;
@@ -124,7 +128,10 @@ function step(s,p,u,ground,dt){
  // ---- Нагрузка на оси и скорости пятен контакта.
  const Nf=clamp(W*b/L-m*q.ax*p.h/L,W*.05,W*.95),Nr=W-Nf,cos=Math.cos(q.d),sin=Math.sin(q.d);
  const yF=s.side-s.spin*a,yR=s.side+s.spin*b,fx=s.v*cos-yF*sin,fy=s.v*sin+yF*cos;
- const muF=p.mu*ground.f.mu*Nf,muR=p.mu*p.tail*ground.r.mu*Nr;
+ // Arcade service brakes: shorten the pedal ramp and raise the braking
+ // traction limit only during deceleration, not under throttle or handbrake.
+ const braking=1+p.brakeBoost*q.brake*(1-q.gas);
+ const muF=p.mu*ground.f.mu*Nf*braking,muR=p.mu*p.tail*ground.r.mu*Nr*braking;
  const slope=(vx,vy,w,N)=>{const F=tyre(vx,vy,w,N)[0];return[F,Math.max((tyre(vx,vy,w+.02,N)[0]-F)/.02,Math.abs(F)/(Math.abs(w-vx)+.05))]};
  const [Xf,Kf]=slope(fx,fy,s.wF,muF),[Xr,Kr]=slope(s.v,yR,s.wR,muR);
 
@@ -155,7 +162,7 @@ function step(s,p,u,ground,dt){
  const Iw=p.top?60:p.awd?2.8:2,If=Iw+dt*R*R*Kf,Ir=Iw+dt*R*R*Kr;
  let wf=s.wF/R-dt*R*Xf/If,wr=s.wR/R-dt*R*Xr/Ir,Jc=0,Jm=0,Jf=0,Jr=0;
  // С помощью тормоз не блокирует колёса дальше пятой части скорости.
- const stop=q.brake*W*.9*R,abs=(M,X,w,v,N)=>V>3?mix(M,clamp((Math.abs(X)+(Math.abs(w)-.8*Math.abs(v))*N*.5)*R,0,M),help):M;
+ const stop=q.brake*W*.9*R*(1+p.brakeBoost),abs=(M,X,w,v,N)=>V>3?mix(M,clamp((Math.abs(X)+(Math.abs(w)-.8*Math.abs(v))*N*.5)*R,0,M),help):M;
  const brF=dt*abs(stop*.62,Xf,s.wF,fx,muF),brR=dt*(abs(stop*.38,Xr,s.wR,s.v,muR)+q.hand*W*p.hand*R);
  // Полный привод Porsche: зад напрямую, перед через муфту. Ручник её размыкает.
  const joint=p.awd&&q.hand<.2?dt*(250+1100*gas)*(1-.85*Math.abs(q.key)):0;
@@ -189,6 +196,6 @@ function step(s,p,u,ground,dt){
  s.v=x*Math.cos(turn)-y*Math.sin(turn);s.side=y*Math.cos(turn)+x*Math.sin(turn);s.yaw+=turn;
  return turn
 }
-return{CARS,TRUCK,car,step,reset,snow,deep,floor,limit}
+return{CARS,TRUCK,car,step,reset,snow,deep,floor,limit,steeringLimit,brakeGain}
 })();
 if(typeof module==='object')module.exports=carPhysics;
