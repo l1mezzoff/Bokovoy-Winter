@@ -5192,21 +5192,29 @@ function carForces(dt,a,street){
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
 function moveCar(dt,a,d){
  // hits — удары этого шага: зона, ступень, глубина, точка и id предмета. lost — скорость, которую отняло твёрдое.
- const was=moves.stage,run=moves.run,{hard,snow,lost,hits,dug}=carCrash.move(carDamage(),moves,a,dt,world03),now=performance.now();
+ const was=moves.stage,run=moves.run,step=carCrash.move(carDamage(),moves,a,dt,world03),{lost,hits,dug}=step,now=performance.now();
  if(dug){debris.stir(a.x,a.z,3);const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
- // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
- let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(.8,lost)}else{fragile20.lean(h,a,now);if(h.kind==='tree')bark21(h,a)}
+ noise09(a,step,dt,now);
+ // Ломкое: сбитое сразу перестаёт быть твёрдым.
+ for(const h of hits)if(h.broke)fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);else{fragile20.lean(h,a,now);if(h.kind==='tree')bark21(h,a)}
  for(const h of hits)for(const e of h.events)torn07(auto,e);
- // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
- const speed=Math.max(hard,snow*.5,thud);if(speed>.6){if(now-touchAt>150||speed>a.hitSpeed*1.2){a.hitAt=now;a.hitSpeed=speed}touchAt=now}
  if(lost>3.5){if(chain>5)gameHud.lost();chain=0}
  if(moves.stage!==was)stage03(was,run||moves.run);
  return lost>.6
 }
 // Единое место, где деталь сорвало с крепления, она отлетела, разбилось стекло или фара. Что лежит в e — у tear() в crash.js.
 // Сюда подключаются обломки и звук. auto — чья деталь, из car().
-function torn07(auto,e){(e.part.startsWith('wheel')?carWheels:carParts).torn(auto,e)}
+function torn07(auto,e){(e.part.startsWith('wheel')?carWheels:carParts).torn(auto,e);crashSound.torn(e,auto.root.localToWorld(V(...e.p)).toArray())}
+// Звук этого шага: что задето, с какой силой и где в мире, чтобы было слышно сторону. Сам звук собирает noise.js.
+function noise09(a,{snow,hits,rub,slam,dug},dt,now){
+ const s=Math.sin(a.yaw),c=Math.cos(a.yaw),at=([x,y,z])=>[a.x+x*c+z*s,snowH+y,a.z+z*c-x*s];
+ for(const h of hits)crashSound.hit(h,at(h.p),h.broke&&fragile20.items.get(h.id)?.kind);
+ // Мягкое, в список ударов не попавшее: большая куча и глубокий снег на краю мира. Касание длится много шагов, звуку отдаём только начало или более сильный удар.
+ const soft=moves.run?0:snow*.5;
+ if(soft>.6){if(!hits.length&&(now-touch09.t>150||soft>touch09.v*1.2))crashSound.hit({kind:'snow',speed:soft},at([0,.5,0]));if(now-touch09.t>150||soft>touch09.v)touch09.v=soft;touch09.t=now}
+ if(dug)crashSound.dig(dug.v/dt);if(rub)crashSound.rub(rub.v,rub.kind);if(slam)crashSound.slam(slam,at([0,.3,0]))
+}
+const touch09={t:-1e4,v:0};
 // Единое место, где авария начинается и кончается, в том числе по R и в гараже. Сюда подключаются сцена, звук и камера.
 // Состояния — moves.stage: '' едет сама, 'loose' подбросило, 'crash' авария, 'lying' лежит и ждёт R. was — что было до этого.
 // run — запись аварии. run.flip — на какой секунде машина ложится на бок, −1 — не ложится. Что будет дальше, известно заранее:
@@ -5214,7 +5222,6 @@ function torn07(auto,e){(e.part.startsWith('wheel')?carWheels:carParts).torn(aut
 function stage03(was,run){
  if(moves.stage==='crash'){if(chain>5)gameHud.lost();chain=0}
 }
-let touchAt=-1e4;
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
 // Всё твёрдое рядом с машиной в виде, который понимает carImpact.move(). Состав тот же, что в collision().
 // Номера меньше нуля — у того, что ездит, открывается или может пропасть.
@@ -6123,7 +6130,7 @@ function followCam13(dt){
  reach13=Math.min(dist,mix(reach13,dist,1-Math.exp(-dt*7)));
  follow13=true;cam.position.set(walk.x+s*k*reach13,top-v*reach13,walk.z+c*k*reach13);cam.fov=65
 }
-const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);scene.add(pedalLamp26);
+const pedalLamp26=new T.PointLight(0xfff7ed,.32,.78,1.6);pedalLamp26.visible=false;scene.add(pedalLamp26); // погашена сразу: шейдеры готовятся под те лампы, что горят
 // Продавленная крыша или дверь теснит водителя: он сползает ниже и пригибается внутрь салона, вокруг таза, а не ступней.
 let bent13=false;const hip13=V(),lean13=new T.Quaternion();
 function duck13(){
