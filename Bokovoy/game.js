@@ -3281,7 +3281,7 @@ function irisClick(e){
  return false
 }
 // Салон и зеркала требуют своих шейдеров. Готовим их в фоне, по нескольку за кадр, пока смотрим снаружи:
-// иначе первый переход в салон замирает на несколько секунд.
+// иначе первый переход в салон замирает на несколько секунд. Весь мир вокруг — тоже: камера сцены аварии поворачивается сразу.
 let warmKey='',warmList=[];
 function warmCabin(){
  const key=[save.index,economy,active&&!walking].join();
@@ -3293,7 +3293,7 @@ function warmCabin(){
    const id=[[].concat(o.material).map(m=>m.id),o.type,!!o.isInstancedMesh,!!o.instanceColor,o.receiveShadow,!!o.geometry.attributes.color].join();
    if(!seen.has(id)){seen.add(id);warmList.push([o,place])}
   })};
-  collect(interior,0);collect(auto.root,1);collect(mcBooth,1);collect(mcDemo.root,1);collect(scene,2)
+  collect(interior,0);collect(auto.root,1);collect(mcBooth,1);collect(mcDemo.root,1);collect(scene,1);collect(scene,2)
  }
  if(!warmList.length){dents.warm(auto);return}
  const place=warmList[0][1],part=[];while(part.length<4&&warmList[0]?.[1]===place)part.push(warmList.shift()[0]);

@@ -62,6 +62,12 @@ await withGame({w:1280,h:720},async game=>{
  await game.run(tools);await game.seat(0);await game.run('mskHour=()=>12.4');const list=await game.run(cases);
  // Сразу после запуска кузов ещё готовится мяться, см. dents.js: на снимках вмятин бы не было.
  for(let i=0;i<40&&!await game.run('dents.ready(auto)');i++)await game.wait(.5);
+ // Камера сцены сразу смотрит туда, куда игрок ещё не смотрел. Сборка шейдера на ходу — остановка на треть секунды.
+ const fresh=await game.run(()=>new Promise(done=>{
+  Object.assign(state,{x:-303,z:-333.6,yaw:.697,v:0,side:0,spin:0});calm03();settle46();drag=true;let n=0,from=0;
+  const f=()=>{if(++n===5)from=ren.info.programs.length;if(n<150){look=n/140*2*Math.PI;requestAnimationFrame(f);return}drag=false;look=0;done(ren.info.programs.length-from)};f()
+ }),{limit:60});
+ ok('мир вокруг готов к любому ракурсу: новых шейдеров нет',!fresh,'новых '+fresh);
  console.log('Восемь случаев');
  for(const [i,c] of list.entries()){
   const r=await game.run((c,shots)=>{put(c);return record(6,{shots})},c,DIR?[.15,.55,1,1.6,2.4,3.4]:[],{limit:40}),on=r.log.filter(q=>q.on),shot=on.filter(q=>q.shot),seen=shot.filter(q=>q.part!==undefined);
