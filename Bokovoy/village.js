@@ -33,7 +33,7 @@ function emit(g,c,shade=1){
 function put(g,c,x,y,z,w=1,h=1,d=1,rx=0,ry=0,rz=0,shade=1){
  L.compose(v.set(x,y,z),q.setFromEuler(e.set(rx,ry,rz)),s3.set(w,h,d));emit(g,c,shade)
 }
-const cube=new G.BoxGeometry(),tubes=new Map(),ballGeo=new G.SphereGeometry(1,12,8),knob=new G.SphereGeometry(1,8,5),log=new G.CylinderGeometry(1,1,1,6,1,true),disc=new G.CircleGeometry(1,6),spike=new G.ConeGeometry(1,1,5);
+const cube=new G.BoxGeometry(),tubes=new Map(),ballGeo=new G.SphereGeometry(1,12,8),knob=new G.SphereGeometry(1,8,5),clod=new G.SphereGeometry(1,6,4),log=new G.CylinderGeometry(1,1,1,6,1,true),disc=new G.CircleGeometry(1,6),spike=new G.ConeGeometry(1,1,5);
 const block=(c,...a)=>put(cube,c,...a);
 function pole(c,x,y,z,r,h,n=8,top=1,rx=0,ry=0,rz=0){
  const key=n+':'+top;if(!tubes.has(key))tubes.set(key,new G.CylinderGeometry(top,1,1,n));
@@ -328,16 +328,26 @@ function snowCar(x,z,ry,paint,deep=.5,swept=false){
   for(const a of [-1.32,1.3])wheel(s*.76,.3,a,.31,.2)
  }
  block(0xb9bec2,0,.42,-2.16,1.5,.1,.08);block(0xb9bec2,0,.42,2.16,1.5,.1,.08);
- // снег сверху: капот, стекло, крыша и багажник одним одеялом
+ block(paint,0,1.42,.17,1.2,.03,.88);block(paint,0,.8,2.08,1.24,.17,.05);for(const s of [-1,1])block(0x20242b,0,.31,s*2.08,1.42,.16,.06);
+ // Снег. Пока машина стоит, видно одеяло и сугробы. От удара они пропадают, а спрятанные под ними комья слетают.
+ // Сверху: капот, стекло, крыша и багажник одним одеялом.
  const top=a=>a<-.95?.95:a<-.28?.95+(a+.95)*.68:a<.62?1.43:a<1.32?1.43-(a-.62)*.63:.98,thick=.15+.2*deep;
  const from=swept?-.34:-2.13,n=swept?10:15,V=[-1,-.94,-.62,0,.62,.94,1],H=[-.25,.5,1,1.08,1,.5,-.25];
- sheet(6,n,(i,j)=>{
-  const a=from+(2.15-from)*j/n,mid=ease(a,-1.05,-.35)*(1-ease(a,.7,1.4)),w=mix(.83*half(a)/.84,.66,mid)+.04,end=Math.min(1,.2+Math.min(j,n-j)*.6),u=wave(a*1.6+x,V[i]*2+z);
+ const wide=a=>mix(.83*half(a)/.84,.66,ease(a,-1.05,-.35)*(1-ease(a,.7,1.4)))+.04;
+ fragile20.piece(()=>sheet(6,n,(i,j)=>{
+  const a=from+(2.15-from)*j/n,w=wide(a),end=Math.min(1,.2+Math.min(j,n-j)*.6),u=wave(a*1.6+x,V[i]*2+z);
   return [V[i]*w*(1+.03*u),top(a)+thick*H[i]*end*(1+.3*u)-(j===0||j===n?.12:0),a,.86+.14*Math.max(0,H[i])]
- },WHITE);
+ },WHITE),true);
  // нанесло с боков
- heap(0,0,1.42+.3*deep,2.75+.35*deep,.3+.5*deep,{flat:3.2,rough:.16,n:18,m:6});
- heap(range(-.6,.6),2.3,1.5,.9,.45+.4*deep)
+ const W=1.42+.3*deep,D=2.75+.35*deep;
+ fragile20.piece(()=>{heap(0,0,W,D,.3+.5*deep,{flat:3.2,rough:.16,n:18,m:6});heap(range(-.6,.6),2.3,1.5,.9,.45+.4*deep)},true);
+ for(let k=0;k<18;k++){
+  const a=-1.7+.64*(k/3|0),s=k%3-1;if(a<from+.2)continue;
+  fragile20.piece(()=>put(clod,WHITE,s*.52*wide(a),top(a)+thick*.08,a+s*.08,.24,thick*.36,.25,0,k*.9))
+ }
+ for(let k=0;k<8;k++)fragile20.piece(()=>put(clod,WHITE,(k%2?1:-1)*(.96+.05*(k%3)),.09,-1+.27*k,.17,.12,.2,0,k));
+ // Машина уехала — на её месте остаётся вал, который намело вокруг, а под ней снега нет.
+ fragile20.more(null,()=>sheet(20,5,(i,j)=>{const t=i/20*PI2,r=[.36,.5,.64,.76,.88,1][j],h=[-.03,.07,.18,.21,.13,-.08][j]*(.7+.5*deep);return [Math.cos(t)*r*W,h*(1+.35*wave(3*Math.cos(t)+x,3*Math.sin(t)+z)),Math.sin(t)*r*D]},WHITE,{wrap:true}))
 }
 // Та же машина, но её можно сдвинуть: твёрдое для неё — последнее, что поставил solid().
 function buried(...at){fragile20.add('snowcar',obstacles.at(-1),()=>snowCar(...at))}

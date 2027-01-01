@@ -14,7 +14,7 @@ function town(more=[],o={}){
  const w=F.world({
   number:o=>Object.assign(o,{kind:'post',id:++last}),stand:o=>list.push(o),
   take(o){const i=list.indexOf(o);if(i>=0)list.splice(i,1);return()=>list.push(o)},
-  park:o=>list.push(o),near,height:()=>0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
+  park:o=>list.push(o),near,height:()=>0,mound:(x,z)=>w.mound?.(x,z)||0,seen:(x,z)=>w.eye?.(x,z)??false,moved(){}
  });
  Object.assign(w,{list,near});for(const p of [].concat(o))w.add('snowcar',{x:0,z:-8,hw:.9,hl:2.2,yaw:Math.PI/2,top:1.5,kind:'car',...p});w.start();return w
 }
@@ -81,7 +81,10 @@ console.log('\nВместе с остальной игрой');
  ok('въехал друг: сдвинутая цела и на своём месте',n>8&&!wrong,n+' таких ударов, ошибок '+wrong);
  // Забор на пути: сдвинутая ломает его, как машина. О дом останавливается.
  const w=town([],{});for(let k=-2;k<3;k++)w.add('fence',{x:k*3.2,z:-10.5,hw:1.6,hl:.1,top:1.1,row:'забор',kind:'wall'});w.start();const r=ride(w,0,{kmh:70,sec:1});
- ok('забор на пути падает от неё',[...w.down.keys()].length>1&&r.item.spot.z<-11.5,'сбито пролётов '+([...w.down.keys()].length-1)+', сдвиг '+f(r.moved)+' м')
+ ok('забор на пути падает от неё',[...w.down.keys()].length>1&&r.item.spot.z<-11.5,'сбито пролётов '+([...w.down.keys()].length-1)+', сдвиг '+f(r.moved)+' м');
+ // Большая куча снега — рельеф, а не твёрдое. Въехать на неё сдвинутая не должна: упирается носом.
+ const h=town([],{});h.mound=(x,z)=>Math.max(0,Math.min(2,(-12-z)*1.2));const q=ride(h,0,{kmh:90,sec:3}).item.spot;
+ ok('в большую кучу утыкается, а не въезжает наверх',q.z-.9<-11.5&&q.z-.9>-12.6,'нос в снегу на '+f((-12-(q.z-.9))*100,0)+' см')
 }
 
 console.log('\nСнег и возврат');

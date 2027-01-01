@@ -682,7 +682,7 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+ number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,mound:(x,z)=>heaps22.top(x,z),seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
 });
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
@@ -5069,7 +5069,7 @@ function moveCar(dt,a,d){
  if(dug){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);burst22(dug,c*a.side-s*a.v,-c*a.v-s*a.side)}
  // Ломкое: сбитое сразу перестаёт быть твёрдым. Слышно его всегда, но не громче, чем оно отняло скорости.
  let thud=0;
- for(const h of hits)if(h.broke){fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);thud=Math.max(thud,h.push===undefined?Math.max(.8,lost):h.speed)}else fragile20.lean(h,a,now);
+ for(const h of hits)if(h.broke){const r=fragile20.knock(h,a,now,carImpact.bodies[carDamage().i]);if(r?.snow&&!r.snow[0])puff25(r,a);thud=Math.max(thud,h.push===undefined?Math.max(.8,lost):h.speed)}else fragile20.lean(h,a,now);
  // Сдвинутую машину расчёт везёт сам, картинка идёт по его времени. prev — время этого кадра.
  for(const q of tow)fragile20.sync(q.id,q.sec,prev);
  // Одно касание длится много шагов: звуку отдаём только его начало или более сильный удар.
@@ -5084,6 +5084,11 @@ function moveCar(dt,a,d){
 // carCrash.extend(run,шагов) досчитывает, пока run.done не станет true, carCrash.sample(run,секунда) отдаёт позу в любой миг.
 function stage03(was,run){
  if(moves.stage==='crash'){if(chain>5)gameHud.lost();chain=0}
+}
+// С машины под снегом от первого удара слетает всё сразу: облако над капотом и над багажником.
+function puff25(r,a){
+ const s=Math.sin(a.yaw),c=Math.cos(a.yaw),{hw,hl}=fragile20.items.get(r.id).solid,l=Math.max(hw,hl)/2,yaw=r.yaw+(hw>hl?Math.PI/2:0);
+ for(const k of [-l,l])burst22({v:.4,x:r.x+Math.sin(yaw)*k,y:.9,z:r.z+Math.cos(yaw)*k},c*a.side-s*a.v,-c*a.v-s*a.side)
 }
 let touchAt=-1e4;
 const edge43=(x,z)=>Math.max(Math.abs(x),Math.abs(z))>1220?carImpact.rim(x,z):null;
