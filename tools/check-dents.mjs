@@ -10,9 +10,11 @@ const data=(file,name)=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/'
 // whole — листы, которые обязаны остаться одним куском без дыр: [имя, сколько у него краёв — наружный и арки колёс]. cabin — салон настоящий: из-за руля видна сама машина, а не отдельный капот.
 const CARS={
  0:{name:'Mark II',source:()=>sedan(0),sheets:14,doors:[-.3,.7],roll:[80,110,130],at:{nose:-2.25,tail:2.51,roof:1.33,side:-.89},kit:8},
+ 1:{name:'Chaser',source:()=>sedan(1),sheets:13,doors:[-.3,.7],roll:[80,110,140],at:{nose:-2.17,tail:2.49,roof:1.33,side:-.89},kit:8},
  2:{name:'Silvia S13',source:()=>need('../Bokovoy/silvia.js').pack(data('iris-data.js','irisPack')),sheets:9,doors:[-.1,.95],roll:[90,110,130],at:{nose:-2.23,tail:2.31,roof:1.2,side:-.84},kit:3,whole:[['3',1],['4',1]],cabin:true},
  3:{name:'ВАЗ-2107',source:()=>sedan(3),sheets:13,doors:[-.22,.68],roll:[80,95,110],at:{nose:-1.86,tail:2.26,roof:1.37,side:-.83},kit:8,till:-.21},
- 4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7}
+ 4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7},
+ 6:{name:'Supra',source:()=>sedan(6),sheets:11,doors:[-.1,1],roll:[90,110,130],at:{nose:-2.19,tail:2.27,roof:1.25,side:-.9},kit:8}
 },spoilt={},only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number),picked=Object.keys(CARS).map(Number).filter(i=>!only.length||only.includes(i));
 if(!only.length)ok('проверены все легковые, которые мнутся',String(Object.keys(D.cars).filter(i=>i<I.TRUCK))===String(Object.keys(CARS)),Object.values(CARS).map(o=>o.name).join(', '));
 for(const i of picked){
@@ -84,6 +86,28 @@ for(const i of picked){
 if(spoilt[0]&&spoilt[3]){
  const l=Object.entries(spoilt[0]).map(([n,a])=>[n,a,spoilt[3][n]]);console.log('\nСлабый кузов');
  ok('ВАЗ от того же удара каждый раз помят глубже, а всего шире',l.every(([,a,b])=>b[0]>a[0]*1.2)&&l.reduce((s,[,,b])=>s+b[1],0)>l.reduce((s,[,a])=>s+a[1],0)*1.15,l.map(([n,a,b])=>n+' '+cm(a[0])+'→'+cm(b[0])+' см, '+cm(a[1])+'→'+cm(b[1])+' %').join('; '))
+}
+console.log('\nТот же удар по разным машинам');
+{
+ // Каждой точке одной машины находится такое же место на другой: кузов растянут до её длины и ширины. Сравнивается, куда ушёл металл.
+ // Складки у каждого удара случайные, поэтому форма — среднее по восьми почти одинаковым ударам. Мерка — сама машина: две такие
+ // четвёрки её собственных ударов тоже не совпадают, а чужая машина должна отличаться заметно больше. Выбранная машина сравнивается со всеми.
+ const list=Object.keys(CARS).map(Number),models=Object.fromEntries(list.map(i=>[i,D.build(i,CARS[i].source())])),spots=Object.fromEntries(list.map(i=>{const {at}=CARS[i],[a,b]=C.SHELL[i].roof;return[i,{nose:at.nose,tail:at.tail,side:-at.side,roof:[.35,at.roof,a+(b-a)/4]}]}));
+ const HITS={'дерево в середину на 55':(B,v=55)=>({p:[0,.5,B.nose],dir:[0,0,1],kind:'tree',r:.15,speed:v/3.6}),'дерево в угол на 55':(B,v=55)=>({p:[.62,.5,B.nose+.1],dir:[0,0,1],kind:'tree',r:.15,speed:v/3.6}),'стена спереди на 50':(B,v=50)=>({p:[0,.5,B.nose],dir:[0,0,1],kind:'wall',r:3,speed:v/3.6}),
+  'дерево в борт на 45':(B,v=45)=>({p:[B.side,.5,0],dir:[-1,0,0],kind:'tree',r:.15,speed:v/3.6}),'дерево сзади на 55':(B,v=55)=>({p:[.1,.5,B.tail],dir:[0,0,-1],kind:'tree',r:.15,speed:v/3.6}),'крыша о снег на 35':(B,v=35)=>({p:B.roof,dir:[0,-1,0],kind:'snow',r:.45,speed:v/3.6})};
+ const moved=(i,hits)=>{const M=models[i],out=new Float32Array(M.f.R.length);for(const h of hits){const c=C.car(i);C.hit(c,h);const m=D.metal(M);D.finish(m.hit(c.hits));for(let k=0;k<out.length;k++)out[k]+=(m.S.X[k]-M.f.R[k])/hits.length}return out};
+ // Место точки в долях кузова и ближайшая к нему точка другой машины, по ячейкам 6 см.
+ const pairs=(a,b)=>{const {n}=models[b].f,top=i=>models[i].f.R.reduce((m,y,k)=>k%3===1&&y>m?y:m,0),at=(i,t)=>v=>{const {nose,tail,side}=spots[i],R=models[i].f.R;return[R[v*3]/side*.89,R[v*3+1]/t*1.37,(R[v*3+2]-nose)/(tail-nose)*4.76]},A=at(a,top(a)),Q=at(b,top(b)),grid=new Map(),key=(x,y,z)=>Math.floor(x/.06)+','+Math.floor(y/.06)+','+Math.floor(z/.06);
+  for(let v=0;v<n;v++){const k=key(...Q(v));grid.has(k)?grid.get(k).push(v):grid.set(k,[v])}const out=new Int32Array(models[a].f.n).fill(-1);
+  for(let v=0;v<out.length;v++){const p=A(v);let best=.1;for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)for(const u of grid.get(key(p[0]+x*.06,p[1]+y*.06,p[2]+z*.06))||[]){const d=Math.hypot(...Q(u).map((q,e)=>q-p[e]));if(d<best){best=d;out[v]=u}}}return out};
+ // Насколько разошёлся металл там, где он помят хоть у одной, в среднем и больше всего, м.
+ const apart=(A,B,to)=>{let sum=0,n=0,top=0;for(let v=0;v<A.length/3;v++){const u=to?to[v]:v;if(u<0)continue;const a=A.subarray(v*3,v*3+3),b=B.subarray(u*3,u*3+3);if(Math.hypot(...a)<.03&&Math.hypot(...b)<.03)continue;const d=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);sum+=d;n++;top=Math.max(top,d)}return{mean:sum/n,top}};
+ const to={};for(const a of list)for(const b of list)if(a<b&&(picked.includes(a)||picked.includes(b)))to[a+'-'+b]=pairs(a,b);
+ for(const [name,h] of Object.entries(HITS)){
+  const v=+name.match(/\d+$/)[0],half=(i,n)=>moved(i,[0,2,4,6].map(k=>h(spots[i],v-1+(k+n)*.25))),two=Object.fromEntries(list.map(i=>[i,[half(i,0),half(i,1)]])),X=Object.fromEntries(list.map(i=>[i,two[i][0].map((q,k)=>(q+two[i][1][k])/2)])),self=Object.fromEntries(list.map(i=>[i,apart(...two[i]).mean]));
+  const rows=Object.entries(to).map(([k,t])=>{const [a,b]=k.split('-');return{k:CARS[a].name+' и '+CARS[b].name,self:Math.max(self[a],self[b]),...apart(X[a],X[b],t)}});
+  ok(name+': у каждой своя форма',rows.every(r=>r.mean>.015&&r.mean>r.self*1.5&&r.top>.08),rows.map(r=>r.k+' '+(r.mean*100).toFixed(1)+' (до '+cm(r.top)+')').join(', ')+' см, у самой себя до '+(Math.max(...rows.map(r=>r.self))*100).toFixed(1))
+ }
 }
 if(!only.length||!only[0]){
 console.log('\nКабина грузовика');

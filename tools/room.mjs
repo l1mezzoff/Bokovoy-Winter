@@ -44,12 +44,13 @@ export function lobby(rnd){
 }
 
 // Письма между окнами: страница держит открытый поток /as?id=…, а шлёт обычными запросами. Как и в настоящем канале, порядок не обещан.
+// late(мс) — письма идут столько же, сколько по интернету; без него они доходят за пару миллисекунд.
 export async function relay(){
- const open=new Map(),head={'access-control-allow-origin':'*','access-control-allow-headers':'*','cache-control':'no-store'};
+ let slow=0;const open=new Map(),head={'access-control-allow-origin':'*','access-control-allow-headers':'*','cache-control':'no-store'};
  const srv=http.createServer((q,r)=>{
   const u=new URL(q.url,'http://x'),id=u.searchParams.get('id');
   if(u.pathname==='/as'){r.writeHead(200,{...head,'content-type':'text/event-stream'});r.write('data: {"open":1}\n\n');open.set(id,r);r.on('close',()=>{if(open.get(id)===r)open.delete(id)});return}
-  let text='';q.setEncoding('utf8');q.on('data',d=>text+=d);q.on('end',()=>{const to=open.get(u.searchParams.get('to'));to?.write('data: '+text+'\n\n');r.writeHead(to?204:404,head);r.end()})
+  let text='';q.setEncoding('utf8');q.on('data',d=>text+=d);q.on('end',()=>{const to=open.get(u.searchParams.get('to')),bring=()=>to?.write('data: '+text+'\n\n');if(slow)setTimeout(bring,slow);else bring();r.writeHead(to?204:404,head);r.end()})
  });
  await new Promise(ok=>srv.listen(0,'127.0.0.1',ok));const url='http://127.0.0.1:'+srv.address().port;
  const plug=game=>game.run(url=>{
@@ -74,5 +75,5 @@ export async function relay(){
   }
  },url);
  const meet=async(a,b)=>{const code=await a.run(()=>new Promise(ok=>{if(!host||!room)connect('');const f=()=>connecting?setTimeout(f,20):ok(room);f()}));await b.run(code=>connect(code),code);for(const g of [a,b])await g.run(()=>new Promise((ok,no)=>{const t=performance.now(),f=()=>guests.size?ok():performance.now()-t>15000?no(new Error('игры не встретились: '+netStatus)):setTimeout(f,50);f()}))};
- return{plug,meet,stop:()=>{srv.close();srv.closeAllConnections()}}
+ return{plug,meet,late:ms=>{slow=ms},stop:()=>{srv.close();srv.closeAllConnections()}}
 }

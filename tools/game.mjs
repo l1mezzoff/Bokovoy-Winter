@@ -140,11 +140,12 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
   const wait=sec=>run(sec=>new Promise(ok=>{let from;const f=t=>{from??=t;t-from>=sec*1000?ok():requestAnimationFrame(f)};requestAnimationFrame(f)}),sec,{limit:sec+60});
   const where=()=>run(()=>({x:state.x,z:state.z,yaw:state.yaw,v:state.v,side:state.side,spin:state.spin,kmh:Math.hypot(state.v,state.side)*3.6}));
   // Время и место считает сама страница, с мига, когда клавиши дошли до игры. Node бывает занят по нескольку секунд,
-  // и машина за это время уезжала на десятки метров, до первого дерева.
+  // и машина за это время уезжала на десятки метров, до первого дерева. Секунды — игры: её кадр не длиннее 0,06 с,
+  // и на занятом компьютере машина по часам не успевала разогнаться.
   const drive=async(keys,sec)=>{
    await run((codes,sec)=>{window.driven=new Promise(ok=>{
-    const left=new Set(codes),down=e=>left.delete(e.code);let from;addEventListener('keydown',down,true);
-    const f=t=>{if(!left.size)from??=t;if(!(t-from>=sec*1000))return requestAnimationFrame(f);removeEventListener('keydown',down,true);for(const k of codes)delete held[k];ok({x:state.x,z:state.z,yaw:state.yaw,v:state.v,side:state.side,spin:state.spin,kmh:Math.hypot(state.v,state.side)*3.6})};requestAnimationFrame(f)
+    const left=new Set(codes),down=e=>left.delete(e.code);let gone=0,was;addEventListener('keydown',down,true);
+    const f=t=>{if(!left.size){gone+=Math.min(.06,(t-(was??t))/1000);was=t}if(!(gone>=sec))return requestAnimationFrame(f);removeEventListener('keydown',down,true);for(const k of codes)delete held[k];ok({x:state.x,z:state.z,yaw:state.yaw,v:state.v,side:state.side,spin:state.spin,kmh:Math.hypot(state.v,state.side)*3.6})};requestAnimationFrame(f)
    })},list(keys).filter(k=>!held.includes(k)),sec);
    await hold(keys);const at=await run('driven',{limit:sec+60});await hold('');return at
   };
