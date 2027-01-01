@@ -5275,6 +5275,25 @@ function keep11(dt){
  if((wait11+=dt)>(moves.run?4:.6)||!kept11){if(kept11)persist();kept11=key;wait11=0}
 }
 addEventListener('pagehide',()=>{if(wait11)persist()});
+// Вмятины из сохранения готовы через несколько секунд после запуска, до этого машина выглядит целой. Подмена не должна бросаться в
+// глаза: если машины в кадре нет или вид сменился сам, её просто меняем, иначе прошлый кадр тает поверх нового. На ходу
+// прошлый кадр двоился бы, поэтому ждём, пока камера замрёт, но не больше шести секунд. В меню камера на это время замирает сама.
+const veil11=document.createElement('canvas'),seat11={at:V(),turn:new T.Quaternion(),still:0,late:0,hold:0};
+veil11.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+function unveil11(dt){
+ const q=seat11,moved=cam.position.distanceTo(q.at),turned=cam.quaternion.angleTo(q.turn),cut=moved>2||turned>.6;q.at.copy(cam.position);q.turn.copy(cam.quaternion);
+ q.still=moved<.002&&turned<.002?q.still+dt:0;if(cut)veil11.remove();if(veil11.isConnected)q.hold+=dt;
+ const list=[auto,stationary05].filter(o=>o&&dents.waiting(o)===2);if(!list.length){q.late=0;return}
+ q.late+=dt;viewFrustum.setFromProjectionMatrix(tempM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const seen=list.some(o=>{ball.center.setFromMatrixPosition(o.root.matrixWorld);ball.radius=3;return viewFrustum.intersectsSphere(ball)});
+ if(seen&&!cut){
+  if(active&&q.still<.15&&q.late<6)return;
+  // Картинку берём сразу после отрисовки: потом браузер её сотрёт.
+  const from=ren.domElement;veil11.width=from.width;veil11.height=from.height;veil11.getContext('2d').drawImage(from,0,0);from.after(veil11);
+  veil11.animate([{opacity:1},{opacity:0}],{duration:active?500:900,delay:120,fill:'both',easing:'ease-in-out'}).onfinish=()=>veil11.remove()
+ }
+ list.forEach(dents.reveal)
+}
 // ---------- Ремонт в гараже ----------
 // Собранную битую машину чинят с пустыми руками: удерживай E рядом с ней. Отпустил раньше — она снова мятая, деньги не тронуты.
 // fix11 — ремонт, который идёт сейчас: {c — повреждения, k — сколько сделано, 0…1, back — бросили, set — сколько деталей уже встало}.
@@ -5284,7 +5303,7 @@ const beside11=p=>Math.hypot(walk.x-p.x,walk.z-p.z)<3.62;
 const broken11=()=>active&&walking&&inBay()&&jobs10.hidden&&!truckMode&&!night44&&!inHand05&&carry<0&&garageComplete()&&beside11(state)?carCrash.repair(carDamage(),save.cash):null;
 // E у ноутбука открывает ноутбук, а не чинит.
 const atDesk11=()=>deskNear()&&!jobActive;
-function start11(){if(broken11())fix11=fix11?.c===carDamage()?{...fix11,back:false}:{c:carDamage(),k:0,back:false,set:0}}
+function start11(){if(!broken11())return;dents.reveal(auto);fix11=fix11?.c===carDamage()?{...fix11,back:false}:{c:carDamage(),k:0,back:false,set:0}}
 function drop11(){if(fix11){dents.mend(auto,0);carWheels.mend(auto,0);fix11=null}}
 // Без колеса машину сперва поднимают, потом ставят колесо.
 const lifted11=p=>{if(!fix11||!p)return p;const m=1-smooth11(fix11.k/.3);return{y:p.y*m,pitch:p.pitch*m,roll:p.roll*m,off:p.off.map(v=>v*m)}},smooth11=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
@@ -5364,7 +5383,7 @@ const ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z);
 function dents03(dt,now){
  if(!truckMode){const c=wear11(save.index);auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null);
   carWheels.show(auto,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked);stationary05.root.visible=active||!dents.waiting(stationary05)}
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
  dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07);carWheels.frame(dt,shaders03);ailing10();keep11(dt)
 }
 // О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
@@ -5626,7 +5645,7 @@ let a=state,r=a.yaw;cam.rotation.order='YXZ';
 if(!active){
  // В гараже угол ограничен, чтобы камера не заходила за стеллажи. На узком экране расширяется обзор, а не отход.
  const shopView=isShopPoint(a.x,a.z),wide=Math.max(1,1.72/cam.aspect);
- const q=r+(!shopView?gameMenu.angle(t,.66):save.index===3?gameMenu.angle(t,2.84,2.6,5.4):gameMenu.angle(t,2.57,.8,3.7));
+ const at=t-seat11.hold,q=r+(!shopView?gameMenu.angle(at,.66):save.index===3?gameMenu.angle(at,2.84,2.6,5.4):gameMenu.angle(at,2.57,.8,3.7));
  const dist=shopView?5.6:(save.index<2?6.96:6.42)*wide;
  cam.position.set(a.x+Math.sin(q)*dist,shopView?1.5:1.67,a.z+Math.cos(q)*dist);cam.lookAt(a.x,shopView?.8:.83,a.z);cam.rotateY((shopView?.25:Math.min(.233,cam.aspect*.128))-(lighting.hidden?0:.14));
  cam.fov=shopView?2*Math.atan(Math.tan(26*pi/180)*wide)*180/pi:43
@@ -6275,7 +6294,7 @@ const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
 gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(dt);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);repair11(dt);const cockpit=active&&!walking&&view===1;
-irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(active?project:!dents.waiting(auto));
+irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
 room12.intensity=(1-day12.value)*(shopInside?12:0);
@@ -6296,7 +6315,7 @@ if(truckMode){
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
 actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
-post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
+post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);unveil11(dt);if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();
 // Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера
 // они получают последними, поэтому прежние не меняются. Тоньше 7 см ствол не считаем: у самых маленьких вокруг него густые ветки.

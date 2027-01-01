@@ -105,6 +105,9 @@ const TREE=kmh=>({kind:'tree',r:.17,p:[.3,.5,-2.2],dir:[0,0,1],panel:-1,speed:km
 const memory=()=>{const c=carDamage();return{hits:c.hits,lost:c.lost,spare:c.spare,zones:c.zones,loose:Object.keys(carCrash.parts(c).loose),cracks:carCrash.parts(c).cracks,power:rideCar().tune,cap:rideCar().cap}};
 // Самая глубокая вмятина, которую видно, обломки и надпись.
 const seen=()=>{let bent=0;auto.root.traverseVisible(m=>{const g=m.geometry?.attributes;if(g?.rest&&g.wear)for(let i=0;i<g.rest.array.length;i+=3)bent=Math.max(bent,Math.hypot(...[0,1,2].map(e=>g.position.array[i+e]-g.rest.array[i+e])))});return{bent,root:auto.root.visible,debris:debris.items.length,notice:$('notice').textContent}};
+// Что видно, пока вмятины из сохранения готовятся: был ли бокс пустым, через сколько секунд подмена, сколько в этот миг было от прошлого кадра.
+const swap=async()=>{const from=performance.now(),tick=()=>new Promise(requestAnimationFrame);let empty=0;while(dents.waiting(auto)&&performance.now()-from<60000){if(!auto.root.visible)empty++;await tick()}
+ const sec=(performance.now()-from)/1000,veil=veil11.isConnected?+getComputedStyle(veil11).opacity:0;for(let i=0;i<240&&veil11.isConnected;i++)await tick();return{empty,sec,veil,gone:!veil11.isConnected}};
 async function saves(log){
  const ok=(...a)=>log.push(a);
  const all=CARS.length,olds=Object.entries(OLD).filter(([,o])=>o.cars.length<=all);
@@ -121,8 +124,13 @@ async function saves(log){
   const before=await game.run((a,b)=>{const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b);c.lost.push('wheelFL');carCrash.fitSpares(c);c.lost.push('wheelRR');carCrash.hit(damageOf(3),a);return null},TREE(70),SIDE(50));
   await game.wait(1.2);const was=await game.run(memory),rich=await game.run(wealth);
   ok('повреждения сохраняются сами, как только машина успокоилась',await game.run(()=>JSON.parse(localStorage.bok3).cars.filter(c=>c.damage).length===2));
-  await game.reload();const first=await game.run(async()=>{const from=performance.now();let whole=0;for(;;){if(!dents.waiting(auto))break;if(auto.root.visible)whole++;if(performance.now()-from>60000)break;await new Promise(requestAnimationFrame)}return{whole,sec:(performance.now()-from)/1000,bent:dents.waiting(auto)?0:1}},{limit:90}),look=await game.run(seen),now=await game.run(memory);ok('после перезапуска вмятины, потерянные детали и докатка те же',same(was,now)&&now.hits.length===2&&now.lost.includes('bumperF')&&same(now.spare,['wheelFL']),now.lost.join(' '));
-  ok('в меню она появляется уже мятой, без обломков и надписей',!first.whole&&look.bent>.15&&look.root&&!look.debris&&!look.notice,'через '+first.sec.toFixed(1)+' с, вмятина '+Math.round(look.bent*100)+' см');
+  await game.reload();const first=await game.run(swap,{limit:90}),look=await game.run(seen),now=await game.run(memory);ok('после перезапуска вмятины, потерянные детали и докатка те же',same(was,now)&&now.hits.length===2&&now.lost.includes('bumperF')&&same(now.spare,['wheelFL']),now.lost.join(' '));
+  ok('в меню бокс не пустует, целая плавно сменяется мятой',!first.empty&&first.veil>.9&&first.sec<60&&first.gone,'подмена через '+first.sec.toFixed(1)+' с');ok('мятая, без обломков и надписей',look.bent>.15&&look.root&&!look.debris&&!look.notice,'вмятина '+Math.round(look.bent*100)+' см');
+  // Игрок не стал ждать в меню: подмена в гараже, когда он остановился, и сразу, если машины в кадре нет.
+  for(const [name,turn] of [['смотрит на машину',0],['машина за спиной',Math.PI]]){
+   await game.reload();await game.run('window.swap11='+swap+';0');const r=await game.run(async turn=>{active=true;gameMenu.close();walking=true;third13=false;walk.x=state.x-2.2;walk.z=state.z-5.4;heading=Math.atan2(-2.2,-5.4)+turn;return swap11()},turn,{limit:90}).catch(e=>({error:e.message}));
+   ok('не ждал в меню, '+name+': '+(turn?'меняется незаметно':'плавно'),!r.error&&!r.empty&&(turn?r.veil===0:r.veil>.9)&&r.gone&&r.sec<60,r.error||'через '+r.sec.toFixed(1)+' с')
+  }
   const quiet=await game.run(async()=>{active=true;gameMenu.close();walking=false;for(let i=0;i<12;i++)await new Promise(requestAnimationFrame);return{debris:debris.items.length,notice:$('notice').textContent}});ok('за рулём о старых поломках тоже молчит',!quiet.debris&&!/овреж|огнут|робит/.test(quiet.notice),quiet.notice);
   ok('новый удар после перезапуска даёт крошку стекла',await game.run(()=>new Promise(ok=>{const end=performance.now()+40000,f=()=>debris.models().every(m=>m.visible)?ok(true):performance.now()>end?ok(false):requestAnimationFrame(f);f()}),{limit:60}));
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
