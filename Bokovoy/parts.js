@@ -42,6 +42,65 @@ const CARS={0:{
   bar:{y:.475,at:-2.085,bow:.16,half:.65},
   wire:[['black',.022,[[-.3,.7,-1.82],[-.32,.78,-1.7],[-.2,.8,-1.55],[-.1,.76,-1.45]]]],
   wires:[['black',.008,[[.46,.7,-1.86],[.52,.6,-1.95],[.6,.55,-1.93],[.66,.62,-1.86]]],['red',.0045,[[.48,.69,-1.87],[.56,.58,-1.98],[.63,.6,-1.9]]],['yellow',.0045,[[.45,.68,-1.88],[.5,.54,-1.99],[.58,.5,-1.96]]]]}
+},1:{
+ // Chaser. Противотуманки едут с бампером. Края лобового и заднего стекла в модели лежат среди боковых, по месту они не боковые.
+ piece(p,k,x,y,z){
+  const S=x<0?'L':'R',a=Math.abs(x);
+  if(k==='kitF')return'bumperF';if(k==='kitR'||k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate')||k.startsWith('sill'))return k;
+  switch(p){
+   case 15:return k==='paint'||k==='gap'||y<.45?'bumperF':a<.31&&(k==='black'||k==='chrome')?'grille':k==='clear'||k==='amber'?'lamp'+S:k==='lens'?'lens'+S:k==='plastic'?'bowl'+S:'';
+   case 14:return k==='lamp'||k==='smoke'||k==='white'?'tail'+S:k==='paint'||k==='gap'?'bumperR':'';
+   case 13:return'lid';case 16:return'hood';
+   case 1:case 2:return p===1?'wingL':'wingR';
+   case 5:case 6:return k==='paint'&&y<.235?'':(z<.275?'doorF':'doorR')+(p===5?'L':'R');
+   case 9:case 10:return k==='paint'?(p===9?'doorFL':'doorFR'):k!=='glass'||z<-.2&&y>.88+(z+.81)*.63?'':z>1.1&&y>1.2?'glassB':(z<.345?'glassF':'glassR')+(p===9?'L':'R');
+   case 8:return k==='glass'?'glassB':'';case 11:return'mirrorL';case 12:return'mirrorR'}
+  return''
+ },
+ hang:{
+  bumperF:{to:[0,-1,-.35],turn:[.05,.15]},bumperR:{to:[0,-1,.35],turn:[.05,.14]},hood:{to:[0,1,0],turn:[.05,.18]},lid:{to:[0,1,0],turn:[.12,.55]},
+  spoiler:{to:[0,1,.4],turn:[.06,.16]},grille:{to:[0,-.7,-1],turn:[.1,.3]},plateF:{to:[0,-1,0],turn:[.35,1.1]},plateR:{to:[0,-1,0],turn:[.3,.9]},
+  mirror:{to:[.15,-1,0],turn:[.35,1]},sill:{to:[.3,-1,0],turn:[.035,.075]},wing:{to:[1,.1,0],turn:[.08,.26]},door:{to:[1,-.12,0],turn:[.05,.13]}},
+ guts:{
+  box:[['steel',[0,.655,-1.9],[1.1,.045,.055]],['steel',[0,.31,-1.86],[1.14,.05,.07]],['rad',[0,.49,-1.97],[.68,.38,.018]],['black',[0,.49,-1.76],[.72,.34,.05]],
+   ['steel',[0,.52,2.27],[1.3,.46,.02]],['raw',[0,.44,2.36],[1.18,.09,.045]],['black',[0,.37,1.85],[1.2,.02,.85]],['steel',[0,.6,1.52],[1.2,.5,.02]]],
+  both:[['steel',[.5,.43,-1.9],[.085,.1,.2]],['steel',[.5,.41,-1.45],[.08,.12,.95]],['steel',[.4,.49,-1.84],[.05,.34,.04]],['steel',[.575,.6,-1.34],[.018,.3,.88]],
+   ['black',[.55,.6,-1.76],[.34,.13,.06]],['steel',[.63,.7,-1.28],[.05,.03,.8],-.12],['black',[.7,.45,-1.74],[.14,.34,.02]],
+   ['steel',[.52,.42,2.28],[.08,.09,.16]],['steel',[.66,.58,1.95],[.016,.36,.66]],['black',[.6,.76,2.22],[.32,.16,.03]]],
+  motor:[['steel',[0,.5,-1.37],[.46,.38,.7]],['black',[.03,.715,-1.37],[.3,.07,.64]],['raw',[-.27,.58,-1.37],[.1,.16,.5]],['black',[-.42,.6,-1.02],[.3,.2,.2]],['black',[.45,.65,-1.02],[.2,.19,.24]]],
+  bar:{y:.43,at:-2.03,bow:.2,half:.64},
+  wire:[['black',.022,[[-.3,.64,-1.8],[-.32,.73,-1.68],[-.2,.76,-1.54],[-.1,.73,-1.44]]]],
+  wires:[['black',.008,[[.42,.63,-1.84],[.48,.55,-1.93],[.56,.5,-1.91],[.62,.56,-1.82]]],['red',.0045,[[.44,.62,-1.84],[.52,.52,-1.95],[.6,.54,-1.86]]],['yellow',.0045,[[.41,.61,-1.85],[.46,.48,-1.95],[.54,.44,-1.92]]]]}
+},6:{
+ // Supra. Интеркулер держится за кузов, а не за бампер. Задняя дверь — крышка вместе с рамкой стекла и дворником. Из-под сорванной
+ // задней накладки видны стальная панель, усилитель, ниша запаски и глушитель, фонари остаются на месте.
+ piece(p,k,x,y,z){
+  const S=x<0?'L':'R',a=Math.abs(x);
+  if(k==='kitF')return'bumperF';if(k==='kitR'||k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate')||k.startsWith('sill'))return k;
+  switch(p){
+   case 15:return k==='paint'||k==='gap'||k==='chrome'||y<.5&&a>.45?'bumperF':y<.5?'':k==='clear'?'lamp'+S:k==='lens'?'lens'+S:k==='grey'||k==='plastic'?'bowl'+S:'';
+   case 14:return y>.745?(k==='lamp'||k==='clear'||k==='white'||k==='amber'?'tail'+S:''):k==='silver'||k==='black'&&a<.6?'':'bumperR';
+   case 13:return k==='gap'&&a>.66&&y<.85?'':'lid';case 16:return y<.3?'':'hood';
+   case 1:case 2:return p===1?'wingL':'wingR';
+   case 5:case 6:return p===5?'doorFL':'doorFR';
+   case 9:case 10:return k==='glass'?(z<.68?'glassF':'glassR')+(p===9?'L':'R'):'';
+   case 8:return k==='glass'?'glassB':'lid';case 11:return'mirrorL';case 12:return'mirrorR'}
+  return''
+ },
+ hang:{
+  bumperF:{to:[0,-1,-.35],turn:[.05,.15]},bumperR:{to:[0,-1,.35],turn:[.05,.14]},hood:{to:[0,1,0],turn:[.05,.2]},lid:{to:[0,1,0],turn:[.05,.24]},
+  spoiler:{to:[0,1,.4],turn:[.06,.18]},plateF:{to:[0,-1,0],turn:[.35,1.1]},plateR:{to:[0,-1,0],turn:[.35,1.1]},
+  mirror:{to:[.15,-1,0],turn:[.35,1]},sill:{to:[.3,-1,0],turn:[.035,.075]},wing:{to:[1,.1,0],turn:[.07,.22]},door:{to:[1,-.12,0],turn:[.045,.11]}},
+ guts:{
+  box:[['steel',[0,.6,-1.92],[1,.045,.055]],['steel',[0,.25,-1.9],[.84,.06,.08]],['rad',[0,.46,-1.86],[.66,.38,.018]],['black',[0,.46,-1.76],[.62,.34,.05]],
+   ['steel',[0,.52,2.03],[1.22,.44,.02]],['steel',[0,.74,1.99],[1.16,.05,.06]],['raw',[0,.48,2.11],[1.12,.1,.05]],['black',[0,.31,1.72],[.64,.2,.62]],['black',[0,.43,1.66],[1.28,.02,.72]],['black',[0,.64,1.27],[1.1,.44,.02]]],
+  both:[['steel',[.435,.42,-1.92],[.09,.12,.24]],['steel',[.42,.4,-1.4],[.09,.13,.9]],['steel',[.52,.58,-1.25],[.018,.32,.9]],['steel',[.55,.69,-1.33],[.2,.16,.26]],
+   ['black',[.5,.6,-1.74],[.34,.12,.05]],['steel',[.64,.67,-1.15],[.05,.03,.75],-.12],['black',[.72,.42,-1.62],[.14,.3,.02]],
+   ['steel',[.43,.45,2.1],[.09,.1,.1]],['steel',[.7,.5,1.82],[.016,.42,.5]]],
+  motor:[['steel',[0,.47,-1.22],[.4,.38,.78]],['black',[0,.69,-1.22],[.25,.07,.74]],['raw',[-.25,.55,-1.2],[.1,.16,.56]],['raw',[.3,.5,-1.14],[.18,.2,.26]],['black',[-.42,.58,-.95],[.2,.18,.2]]],
+  bar:{y:.52,at:-2.03,bow:.32,half:.6},
+  wire:[['black',.022,[[-.28,.58,-1.84],[-.3,.68,-1.72],[-.18,.72,-1.56],[-.09,.7,-1.46]]]],
+  wires:[['black',.008,[[.38,.6,-1.8],[.46,.52,-1.9],[.54,.5,-1.88],[.6,.56,-1.78]]],['red',.0045,[[.4,.6,-1.8],[.5,.48,-1.92],[.58,.5,-1.84]]],['yellow',.0045,[[.37,.58,-1.82],[.44,.44,-1.92],[.52,.42,-1.9]]]]}
 }};
 // На каком месте удара это видно: 0 — касание, 1 — металл дошёл до конца.
 const WHEN={lamp:.12,crack:.35,glass:.4,loose:.6,lost:.97};
@@ -196,7 +255,8 @@ class Rig{
   for(const w of n?.o.with||[])if(this.data.glass[w])this.smash(w,null);
   for(const [turn,w] of all.entries())for(const m of this.take(w)){if(m.parent)m.updateWorldMatrix(true,false);out.push([m,m.parent?m.matrixWorld.clone():null,turn])}
   for(const w of all){this.gone.add(w);const q=this.nest[w];if(q){q.on=q.swing=false;q.hold=null}}
-  if(told&&out.length){body.updateWorldMatrix(true,false);debris.add({part:id,m:n?.o.m||1,event:told,body:body.matrixWorld,meshes:out.map(([m,M,turn])=>({turn,geometry:m.geometry,material:m.material,name:m.name,castShadow:m.castShadow,renderOrder:m.renderOrder,matrix:M||body.matrixWorld}))})}
+  // Противотуманка в сорванном бампере больше не светит.
+  if(told&&out.length){body.updateWorldMatrix(true,false);debris.add({part:id,m:n?.o.m||1,event:told,body:body.matrixWorld,meshes:out.map(([m,M,turn])=>({turn,geometry:m.geometry,material:m.name==='lens'?materials().dead:m.material,name:m.name,castShadow:m.castShadow,renderOrder:m.renderOrder,matrix:M||body.matrixWorld}))})}
   for(const w of all)this.free(w)
  }
  // Вырезанные сетки больше не нужны. Общие точки остаются кузову.

@@ -20,12 +20,30 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,
 // sheets — листы кузова: hold — держится за каркас, tent — встаёт домиком, wave — идёт гармошкой, facet — размер плоских
 // граней после удара, fine — шаг мелкой сетки. Имя листа — номер панели из sedans-data.js.
 // cut — где панель делится: нос отдельно от крыльев, передняя дверь отдельно от задней.
+// details — деталь держится не за тот лист, что в PARTS ниже.
 const CARS={0:{
  sheets:{
   0:{hold:.1,tent:.04,wave:.12,facet:.18,fine:.045},nose:{hold:.03,tent:.1,wave:.6,facet:.09},16:{hold:.006,tent:.8,wave:.25,facet:.165},13:{hold:.008,tent:.62,wave:.3,facet:.16},
   1:{tent:.16,wave:1,facet:.125},2:{tent:.16,wave:1,facet:.125},3:{tent:.14,wave:.9,facet:.13},4:{tent:.14,wave:.9,facet:.13},
   '5a':{facet:.15},'5b':{facet:.15},'6a':{facet:.15},'6b':{facet:.15},14:{hold:.02,facet:.12},15:{hold:.02,facet:.115}},
  cut:{nose:-1.735,doors:.262}
+},1:{
+ // Chaser: капот длиннее и уходит вниз по носу, поэтому ломается чаще и мельче, а крылья до середины носа не доходят.
+ sheets:{
+  0:{hold:.05,tent:.14,wave:.4,facet:.13,fine:.045},16:{hold:.012,tent:.35,wave:1,facet:.125},13:{hold:.01,tent:.35,wave:.9,facet:.13},
+  1:{tent:.2,wave:.8,facet:.11},2:{tent:.2,wave:.8,facet:.11},3:{tent:.12,wave:1,facet:.14},4:{tent:.12,wave:1,facet:.14},
+  '5a':{hold:.015,tent:.16,wave:.7,facet:.11},'5b':{hold:.015,tent:.16,wave:.7,facet:.11},'6a':{hold:.015,tent:.16,wave:.7,facet:.11},'6b':{hold:.015,tent:.16,wave:.7,facet:.11},14:{hold:.02,facet:.14},15:{hold:.03,facet:.1}},
+ cut:{nose:-9,doors:.275},
+ // Задний номер у неё на крышке багажника.
+ details:{plateR:{panel:13,near:['13'],cut:.05}}
+},6:{
+ // Supra: алюминиевый капот складывается крупными гранями, крылья и двери из прочной стали почти не идут гармошкой.
+ sheets:{
+  0:{hold:.13,tent:.03,wave:.08,facet:.2,fine:.045},16:{hold:.004,tent:1,wave:.12,facet:.21},13:{hold:.012,tent:.45,wave:.2,facet:.17},
+  1:{hold:.04,tent:.1,wave:.55,facet:.15},2:{hold:.04,tent:.1,wave:.55,facet:.15},3:{hold:.04,tent:.1,wave:.6,facet:.16},4:{hold:.04,tent:.1,wave:.6,facet:.16},
+  '5a':{hold:.04,facet:.19},'6a':{hold:.04,facet:.19},14:{hold:.02,facet:.15},15:{hold:.02,facet:.14}},
+ // Дверь с каждой стороны одна.
+ cut:{nose:-9,doors:9}
 }};
 const sheetOf=(p,z,cut)=>p===5||p===6?p+(z<cut.doors?'a':'b'):(p===1||p===2)&&z<cut.nose?'nose':''+p;
 const DOOR=/^[56]/,FLAT=new Set([0,1,2,3,4,5,6,13,14,15,16]);
@@ -224,7 +242,7 @@ function* build(i,{rows,bytes}){
  M.flat0=K.cave.map(a=>a);M.fix=yield* factory(M,K,rows,bytes);
  M.base=new Skin(S);for(let q=0;q<M.parts.length;q++){M.base.part(q,null);yield}
  // Отделка панелей: чёрное, хром, стёкла, фонари. Что гнётся вместе с листом, что едет целым куском, что мнётся само.
- M.small=[];for(const q of small)M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:q.name[0]==='m'?'rigid':'bind',cut:.07,near:q.name[0]==='m'?['0',q.panel===11?'5a':'6a']:[q.name]})});
+ M.small=[];for(const q of small)M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:q.name[0]==='m'?'rigid':'bind',cut:.07,near:q.name[0]==='m'?['0',q.panel===11||q.panel===9?'5a':'6a']:[q.name]})});
  M.trim=[];const seen=new Set();
  for(const [p,k] of rows){if(k==='paint'||p>=17&&p!==20||seen.has(p+k))continue;seen.add(p+k);
   let mode='rigid',near=sheetsOf(p),cut=.12;const under=p===0&&k==='black'?['0','3','4','1','2']:null;
@@ -629,7 +647,7 @@ class Look{
   const points=(m,M4)=>{const a=m.geometry.attributes.position,P=[];for(let q=0;q<a.count;q++){v.fromBufferAttribute(a,q).applyMatrix4(M4);P.push(v.x,v.y,v.z)}return P},order=(m,P)=>m.geometry.index?Array.from(m.geometry.index.array):[...Array(P.length/3).keys()];
   function* bondOf(key,make){let b=M.bonds.get(key);if(!b)M.bonds.set(key,b=yield* bond(M,make()));return b}
   for(const [m,part] of extra){
-   const o=PARTS[part];if(!o)continue;within(m,body);
+   const o=CARS[this.c.i].details?.[part]||PARTS[part];if(!o)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
    const P=points(m,at),flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
    tail(keyOf(part+m.name,P),b,part==='cabin'&&!m.material.transparent?own(behind(m.material,.04)):m.material,o.panel,part);yield
