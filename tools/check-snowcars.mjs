@@ -31,13 +31,13 @@ const helpers=()=>{
   flat(k,kmh){
    SNOW.home();const o=list[k],clear=(x,z)=>!heaps22.top(x,z)&&!isShopPoint(x,z)&&!solidsNear(x,z,.95).some(b=>b!==o.solid&&!b.breaks);let yaw=null;
    for(let i=0;i<4&&yaw===null;i++){const a=(o.solid.yaw||0)+i*Math.PI/2,s=Math.sin(a),c=Math.cos(a);let free=true;for(let t=-6;t<9&&free;t+=.4)free=clear(o.x+s*t,o.z+c*t);if(free)yaw=a}
-   if(yaw===null)return null;const c=carDamage();c.hits.length=0;for(const e in c.zones)c.zones[e]=0;held={};motor=true;cranking=0;
+   if(yaw===null)return null;carCrash.mend(carDamage());held={};motor=true;cranking=0;
    Object.assign(state,{x:o.x+Math.sin(yaw)*7.5,z:o.z+Math.cos(yaw)*7.5,yaw,v:kmh/3.6,side:0,spin:0,steer:0});calm03();settle46();
    let was=0,left=12,crash=false;for(let n=0;n<240&&left;n++){clock+=1000/120;if(n%2===0)prev=clock;if(!o.spot)was=Math.hypot(state.v,state.side);drive(1/120);if(n%2)fragile20.frame(prev);if(o.spot)left--;crash||=moves.stage==='crash'}
    return left?null:[was*3.6,(was-Math.hypot(state.v,state.side))*3.6,crash]
   },
   hit({k,x,z,yaw,slip,kmh}){
-   SNOW.home();const o=list[k],V=kmh/3.6,c=carDamage(),B=carImpact.bodies[save.index],out={k,kmh,deep:0,wall:0,push:0,dent:0,broke:0};c.hits.length=0;for(const e in c.zones)c.zones[e]=0;motor=true;cranking=0;manual=false;chosen=0;held={KeyW:1};
+   SNOW.home();const o=list[k],V=kmh/3.6,c=carDamage(),B=carImpact.bodies[save.index],out={k,kmh,deep:0,wall:0,push:0,dent:0,broke:0};carCrash.mend(c);motor=true;cranking=0;manual=false;chosen=0;held={KeyW:1};
    Object.assign(state,{x,z,yaw:yaw-slip,v:V*Math.cos(slip),side:-V*Math.sin(slip),spin:0,steer:0});calm03();settle46();
    const by=solidsNear(o.x,o.z,14).filter(b=>b!==o.solid).map(b=>[b,R(o.solid,b)]);
    // moves.pose.p — центр масс: машина, которая перелетает сверху, ничего не задевает.

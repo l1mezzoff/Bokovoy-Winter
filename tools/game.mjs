@@ -139,7 +139,15 @@ export async function open({w=1280,h=720,built=true,storage={},dir=GAME,life=300
   const press=async keys=>{for(const k of list(keys)){await key('rawKeyDown',k);await key('keyUp',k)}};
   const wait=sec=>run(sec=>new Promise(ok=>{let from;const f=t=>{from??=t;t-from>=sec*1000?ok():requestAnimationFrame(f)};requestAnimationFrame(f)}),sec,{limit:sec+60});
   const where=()=>run(()=>({x:state.x,z:state.z,yaw:state.yaw,v:state.v,side:state.side,spin:state.spin,kmh:Math.hypot(state.v,state.side)*3.6}));
-  const drive=async(keys,sec)=>{await hold(keys);await wait(sec);const at=await where();await hold('');return at};
+  // Время и место считает сама страница, с мига, когда клавиши дошли до игры. Node бывает занят по нескольку секунд,
+  // и машина за это время уезжала на десятки метров, до первого дерева.
+  const drive=async(keys,sec)=>{
+   await run((codes,sec)=>{window.driven=new Promise(ok=>{
+    const left=new Set(codes),down=e=>left.delete(e.code);let from;addEventListener('keydown',down,true);
+    const f=t=>{if(!left.size)from??=t;if(!(t-from>=sec*1000))return requestAnimationFrame(f);removeEventListener('keydown',down,true);for(const k of codes)delete held[k];ok({x:state.x,z:state.z,yaw:state.yaw,v:state.v,side:state.side,spin:state.spin,kmh:Math.hypot(state.v,state.side)*3.6})};requestAnimationFrame(f)
+   })},list(keys).filter(k=>!held.includes(k)),sec);
+   await hold(keys);const at=await run('driven',{limit:sec+60});await hold('');return at
+  };
   const seat=(car=0,at={})=>run((car,{speed=0,...at})=>{
    const truck=car==='truck';
    if(jobActive)end10(false);
