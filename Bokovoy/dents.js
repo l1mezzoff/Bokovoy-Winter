@@ -26,7 +26,8 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,
 // Ещё: beam(p,k,x,y,z) — железный бампер, который не часть листа: какие треугольники отделки k панели p ему принадлежат. Он гнётся
 //   одной балкой по общей форме удара, и препятствие касается его первым. trim — отделка, которая держится не как у всех: 'панель+отделка' → привязка
 //   для bond(), parts — то же для номеров и обвеса, см. PARTS ниже. slack — если металл в месте удара ушёл дальше, чем знает расчёт, на столько, м,
-//   то препятствие прошло мимо него и глубина считается по расчёту. ball — шар, куда машина влезает вся: [середина, радиус].
+//   то препятствие прошло мимо него и глубина считается по расчёту. score — ровные черты на листе, по которым от него отделяется чужая деталь:
+//   {лист: [[высота, от z, до z]]}. sew — листы, нарисованные лоскутами: {лист: какие щели сшить, м}, см. sew(). head — с какой высоты крыша теснит водителя, если не с 1,2 м. ball — шар, куда машина влезает вся: [середина, радиус].
 // UNDER — подкладка, которая гнётся вместе со своим листом, LOOSE — то, что мнётся само, по общей форме удара.
 const UNDER={mode:'bind',cut:.08},LOOSE={mode:'field',cut:.1};
 const CARS={0:{
@@ -62,6 +63,17 @@ CARS[4]={
   '5a':{facet:.15},'6a':{facet:.15},14:{hold:.02,facet:.12},15:{hold:.02,facet:.115}},
  lips:[20,.03],cut:{nose:-9,doors:9},near:{5:['5a'],6:['6a'],7:['16','1','2','0'],13:['13'],14:['14','13','3','4'],16:['16']},under:['0','3','4','1','2','5a','6a','16','13','14','15']
 };
+// Silvia: борт — один лист, панели и отделка названы в silvia.js. Всё нарисованное на листах гнётся вместе с ними, зеркала — по общей форме.
+CARS[2]={
+ model:()=>(typeof require==='function'?require('./silvia.js'):silviaShape).pack(irisPack),
+ sheets:{
+  0:{hold:.3,tent:.04,wave:.12,facet:.17,fine:.045},1:{hold:.03,tent:.1,wave:.6,facet:.1},2:{hold:.02,tent:.1,wave:.4,facet:.12},16:{hold:.006,tent:.85,wave:.28,facet:.16},13:{hold:.008,tent:.6,wave:.3,facet:.15},
+  3:{tent:.15,wave:.95,facet:.13},4:{tent:.15,wave:.95,facet:.13},14:{hold:.02,facet:.12},15:{hold:.02,facet:.11}},
+ cut:{nose:-9,doors:9},near:{1:['1','16','3','4'],2:['2','13','3','4'],3:['3'],4:['4'],7:['0','16'],8:['0','13'],9:['0','3'],10:['0','4'],13:['13'],14:['14'],15:['15'],16:['16']},under:['0','3','4','1','2','14','15'],head:1.1,
+ sew:{3:.0012,4:.0012,15:.0012},score:{3:[[.5,-9,-1.5],[.544,1.6,9]],4:[[.5,-9,-1.5],[.544,1.6,9]]},
+ parts:{wing:{mode:'field',cut:.15},cabin:{room:true,cut:.1,under:['0','3','4']},viewL:{panel:11,mode:'field',cut:.1,pane:true},viewR:{panel:12,mode:'field',cut:.1,pane:true}},
+ trim:{'0black':{cut:.13},'0coat':{mode:'bind',near:['0','3','4'],cut:.07},...Object.fromEntries(['','bracket','type'].flatMap(k=>[['15plateF'+k,{mode:'rigid',one:[[0,.316,-2.19],.16]}],['14plateR'+k,{mode:'rigid',one:[[0,.41,2.27],.16]}]])),...Object.fromEntries([11,12].flatMap(p=>['coat','Mirror','Obsidian trim','Soft leather'].map(k=>[p+k,LOOSE])))}
+};
 // Сетка модели: {rows, bytes, unit}, unit — сколько метров в единице записи, .0001. Строка — [панель, отделка, точек, номеров, откуда в bytes, есть ли место на картинке].
 const sourceOf=i=>CARS[i]?.model?.()||sedanPacks[i]&&{rows:sedanPacks[i].rows,bytes:sedanBytes[i]};
 // Одна строка: v — места в десятых миллиметра, uv — места на картинке или null, n — нормали, ix — номера точек.
@@ -88,6 +100,31 @@ function* weld(tris){
   let out=0;for(const t of set){const n=face(P,F,t),x=middle(P,F,t);out+=n[0]*x[0]+n[1]*(x[1]-.6)*1.4+n[2]*(x[2]-clamp(x[2],-1.2,1.4))*2}
   if(out<0)for(const t of set){const c=F[t*3+1];F[t*3+1]=F[t*3+2];F[t*3+2]=c}}
  yield;return{P,F}
+}
+// Лист, нарисованный лоскутами: края соседних идут по одной линии, но точки на ней у каждого свои, и в ударе такой шов разошёлся бы.
+// Близкие точки чужих краёв сходятся в одну, а ребро, на котором стоят чужие точки, делится в них. gap — что считать близким, м.
+function* sew({P,F},gap){
+ const C=.02,E=new Map(),up=Int32Array.from({length:F.length/3},(_,t)=>t),find=t=>{while(up[t]!==t)t=up[t]=up[up[t]];return t};
+ // Лоскут — треугольники, связанные рёбрами. Край — ребро с одним треугольником, у остальных −1.
+ for(let q=0;q<F.length;q++){const k=ek(F[q],F[q-q%3+(q%3+1)%3]),t=q/3|0,u=E.get(k);if(u===undefined)E.set(k,t);else{if(u>=0)up[find(t)]=find(u);E.set(k,-1)}if(!(q&2047))yield}
+ const rim=new Map(),cells=new Map(),key=(x,y,z)=>((x+512)*1024+y+512)*1024+z+512,at=v=>Math.floor(v/C);for(const [k,t] of E)if(t>=0)for(const v of [Math.floor(k/EK),k%EK])rim.set(v,find(t));
+ yield;for(const v of rim.keys())push(cells,key(at(P[v*3]),at(P[v*3+1]),at(P[v*3+2])),v);yield;
+ // Чужие точки у отрезка a—b: [доля пути, точка].
+ const close=(a,b,own)=>{const A=a*3,B=b*3,d=[0,1,2].map(e=>P[B+e]-P[A+e]),l=dot(d,d),lo=[0,1,2].map(e=>at(Math.min(P[A+e],P[B+e])-gap)),hi=[0,1,2].map(e=>at(Math.max(P[A+e],P[B+e])+gap)),out=[];
+  for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(const v of cells.get(key(x,y,z))||[]){if(v===a||v===b||rim.get(v)===own)continue;const r=[0,1,2].map(e=>P[v*3+e]-P[A+e]),t=l?clamp(dot(r,d)/l,0,1):0;if(hyp(r[0]-d[0]*t,r[1]-d[1]*t,r[2]-d[2]*t)<gap)out.push([t,v])}
+  return out};
+ const same=new Map(),to=v=>{while(same.has(v))v=same.get(v);return v};let turn=0;
+ for(const [v,own] of rim){if(!(++turn&127))yield;if(!same.has(v))for(const [,u] of close(v,v,own))if(to(u)!==v)same.set(to(u),v)}
+ const out=[],cut=(a,b,c,from)=>{
+  for(let e=from;e<3;e++){const [p,q,o]=[[a,b,c],[b,c,a],[c,a,b]][e],t=E.get(ek(p,q));if(!(t>=0))continue;
+   const way=[p,...new Set(close(p,q,find(t)).sort((a,b)=>a[0]-b[0]).map(w=>to(w[1])).filter(v=>v!==to(p)&&v!==to(q))),q];if(way.length<3)continue;
+   for(let i=0;i+1<way.length;i++)cut(...[[way[i],way[i+1],o],[o,way[i],way[i+1]],[way[i+1],o,way[i]]][e],e+1);return}
+  const t=[to(a),to(b),to(c)];if(t[0]!==t[1]&&t[1]!==t[2]&&t[2]!==t[0])out.push(...t)};
+ for(let q=0;q<F.length;q+=3){if(!(q%192))yield;cut(F[q],F[q+1],F[q+2],0)}
+ // Где сошлись три лоскута, остаётся дырка в один треугольник: она закрывается им же.
+ yield;const open=new Map(),next=new Map();for(let q=0;q<out.length;q++){const a=out[q],b=out[q-q%3+(q%3+1)%3],k=ek(a,b);if(!open.delete(k))open.set(k,[b,a])}
+ for(const [a,b] of open.values())next.set(a,b);for(const a of next.keys()){const b=next.get(a),c=next.get(b);if(c!==undefined&&c!==a&&next.get(c)===a&&a<b&&a<c)out.push(a,b,c)}
+ return compact(P,out)
 }
 // Подвёрнутые края: 1 — треугольник завёрнут от листа вокруг него круче limit градусов и тянется от самой кромки.
 function* lipsOf(P,F,[limit,C]){
@@ -167,6 +204,20 @@ function* remesh(P,F,L,bend=.86,tiny=.004){
  const map=new Map(),R=[];F=F.map(v=>{let q=map.get(v);if(q===undefined){q=R.length/3;map.set(v,q);R.push(P[v*3],P[v*3+1],P[v*3+2])}return q});yield;
  return{P:R,F}
 }
+// Ровная черта на листе на высоте y между z0 и z1: по ней лист потом делится между деталями, и край у них без зубцов.
+// Точки у самой черты съезжают на неё по ребру, остальные рёбра она рассекает. Форма листа не меняется.
+function score({P,F},[y,z0,z1]){
+ const cut=(a,b)=>{const p=P[a*3+1]-y,q=P[b*3+1]-y;if(p*q>=0)return -1;const t=p/(p-q),z=P[a*3+2]+(P[b*3+2]-P[a*3+2])*t;return z>z0&&z<z1?t:-1},put=(a,b,t,v)=>{for(let e=0;e<3;e++)P[v*3+e]=e===1?y:P[a*3+e]+(P[b*3+e]-P[a*3+e])*t};
+ const best=new Map();for(let q=0;q<F.length;q++){const a=F[q],b=F[q-q%3+(q%3+1)%3];for(const [v,u] of [[a,b],[b,a]]){const t=cut(v,u);if(t>0&&t<.3&&t<(best.get(v)?.[1]??1))best.set(v,[u,t])}}
+ for(const [v,[u]] of best){const t=cut(v,u);if(t>0&&t<.3)put(v,u,t,v)}
+ const mid=new Map(),out=[],at=(a,b)=>{const k=ek(a,b);let v=mid.get(k);if(v===undefined){const t=cut(a,b);v=t<0?-1:P.length/3;if(v>=0)put(a,b,t,v);mid.set(k,v)}return v};
+ for(let q=0;q<F.length;q+=3){const t=[F[q],F[q+1],F[q+2]],m=t.map((a,e)=>at(a,t[(e+1)%3])),n=m.filter(v=>v>=0).length;
+  if(!n){out.push(...t);continue}
+  // Одна сторона рассечена — черта идёт из угла напротив, две — угол между ними отделяется.
+  const e=n===1?m.findIndex(v=>v>=0):[0,1,2].find(e=>m[e]>=0&&m[(e+2)%3]>=0),a=t[e],b=t[(e+1)%3],c=t[(e+2)%3],o=m[e];
+  if(n===1)out.push(a,o,c,o,b,c);else{const w=m[(e+2)%3];out.push(a,o,w,o,b,c,o,c,w)}}
+ return out
+}
 const mixUp=l=>{for(let q=l.length-1;q>0;q--){const j=Math.floor(hash(q)*(q+1));[l[q],l[j]]=[l[j],l[q]]}return l};
 const pack=(l,w,from)=>{const id=new Int32Array(l.length*w),len=new Float32Array(l.length);l.forEach((e,i)=>{id[i*w]=e[0];id[i*w+1]=e[1];if(w>2){id[i*w+2]=e[3];id[i*w+3]=e[4]}len[i]=e[2]});return{n:l.length,id,len,from}};
 function normals(X,tri,N){N.fill(0);for(let q=0;q<tri.length;q+=3){const a=tri[q]*3,b=tri[q+1]*3,c=tri[q+2]*3,x=X[b]-X[a],y=X[b+1]-X[a+1],z=X[b+2]-X[a+2],u=X[c]-X[a],v=X[c+1]-X[a+1],w=X[c+2]-X[a+2],nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;for(let i=a,e=0;e<3;e++,i=e===1?b:c){N[i]+=nx;N[i+1]+=ny;N[i+2]+=nz}}
@@ -236,12 +287,12 @@ function* align({P,F},c,lim){
 // Всё, что не зависит от раскраски и ударов. Считается один раз на модель, около двух секунд.
 // source — {rows, bytes, unit}, см. sourceOf().
 function* build(i,{rows,bytes,unit=1e-4}){
- const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2'],beam,trim}=CARS[i],sets=new Map(),small=[],fine=[],big=[];
+ const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2'],beam,trim,score:score1,sew:sewn={}}=CARS[i],sets=new Map(),small=[],fine=[],big=[];
  for(const r of rows){const [p,k,,ni]=r;if(k!=='paint'||p>16)continue;const {v,ix}=rowOf(bytes,r);
   for(let q=0;q<ni;q+=3){const t=[];for(let e=0;e<3;e++)t.push(v[ix[q+e]*3]*unit,v[ix[q+e]*3+1]*unit,v[ix[q+e]*3+2]*unit);
    const name=FLAT.has(p)?sheetOf(p,(t[2]+t[5]+t[8])/3,cut):'m'+p;if(!sets.has(name))sets.set(name,{name,panel:p,tris:[]});sets.get(name).tris.push(t)}yield}
  for(const s of sets.values()){
-  const {P,F}=yield* weld(s.tris);
+  const raw=yield* weld(s.tris),{P,F}=sewn[s.name]?yield* sew(raw,sewn[s.name]):raw;
   // Ручки дверей и прочая мелочь — отдельные островки, они едут за листом.
   const n=P.length/3,up=Int32Array.from({length:n},(_,v)=>v),find=v=>{while(up[v]!==v)v=up[v]=up[up[v]];return v};for(let q=0;q<F.length;q+=3){up[find(F[q])]=find(F[q+1]);up[find(F[q+1])]=find(F[q+2])}
   const area=new Map(),lo=new Map(),hi=new Map();for(let t=0;t<F.length/3;t++){const r=find(F[t*3]);area.set(r,(area.get(r)||0)+hyp(...face(P,F,t))/2)}
@@ -253,7 +304,7 @@ function* build(i,{rows,bytes,unit=1e-4}){
   if(!keep.length)continue;yield;
   const L=sheets[s.name]?.facet??.115,f=sheets[s.name]?.fine??.034;
   fine.push({name:s.name,panel:s.panel,...yield* remesh(P.slice(),keep.slice(),f)});big.push({name:s.name,panel:s.panel,...yield* remesh(P.slice(),keep.slice(),L,.45,L*.45)});
-  yield* align(fine.at(-1),big.at(-1),f*.56)
+  yield* align(fine.at(-1),big.at(-1),f*.56);for(const l of score1?.[s.name]||[])fine.at(-1).F=score(fine.at(-1),l)
  }
  const f=yield* level(fine,.026),c=yield* level(big,.08);
  // Каждая точка мелкой сетки лежит на своей крупной грани.
@@ -313,7 +364,9 @@ function* factory(M,K,rows,bytes,unit){
 // Привязка куска, который не лист. mode: 'bind' — гнётся вместе с ближайшим листом, 'rigid' — островки целиком,
 // 'field' — по общей форме удара, 'still' — стоит на месте. near — листы, за которые он держится, cut — до какого размера его дробить,
 // under — листы, под краской которых он прячется, uvOf — место на картинке по точке, U — оно же готовым списком.
-function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,C=null,under=null}){
+// room — салон, который видно и снаружи, и из-за руля: пока краска до него не дошла, он на своём месте. one — [середина, радиус]: весь кусок едет
+// целиком, и куски с одинаковым one едут вместе: рамка номера, пластина и буквы на ней.
+function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,C=null,under=null,room=false,one=null}){
  const f=M.f,o={},b={mode};F=mode==='rigid'||mode==='still'?F:yield* refine(P,Array.from(F),cut,false,U||C,U?2:3);if(U)b.uv=U;if(C)b.color=C;if(uvOf){b.uv=[];for(let i=0;i<P.length;i+=3)b.uv.push(...uvOf(P[i],P[i+1],P[i+2]))}
  const n=b.n=P.length/3,R=b.R=Float32Array.from(P),mine=near?f.parts.filter(p=>near.includes(p.name)):f.parts;b.F=Uint32Array.from(F);
  if(mode==='bind'){
@@ -329,18 +382,22 @@ function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,C=null,under=null}
   // Островки: точки, склеенные по месту.
   const at=new Map(),up=Int32Array.from({length:n},(_,v)=>v),find=v=>{while(up[v]!==v)v=up[v]=up[up[v]];return v},sets=new Map();
   for(let v=0;v<n;v++){const k=[0,1,2].map(c=>Math.round(P[v*3+c]*400)).join();if(at.has(k))up[find(v)]=find(at.get(k));else at.set(k,v)}for(let q=0;q<F.length;q+=3){up[find(F[q])]=find(F[q+1]);up[find(F[q+1])]=find(F[q+2])}
-  for(let v=0;v<n;v++)push(sets,find(v),v);b.bits=[];
+  for(let v=0;v<n;v++)push(sets,one?0:find(v),v);b.bits=[];
   for(const l of sets.values()){yield;const a=[9,9,9],z=[-9,-9,-9];for(const v of l)for(let c=0;c<3;c++){a[c]=Math.min(a[c],P[v*3+c]);z[c]=Math.max(z[c],P[v*3+c])}
-   const c=a.map((v,i)=>(v+z[i])/2),r=hyp(...a.map((v,i)=>z[i]-v))/2,q=[];
+   const [c,r]=one||[a.map((v,i)=>(v+z[i])/2),hyp(...a.map((v,i)=>z[i]-v))/2],q=[];
    for(const p of mine)for(let v=p.base;v<p.base+p.n;v++){const d=hyp(f.R[v*3]-c[0],f.R[v*3+1]-c[1],f.R[v*3+2]-c[2]);if(d<r+.07)q.push([d,v])}q.sort((a,b)=>a[0]-b[0]);
    // Листов рядом нет: четыре точки вокруг, их двигает общее поле.
    const ids=q.length>5?q.slice(0,60).filter((_,i)=>i%2===0||q.length<30).map(e=>e[1]):null,Q=Float32Array.from(ids?ids.flatMap(v=>[f.R[v*3],f.R[v*3+1],f.R[v*3+2]]):[c[0]+.12,c[1],c[2],c[0]-.12,c[1],c[2],c[0],c[1]+.12,c[2],c[0],c[1],c[2]+.12,c[0],c[1],c[2]-.12]),m=Q.length/3,cq=[0,0,0];
    for(let i=0;i<m;i++)for(let e=0;e<3;e++)cq[e]+=Q[i*3+e]/m;b.bits.push({l,ids,Q,m,cq})}
  }else if(mode==='field'){const at=new Map();b.twin=Int32Array.from({length:n},(_,v)=>{const k=R[v*3]+','+R[v*3+1]+','+R[v*3+2],u=at.get(k);if(u===undefined)at.set(k,v);return u??v});b.own=Int32Array.from(at.values())}
  // Подкладка держится под краской: у каждой точки свой ближайший узел листа.
- if(under){b.under=[];const set=M.parts.filter(p=>under.includes(p.name));for(let v=0;v<n;v++){if(!(v&7))yield;let best=.03,at=-1;const x=R[v*3],y=R[v*3+1],z=R[v*3+2];
-  for(const p of set){if(x<p.lo[0]-.17||x>p.hi[0]+.17||y<p.lo[1]-.17||y>p.hi[1]+.17||z<p.lo[2]-.17||z>p.hi[2]+.17)continue;for(let u=p.base*3;u<(p.base+p.n)*3;u+=3){const a=f.R[u]-x,b=f.R[u+1]-y,c=f.R[u+2]-z,d=a*a+b*b+c*c;if(d<best){best=d;at=u}}}
-  if(at>=0)b.under.push([v,at,Math.min((x-f.R[at])*f.N[at]+(y-f.R[at+1])*f.N[at+1]+(z-f.R[at+2])*f.N[at+2],-.015)])}}
+ if(under){b.under=[];b.room=room;const set=M.parts.filter(p=>under.includes(p.name)),own=M.parts.map(p=>under.includes(p.name));
+  // Салон ищет краску дальше и по ячейкам, от ближних к дальним: точек в нём в десять раз больше.
+  const shell=(x,y,z,r)=>{const out=[],X=cell(x),Y=cell(y),Z=cell(z);for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c+=Math.max(Math.abs(a),Math.abs(b))===r?1:2*r){const l=M.grid.get(cellAt(X+a,Y+b,Z+c));if(l)out.push(...l)}return out};
+  for(let v=0;v<n;v++){if(!(v&7))yield;let best=room?.12:.03,at=-1;const x=R[v*3],y=R[v*3+1],z=R[v*3+2],far=.17;
+  if(room){for(let r=0;r<4&&best>(r*.12-.12)**2;r++)for(const t of shell(x,y,z,r))if(own[f.part[f.tri[t*3]]]){const u=f.tri[t*3]*3,a=f.R[u]-x,b=f.R[u+1]-y,c=f.R[u+2]-z,d=a*a+b*b+c*c;if(d<best){best=d;at=u}}}
+  else for(const p of set){if(x<p.lo[0]-far||x>p.hi[0]+far||y<p.lo[1]-far||y>p.hi[1]+far||z<p.lo[2]-far||z>p.hi[2]+far)continue;for(let u=p.base*3;u<(p.base+p.n)*3;u+=3){const a=f.R[u]-x,b=f.R[u+1]-y,c=f.R[u+2]-z,d=a*a+b*b+c*c;if(d<best){best=d;at=u}}}
+  const s=(x-f.R[at])*f.N[at]+(y-f.R[at+1])*f.N[at+1]+(z-f.R[at+2])*f.N[at+2];if(at>=0)b.under.push([v,at,room?Math.max(s,-.03):Math.min(s,-.015)])}}
  return b
 }
 
@@ -511,10 +568,13 @@ class Tail{
   if(b.bits)this.P=b.bits.map(q=>q.Q.slice())}
  // fields — поля всех ударов списка, кусок помнит, сколько из них уже учёл. Возвращает, сдвинулся ли он.
  update(fields){
-  const {S,b,X}=this,F=S.X,from=this.at,news=fields.slice(from);this.at=fields.length;if(!news.length||b.mode==='still')return false;let any=false,hot=null,old=b.mode==='field'&&!b.under?null:X.slice();
+  const {S,b,X}=this,F=S.X,from=this.at,news=fields.slice(from);this.at=fields.length;if(!news.length||b.mode==='still')return false;let any=false,hot=null,old=b.mode==='field'&&(!b.under||b.room)?null:X.slice();
   if(b.mode==='field'){
    const Y=this.free,{twin,own}=b;hot=new Uint8Array(b.n);for(const f of news)any=f.carry(Y,own,!b.under,hot)||any;if(any)for(let v=0;v<b.n;v++){const j=twin[v];if(v!==j&&hot[j]){hot[v]=1;for(let e=0;e<3;e++)Y[v*3+e]=Y[j*3+e]}}
-   if(!any&&!b.under)return false;if(b.under){X.set(Y);this.duck()}
+   if(!any&&!b.under)return false;
+   // Салон большой: пересчитываются только точки, которые задел удар или над которыми сдвинулась краска.
+   if(b.room){const since=this.seen,near=b.under.filter(([v,j])=>hot[v]||S.when[j/3]>since);this.seen=S.turn;if(!any&&!near.length)return false;for(const [v] of near)hot[v]=1;for(let v=0,i=0;v<b.n;v++,i+=3)if(hot[v]){X[i]=Y[i];X[i+1]=Y[i+1];X[i+2]=Y[i+2]}this.duck(near)}
+   else if(b.under){X.set(Y);this.duck(b.under)}
   }else if(b.mode==='bind'){
    if(!news.some(f=>[...b.src].some(p=>f.dirty.has(p))))return false;
    if(!this.seen){X.set(b.laid.X);this.N.set(b.laid.N)}old=X.slice();hang(b,X,F,S.fn,S.when,this.seen);this.seen=S.turn
@@ -527,7 +587,7 @@ class Tail{
   renew(X,b.F,this.N,old?shifted(X,old):hot);return true
  }
  // На остром заломе лист вывернут, и его нормаль смотрит внутрь: там берётся нормаль целого кузова.
- duck(){const F=this.S.X,N1=this.S.fn,N0=this.S.M.f.N,X=this.X;for(const [v,j,m] of this.b.under){const i=v*3,N=N1[j]*N0[j]+N1[j+1]*N0[j+1]+N1[j+2]*N0[j+2]<.3?N0:N1,d=(X[i]-F[j])*N[j]+(X[i+1]-F[j+1])*N[j+1]+(X[i+2]-F[j+2])*N[j+2]-m;if(d>.004&&d<.6){X[i]-=N[j]*d;X[i+1]-=N[j+1]*d;X[i+2]-=N[j+2]*d}}}
+ duck(under){const F=this.S.X,N1=this.S.fn,N0=this.S.M.f.N,X=this.X;for(const [v,j,m] of under){const i=v*3,N=N1[j]*N0[j]+N1[j+1]*N0[j+1]+N1[j+2]*N0[j+2]<.3?N0:N1,d=(X[i]-F[j])*N[j]+(X[i+1]-F[j+1])*N[j+1]+(X[i+2]-F[j+2])*N[j+2]-m;if(d>.004&&d<.6){X[i]-=N[j]*d;X[i+1]-=N[j+1]*d;X[i+2]-=N[j+2]*d}}}
  reset(){const {b,P}=this;this.at=this.seen=0;this.X.set(b.R);this.free.set(b.R);normals(this.X,b.F,this.N);if(P)b.bits.forEach((q,i)=>P[i].set(q.Q))}
 }
 
@@ -672,7 +732,7 @@ class Look{
   // Крышка мотора может быть сейчас открыта, место её спойлера считается от закрытой.
   const within=(m,top)=>{at.identity();for(let o=m;o!==top;o=o.parent)at.premultiply(o===auto.lid?shut.makeTranslation(o.position.x,o.position.y,o.position.z):o.matrix)},shut=new T.Matrix4();
   root.visible=hood.visible=false;hood.position.copy(auto.hood.position).negate();
-  for(const o of [auto.driver,auto.bay])o?.traverse(m=>skip.add(m));
+  for(const o of [auto.driver,auto.bay,...auto.alive||[]])o?.traverse(m=>skip.add(m));
   body.updateWorldMatrix(true,true);
   body.traverse(m=>{if(!m.isMesh||skip.has(m))return;this.old.push(m);const part=partOf(m,body);if(part)extra.push([m,part]);else ms[m.name]??=m.material});
   const own=m=>{this.own.push(m);return m},{paint}=this,{K}=metal;
@@ -690,11 +750,11 @@ class Look{
   const points=(m,M4)=>{const a=m.geometry.attributes.position,P=[];for(let q=0;q<a.count;q++){v.fromBufferAttribute(a,q).applyMatrix4(M4);P.push(v.x,v.y,v.z)}return P},order=(m,P)=>m.geometry.index?Array.from(m.geometry.index.array):[...Array(P.length/3).keys()];
   function* bondOf(key,make){let b=M.bonds.get(key);if(!b)M.bonds.set(key,b=yield* bond(M,make()));return b}
   for(const [m,part] of extra){
-   const o=PARTS[part]&&{...PARTS[part],...CARS[M.i].parts?.[part]};if(!o)continue;within(m,body);
+   const o={...PARTS[part],...CARS[M.i].parts?.[part]};if(!o.mode&&!o.near)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
    // Мелочи салона и багажника слиты в одну сетку, у каждой точки свой цвет.
-   const P=points(m,at),dye=m.material.vertexColors&&m.geometry.attributes.color,flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),C:dye&&Array.from(dye.array),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
-   tail(keyOf(part+m.name,P),b,/^(cabin|trunk|bay)$/.test(part)&&!m.material.transparent?own(behind(m.material,.04)):m.material,o.panel,part);yield
+   const P=points(m,at),dye=m.material.vertexColors&&m.geometry.attributes.color,flat=m.material.map&&!o.pane&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),U:o.pane?Array.from(m.geometry.attributes.uv.array):null,C:dye&&Array.from(dye.array),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
+   tail(keyOf(part+m.name,P),b,/^(cabin|trunk|bay)$/.test(part)&&!o.room&&!m.material.transparent?own(behind(m.material,.04)):m.material,o.panel,part);yield
   }
   // Мотор, радиатор и балки. То, что ближе к краям, гнётся по общей форме, середина стоит на месте.
   if(kit){
@@ -707,6 +767,8 @@ class Look{
    }
   }
   const shift=()=>({from:[0,0,0],to:[0,0,0],now:[0,0,0]});this.wheels=auto.wheels.map(({mount:o})=>({o,x:o.position.x,z:o.position.z,a:o.rotation.z,...shift()}));this.halos=auto.halos.map(o=>({o,p:o.position.clone(),...shift()}));
+  // То, что живёт само: место считается от кузова, а сдвиг — в осях группы, где оно лежит. У салона с рулём слева она зеркальна.
+  for(const o of auto.alive||[]){within(o.parent,body);this.halos.push({o,p:o.position.clone(),at:o.position.clone().applyMatrix4(at),flip:at.determinant()<0?-1:1,...shift()})}
   this.lean();this.ease(1);squeeze(this);yield* this.rig.dress(M,tail,bondOf);body.add(root);auto.hood.add(hood);if(lid)auto.lid.add(lid);keep??=this.own
  }
  // Где висят сетки панели: капот и крышка мотора открываются, остальное стоит на кузове.
@@ -725,7 +787,7 @@ class Look{
    const s=[0,0,0];for(const f of fields){const {p,dir,speed,depth}=f.h,lvl=speed*3.6>=60?4:speed*3.6>=40?3:0;if(!lvl)continue;const u=f.at(w.x,.45,w.z,O);if(u<=.05&&hyp(p[0]-w.x,p[2]-w.z)>.8)continue;const m=Math.min(.08,depth*Math.max(.12,u)*.5);s[0]+=dir[0]*m;s[1]+=dir[2]*m;s[2]+=(w.x<0?1:-1)*.05*(lvl-2)}
    w.from=[...w.now];w.to=s.map((v,i)=>i<2?clamp(v,-.14,.14):clamp(v,-.17,.17))
   }
-  for(const q of this.halos){const p=q.p.toArray();q.from=[...q.now];q.to=dented({i:c.i,hits:fields.map(f=>f.h)},p).map((v,i)=>v-p[i])}
+  for(const q of this.halos){const p=(q.at||q.p).toArray();q.from=[...q.now];q.to=dented({i:c.i,hits:fields.map(f=>f.h)},p).map((v,i)=>v-p[i]);if(q.flip<0)q.to[0]*=-1}
  }
  ease(k){
   for(const w of [...this.wheels,...this.halos])for(let i=0;i<3;i++)w.now[i]=w.from[i]+(w.to[i]-w.from[i])*k;
@@ -824,7 +886,7 @@ class Look{
 // когда друг ударился в двух шагах, ближе CLOSE метров: остальным хватает запаса, и восемь машин кадра не тормозят.
 const SPARE=4,IDLE=8,HURRY=30,WAIT=24,CLOSE=30,turnOf=L=>L.far&&L.far+(L.c.hits.length?0:1e4);
 function show(auto,c,m=null,kit=null,far=0){
- if(!CARS[c.i]||!auto.lamp||!sourceOf(c.i))return;let L=looks.get(auto);
+ if(!CARS[c.i]||!auto.tail||!sourceOf(c.i))return;let L=looks.get(auto);
  if(L&&(L.c!==c||L.kit!==kit)){L.release();L=null}
  if(!L){looks.set(auto,L=new Look(auto,c,kit));
   // Мятую машину перекрасили или сменили обвес: металл готов, новая копия нужна сразу. Друг подождёт.
@@ -867,9 +929,9 @@ function bonnet(auto,holder){
 function duck(auto){const L=looks.get(auto);return L?.shown?L.squeezed:null}
 function squeeze(L){
  const {auto}=L,man=auto.driver.children[0];
- const p=auto.driver.position,{X,M:{f:{R}}}=L.metal.S,k=Math.sign(p.x)||1;let low=0,side=0;
- for(let i=0;i<R.length;i+=3){if(Math.abs(R[i+2]-p.z)>.24)continue;if(R[i+1]>1.2){if(Math.abs(R[i]-p.x)<.24)low=Math.max(low,R[i+1]-X[i+1])}else if(R[i]*k>.6&&R[i+1]>.6&&R[i+1]<1)side=Math.max(side,(R[i]-X[i])*k)}
- low=clamp(low-.02,0,.4);const sit=Math.min(low,.1);side=clamp(side-.1,0,.16);const g=L.squeezed=low||side?{k,side,sit,a:Math.acos(1-Math.min(.25,low-sit)/.8)}:null;
+ const p=auto.seat||auto.driver.position,{X,M:{f:{R}}}=L.metal.S,k=Math.sign(p.x)||1,top=CARS[L.c.i].head??1.2;let low=0,side=0;
+ for(let i=0;i<R.length;i+=3){if(Math.abs(R[i+2]-p.z)>.24)continue;if(R[i+1]>top){if(Math.abs(R[i]-p.x)<.24)low=Math.max(low,R[i+1]-X[i+1])}else if(R[i]*k>.6&&R[i+1]>.6&&R[i+1]<1)side=Math.max(side,(R[i]-X[i])*k)}
+ low=clamp(low-.02,0,.4);const sit=Math.min(low,.1);side=clamp(side-.1,0,.16);const g=L.squeezed=low||side?{k,side,sit,low,a:Math.acos(1-Math.min(.25,low-sit)/.8)}:null;
  if(!man)return;if(!g){man.position.set(0,0,0);man.rotation.set(0,0,0);return}
  man.rotation.set(-g.a*.55,0,g.a*.8*k);const hip=new T.Vector3(0,.72,0);man.position.copy(hip).sub(hip.clone().applyEuler(man.rotation)).add(hip.set(-k*side,-sit,0))
 }
