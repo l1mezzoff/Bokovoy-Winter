@@ -5626,7 +5626,7 @@ const freight07={body:freight10};
 // FAR26 — дальше этого вмятин друга не разглядеть, м.
 const FAR26=180;
 function dents03(dt,now){
- if(!big73()){const o=mine73(),c=saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
+ if(!big73()){const o=mine73(),c=saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&(projectKit?.parent===o.root||projectKit?.parent===o.body)?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
  const parked=stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
  for(const p of guests.values()){

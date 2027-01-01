@@ -6,11 +6,14 @@ const need=createRequire(import.meta.url),D=need('../Bokovoy/dents.js'),C=need('
 const ok=(name,pass,info='')=>{if(!pass)bad++;console.log((pass?'  да  ':'  НЕТ ')+name.padEnd(56)+(info?' '+info:''))},cm=v=>Math.round(v*100);
 
 const data=(file,name)=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/'+file,import.meta.url),'utf8')+';'+name),bytes=s=>new Uint8Array(Buffer.from(s,'base64')).buffer,sedan=i=>{const p=data('sedans-data.js','sedanPacks')[i];return{rows:p.rows,bytes:bytes(p.data)}};
+// Сетка McLaren лежит в самой игре, второй строкой.
+const data720=()=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/game.js',import.meta.url),'utf8').split('\n').find(l=>l.startsWith('const mclarenPack='))+';mclarenPack');
 // till — докуда от носа доходит вмятина от дерева на 55, если не до −0,6 м. sheets — сколько у кузова листов, roll — на каких скоростях боком на вал машина переворачивается, doors — середины дверей вдоль борта.
 const CARS={
  0:{name:'Mark II',source:()=>sedan(0),sheets:14,doors:[-.3,.7],roll:[80,110,130],at:{nose:-2.25,tail:2.51,roof:1.33,side:-.89},kit:8},
  3:{name:'ВАЗ-2107',source:()=>sedan(3),sheets:13,doors:[-.22,.68],roll:[80,95,110],at:{nose:-1.86,tail:2.26,roof:1.37,side:-.83},kit:8,till:-.21},
- 4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7}
+ 4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7},
+ 5:{name:'McLaren 720S',source:()=>D.packed(data720(),D.cars[5].panel),sheets:11,doors:[-.2,.9],roll:[130,145,160],at:{nose:-2.27,tail:2.26,roof:1.16,side:-.93},kit:0}
 },spoilt={},only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number),picked=Object.keys(CARS).map(Number).filter(i=>!only.length||only.includes(i));
 if(!only.length)ok('проверены все легковые, которые мнутся',String(Object.keys(D.cars).filter(i=>i<I.TRUCK))===String(Object.keys(CARS)),Object.values(CARS).map(o=>o.name).join(', '));
 for(const i of picked){
@@ -40,7 +43,20 @@ for(const i of picked){
  {
   const a=D.metal(M),b=D.metal(M);D.finish(a.hit(list(tree(0,60)).hits));const was=a.S.X.slice();ok('две одинаковые машины мнутся независимо',same(b.S.X,R)&&!same(a.S.X,R));D.finish(b.hit(list(door(front,60)).hits));ok('вторая первую не трогает',same(a.S.X,was)&&gap(a.S.X,b.S.X).top>.2)
  }
- {
+ // Углепластик: складок нет, есть осколки, а капсула салона со стёклами и крышей стоит. Сдвиг капсулы — по всему, что в ней нарисовано.
+ const tub=C.SHELL[i].carbon,frame=hits=>{
+  const m=metal(hits);let top=0,n=0;
+  for(const b of [...M.small,...M.trim]){const t=m.tail(b.key,b,false);t.update(m.fields);for(let v=0;v<b.n;v++){const p=[0,1,2].map(e=>b.R[v*3+e]);if(!tub.cell.some(([c,half])=>p.every((x,e)=>Math.abs(x-c[e])<half[e]-.02)))continue;n++;top=Math.max(top,Math.hypot(...p.map((x,e)=>t.X[v*3+e]-x)))}}
+  return{top,n}
+ };
+ if(tub){
+  const blows={'крыша':[roof(38),roof(90)],'нос':[tree(.2,110),wall(110)],'дверь':[door(front,90),{...door(front,110),kind:'wall',r:.8}],'корма':[{p:[0,.5,off+hl],dir:[0,0,-1],kind:'wall',r:2,speed:30}]},l=Object.entries(blows).map(([n,h])=>[n,frame(list(...h).hits)]);
+  ok('крыша, стойки и салон держат форму',l.every(([,r])=>r.n>3000&&r.top<.005),l.map(([n,r])=>n+' '+(r.top*1e3).toFixed(1)).join(', ')+' мм, точек '+l[0][1].n);
+  const E=M.f.E,at=new Map();for(let v=0;v<R.length/3;v++){const k=[0,1,2].map(e=>Math.round(R[v*3+e]*2e4)).join();at.has(k)?at.get(k).push(v):at.set(k,[v])}const twins=[...at.values()].filter(l=>l.length>1);
+  const r=Object.entries(blows).filter(([n])=>n!=='крыша').map(([name,h])=>{const {X}=shape(...h).S,far=(a,b)=>Math.hypot(X[a*3]-X[b*3],X[a*3+1]-X[b*3+1],X[a*3+2]-X[b*3+2]);let bent=0,dust=0;for(let e=0;e<E.n;e++){const l=far(E.id[e*2],E.id[e*2+1]);if(l<1e-6)dust++;else bent=Math.max(bent,Math.abs(l-E.len[e]))}return{name,bent,dust:dust/E.n,gaps:twins.filter(([a,b])=>far(a,b)>.005).length/twins.length}});
+  ok('осколки не гнутся: ни одной складки',r.every(q=>q.bent<.001),r.map(q=>q.name+' '+(q.bent*1e3).toFixed(2)).join(', ')+' мм');
+  ok('лист расходится по трещинам, часть крошится',r.every(q=>q.gaps>.03&&q.dust>.002&&q.dust<.25),r.map(q=>q.name+': разошлось '+(q.gaps*100).toFixed(0)+' %, раскрошилось '+(q.dust*100).toFixed(1)+' %').join('; '))
+ }else{
   const X=shape(roof(38)).S.X;let low=0,door=0;for(let i=0;i<R.length;i+=3){if(R[i+1]>high-.12&&Math.abs(R[i]-.35)<.25&&Math.abs(R[i+2]-.1)<.3)low=Math.max(low,R[i+1]-X[i+1]);if(R[i+1]<.8)door=Math.max(door,Math.abs(R[i+1]-X[i+1]))}
   ok('крыша проседает, двери ниже стекла стоят',low>.12&&door<.02,cm(low)+' см');
  }
@@ -50,9 +66,11 @@ for(const i of picked){
   const roll=kmh=>{
    const c=C.car(i),m=C.motion(),w=C.world({height:val}),V=kmh/3.6,b=1.4,a={x:3,z:0,yaw:b-.7,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};let up=1,low=0;
    for(let t=0;t<8;t+=DT){C.move(c,m,a,DT,w);if(m.run)up=Math.min(up,m.pose.up);else for(const k of ['v','side','spin'])a[k]*=Math.exp(-DT*.35)}
+   if(tub)return{up,low:frame(c.hits).top,hits:c.hits.length};
    const X=metal(c.hits).S.X;for(let i=0;i<R.length;i+=3)if(R[i+1]>high-.12)low=Math.max(low,R[i+1]-X[i+1]);return{up,low}
   },l=speeds.map(roll);
-  ok('после переворота крыша просела',l.every(r=>r.up<-.8&&r.low>.1&&r.low<.45),l.map(r=>cm(r.low)).join(', ')+' см на '+speeds.join(', ')+' км/ч')
+  if(tub)ok('после переворота крыша и стойки те же',l.every(r=>r.up<-.8&&r.hits>1&&r.low<.005),l.map(r=>(r.low*1e3).toFixed(1)).join(', ')+' мм, ударов '+l.map(r=>r.hits).join(', ')+' на '+speeds.join(', ')+' км/ч');
+  else ok('после переворота крыша просела',l.every(r=>r.up<-.8&&r.low>.1&&r.low<.45),l.map(r=>cm(r.low)).join(', ')+' см на '+speeds.join(', ')+' км/ч')
  }
  {
   // Глубина у расчёта и у вида одна, счёт от металла: повторный удар мнёт дальше у обоих. Габарит в расчёте прямой, а кузов скруглён, отсюда допуск.
@@ -160,9 +178,9 @@ await withGame({w:960,h:540},async game=>{
   // Крышка мотора висит на своей оси, поэтому копия ищется по всему кузову.
   const parts=()=>{const n={};auto.body.traverse(m=>{if(!m.isMesh||!m.userData.common)return;if(['kitF','kitR','sillL','sillR','wing','plateF','plateR','fins'].includes(m.name))n[m.name]=1});return n};
   blow(c,{speed:16});blow(c,{speed:12,kind:'wall',r:.9,p:[.2,.5,spot.tail],dir:[0,0,-1]});await tick(60);const on=copy(auto),color=()=>{let v;copy(auto)?.traverse(m=>{if(m.name==='paint')v=m.material.color.getHexString()});return v},blue=color(),wheels=auto.wheels.every(w=>{let n=0;w.mount.traverseVisible(m=>{if(m.isMesh)n++});return n>0}),X=skin(auto).length,names=Object.keys(parts());
-  const shape=skin(auto);let hidden=true;auto.body.traverseVisible(m=>{if(m.isMesh&&!m.userData.common){for(let p=m;p;p=p.parent)if(p===auto.driver||p===auto.bay)return;hidden=false}});
+  const shape=skin(auto);let hidden=true;auto.body.traverseVisible(m=>{if(m.isMesh&&!m.userData.common){for(let p=m;p;p=p.parent)if(p===auto.driver||p===auto.bay||auto.jacks?.includes(p))return;hidden=false}});
   cfg().color='#a01818';rebuild();await tick(1);const now=skin(auto),same=now.length===shape.length&&now.every((v,i)=>v===shape[i]);const shown=!!copy(auto),red=color();
-  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-(save.index===flatSix?.024:sedanFit[save.index].sit)+.024)<1e-9,same,shown,hidden}
+  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-(sedanFit[save.index]?.sit??.024)+.024)<1e-9,same,shown,hidden}
  },String(ready),String(tick),{limit:90});
  ok('обвес, спойлер и номера на месте',tuned.on&&tuned.names.length===kit,tuned.names.join(', '));ok('диски и низкая посадка те же',tuned.wheels&&tuned.low);ok('двойных деталей нет',tuned.hidden);
  ok('цвет тот же',tuned.blue==='1c5fb0',tuned.blue);ok('перекрасили — вмятина та же, цвет новый',tuned.shown&&tuned.same&&tuned.red==='a01818',tuned.red);
@@ -172,7 +190,9 @@ await withGame({w:960,h:540},async game=>{
   tick=eval(tick);const c=carDamage();whole(c);await tick(3);view=0;const was=man13.position.y;blow(c,{kind:'ground',r:.45,p:[.35,spot.roof,.1],dir:[0,-1,0],speed:9});await tick(40);const X=skin(auto);let hole=0;const head=man13.position.y;
   const bent=!!dents.duck(auto);whole(c);blow(c,{speed:17});await tick(40);view=1;await tick(3);const hood=cockpitBonnet.children.some(g=>g.visible&&g!==nose05&&g!==nose911);whole(c);await tick(4);const own=save.index===flatSix?nose911:nose05,old=own.visible&&!cockpitBonnet.children.some(g=>g.visible&&g!==own);view=0;return{bent,down:was-head,hood,old}
  },String(tick));
- ok('под смятой крышей водитель пригибается',roof.bent&&roof.down>.03,cm(roof.down)+' см');ok('из-за руля виден мятый капот, после ремонта обычный',roof.hood&&roof.old);
+ // Капсула из углепластика не проседает, поэтому и пригибаться не от чего.
+ if(C.SHELL[i].carbon)ok('крыша цела, водитель сидит как сидел',!roof.bent&&Math.abs(roof.down)<.01,cm(roof.down)+' см');
+ else ok('под смятой крышей водитель пригибается',roof.bent&&roof.down>.03,cm(roof.down)+' см');ok('из-за руля виден мятый капот, после ремонта обычный',roof.hood&&roof.old);
  const two=await game.run(async tick=>{
   tick=eval(tick);const b=car(save.index,{...cfg(),color:'#2a7a3c'}),d=carCrash.car(save.index),c=carDamage(),own=dents03;b.root.position.set(state.x-3,0,state.z);dents03=(...a)=>{dents.show(b,d);own(...a)};const from=performance.now();while(!dents.ready(b)&&performance.now()-from<30000)await tick(1);
   const a0=skin(auto),b0=skin(b),top=(p,q)=>{let t=0;for(let i=0;i<p.length;i++)t=Math.max(t,Math.abs(p[i]-q[i]));return t};

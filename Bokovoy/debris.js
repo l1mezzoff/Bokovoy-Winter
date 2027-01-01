@@ -40,9 +40,10 @@ const MOST=40,CROWD=64,LIFE=300;
 
 // ---------- Данные ----------
 // e — отскок, sink — насколько продавливает рыхлый снег, 0…1, air — доля габарита, которую ловит воздух.
+// up — насколько выше лежит, м. Снег на экране на 5 см выше ground07(): толстой детали это незаметно, а плоский осколок пропал бы в нём.
 const KINDS={
  bumper:{e:.24,sink:.55,air:.55},hood:{e:.16,sink:.4,air:.85},lid:{e:.16,sink:.45,air:.8},wing:{e:.18,sink:.5,air:.7},door:{e:.14,sink:.7,air:.7},mirror:{e:.3,sink:.6,air:.7},
- grille:{e:.3,sink:.35,air:.35},plate:{e:.2,sink:.2,air:.9},spoiler:{e:.25,sink:.5,air:.6},sill:{e:.25,sink:.5,air:.6},wheel:{e:.42,sink:.7,air:.8}
+ grille:{e:.3,sink:.35,air:.35},plate:{e:.2,sink:.2,air:.9},spoiler:{e:.25,sink:.5,air:.6},sill:{e:.25,sink:.5,air:.6},wheel:{e:.42,sink:.7,air:.8},shard:{e:.22,sink:0,air:.9,up:.055}
 };
 const kindOf=part=>KINDS[part.replace(/(FL|FR|RL|RR|F|R|L)$/,'')]||KINDS.spoiler;
 // FAT — зазор вокруг частых точек: между ними лист тоже не заходит в ствол. STEP — путь за один шаг. OUT — как быстро рождённая
@@ -347,7 +348,7 @@ function world(env={}){
    const spin=Math.exp(-.35*h);w[0]*=spin;w[1]*=spin;w[2]*=spin;
    // Что трогает деталь сейчас.
    cn=bn=0;nip.fill(0);const {r}=o;let wet=0,base=0;L=around(o);const G=ground(o);
-   if(p[1]-o.reach<G.top+.02){const r=soles(o),n=Math.min(o.few,r.length);for(let i=0;i<n;i+=3){floor(G,p[0]+r[i],p[2]+r[i+2]);const y=p[1]+r[i+1],d=S.h-S.s*K.sink-y;if(y<S.h)wet++;if(d>-.004){const l=1/Math.sqrt(1+S.gx*S.gx+S.gz*S.gz);N[0]=-S.gx*l;N[1]=l;N[2]=-S.gz*l;put(r[i],r[i+1],r[i+2],d*l+.004)}}
+   if(p[1]-o.reach<G.top+.02){const r=soles(o),n=Math.min(o.few,r.length);for(let i=0;i<n;i+=3){floor(G,p[0]+r[i],p[2]+r[i+2]);const y=p[1]+r[i+1],d=S.h-S.s*K.sink+(K.up||0)-y;if(y<S.h)wet++;if(d>-.004){const l=1/Math.sqrt(1+S.gx*S.gx+S.gz*S.gz);N[0]=-S.gx*l;N[1]=l;N[2]=-S.gz*l;put(r[i],r[i+1],r[i+2],d*l+.004)}}
     if(bn){still();meet(o,5,K.e*.6,.42,still);base=cn}}
    for(const H of near){for(let i=0;i<r.length;i+=3){const d=hull(H,p[0]+r[i],p[1]+r[i+1],p[2]+r[i+2],left+h,LIFT)-(o.car===H.key?al[i/3]:0);if(d>0)put(r[i],r[i+1],r[i+2],d)}
     if(bn){for(let e=0;e<3;e++)nip[e]=B[3+e];meet(o,4,K.e,.35,(x,y,z)=>ride(H,p[0]+x,p[1]+y,p[2]+z));o.on=H.key;touched|=2}}
@@ -360,7 +361,7 @@ function world(env={}){
    let l=hyp(...v);if(l>45)for(let e=0;e<3;e++)v[e]*=45/l;l=hyp(...w);if(l>30)for(let e=0;e<3;e++)w[e]*=30/l;
    p[0]+=v[0]*h;p[1]+=v[1]*h;p[2]+=v[2]*h;tumble(o,h);
    // Теперь место: земля, машина, последним — твёрдое.
-   if(p[1]-o.reach<G.top+.02)for(let it=0;it<3;it++){const r=soles(o),n=Math.min(o.few,r.length);let top=.003,k=-1,nx=0,ny=1,nz=0;for(let i=0;i<n;i+=3){floor(G,p[0]+r[i],p[2]+r[i+2]);const l=1/Math.sqrt(1+S.gx*S.gx+S.gz*S.gz),d=(S.h-S.s*K.sink-p[1]-r[i+1])*l;if(d>top){top=d;k=i;nx=-S.gx*l;ny=l;nz=-S.gz*l}}if(k<0)break;nudge(o,r[k],r[k+1],r[k+2],nx,ny,nz,(top-.002)*.7)}
+   if(p[1]-o.reach<G.top+.02)for(let it=0;it<3;it++){const r=soles(o),n=Math.min(o.few,r.length);let top=.003,k=-1,nx=0,ny=1,nz=0;for(let i=0;i<n;i+=3){floor(G,p[0]+r[i],p[2]+r[i+2]);const l=1/Math.sqrt(1+S.gx*S.gx+S.gz*S.gz),d=(S.h-S.s*K.sink+(K.up||0)-p[1]-r[i+1])*l;if(d>top){top=d;k=i;nx=-S.gx*l;ny=l;nz=-S.gz*l}}if(k<0)break;nudge(o,r[k],r[k+1],r[k+2],nx,ny,nz,(top-.002)*.7)}
    for(const H of near){if(o.car===H.key)for(let i=0;i<al.length;i++)if(al[i]>0)al[i]=Math.max(0,al[i]-OUT*h);
     let room=.05;for(let it=0;it<3&&room>0;it++){let top=.004,k=-1,nx=0,ny=0,nz=0;for(let i=0;i<r.length;i+=3){const d=hull(H,p[0]+r[i],p[1]+r[i+1],p[2]+r[i+2],left,LIFT)-(o.car===H.key?al[i/3]:0);if(d>top){top=d;k=i;nx=N[0];ny=N[1];nz=N[2]}}if(k<0)break;const d=Math.min(room,top-.002);room-=d;nudge(o,r[k],r[k+1],r[k+2],nx,ny,nz,d)}}
    if(L.length)clear(o,L)
@@ -396,7 +397,7 @@ function world(env={}){
    if(hard)for(const b of L){const d=within(b,p[0],p[1],p[2],.008,p[0]-v[0],p[2]-v[2]);if(d<=0)continue;for(let e=0;e<3;e++)p[e]+=N[e]*d;const V=v[0]*N[0]+v[1]*N[1]+v[2]*N[2];if(V<0)for(let e=0;e<3;e++)v[e]=(v[e]-N[e]*V*1.25)*.7;if(N[1]===1&&hyp(...v)<.4){o.on=false;return}}
    o.al=Math.max(0,o.al-2*h)
   }
-  const y=env.height(p[0],p[2])+.004;if(p[1]<y){p[1]=y;if(v[1]<-1.4&&o.id%2){v[1]*=-.22;v[0]*=.5;v[2]*=.5}else o.on=false;return}
+  const y=env.height(p[0],p[2])+(o.up||.004);if(p[1]<y){p[1]=y;if(v[1]<-1.4&&o.id%2){v[1]*=-.22;v[0]*=.5;v[2]*=.5}else o.on=false;return}
   // Улёгся на машину: дальше едет с ней и считается, только когда она сдвинется.
   if(held&&o.age>.4&&hyp(v[0]-U[0],v[1]-U[1],v[2]-U[2])<.15&&!held.moved){o.on=false;o.lie=held.key}else if(o.age>20){o.on=false;o.lie=held&&held.key}
  }
@@ -515,7 +516,7 @@ function shatter(kind,e,body){
  const m=models()[0],[n,wide]=SIZE[kind],set=TINT[kind],R=Math.random,v=flat(e.v,body),side=Math.abs(e.p[0])>.6&&kind==='glass';
  for(let i=0;i<n;i++){
   const id=slot++%CHIPS,s=.6+R()*(kind==='glass'?.8:1.5),a=R()*6.283,u=R()*1.5;v3.set(e.p[0]+(R()-.5)*wide*(side?.3:kind==='glass'?2.4:1.6),e.p[1]+(R()-.5)*wide*(side?.8:.5),e.p[2]+(R()-.5)*wide*(side?2:.8)).applyMatrix4(body);
-  W.chip({id,p:v3.toArray(),v:[v[0]*(.6+R()*.7)+Math.cos(a)*u,v[1]+(.1+R())*1.3,v[2]*(.6+R()*.7)+Math.sin(a)*u],q:[R(),R(),R(),1],w:[R()-.5,R()-.5,R()-.5].map(x=>x*30),s:kind==='carbon'?[s*(1+R()*2.2),s*.14,s*(.6+R())]:[s,s*(kind==='glass'?1:.35),s]});m.setColorAt(id,tone.set(set[i%set.length]))
+  W.chip({id,up:kind==='carbon'&&KINDS.shard.up,p:v3.toArray(),v:[v[0]*(.6+R()*.7)+Math.cos(a)*u,v[1]+(.1+R())*1.3,v[2]*(.6+R()*.7)+Math.sin(a)*u],q:[R(),R(),R(),1],w:[R()-.5,R()-.5,R()-.5].map(x=>x*30),s:kind==='carbon'?[s*(1+R()*2.2),s*.14,s*(.6+R())]:[s,s*(kind==='glass'?1:.35),s]});m.setColorAt(id,tone.set(set[i%set.length]))
  }
  m.instanceColor.needsUpdate=true
 }

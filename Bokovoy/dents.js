@@ -899,9 +899,10 @@ class Look{
   }
   // Мотор, радиатор и балки. То, что ближе к краям, гнётся по общей форме, середина стоит на месте.
   if(kit){
-   const soft=new Map(),low=auto.sit?.body??body.position.y,kits=[],tail1=carCrash.rearEngine(this.c.i)?1:1.8;kit.updateWorldMatrix(true,true);kit.traverse(m=>{if(m.isMesh)kits.push(m)});
+   // У McLaren начинка висит на самом кузове, у остальных стоит рядом с ним.
+   const soft=new Map(),top=kit.parent===body?body:auto.root,low=top===body?0:auto.sit?.body??body.position.y,kits=[],tail1=carCrash.rearEngine(this.c.i)?1:1.8;kit.updateWorldMatrix(true,true);kit.traverse(m=>{if(m.isMesh)kits.push(m)});
    for(const m of kits){
-    within(m,auto.root);at.elements[13]-=low;const P=points(m,at),ix=order(m,P),sets=[[],[],[]];yield;
+    within(m,top);at.elements[13]-=low;const P=points(m,at),ix=order(m,P),sets=[[],[],[]];yield;
     for(let q=0;q<ix.length;q+=3){const a=P[ix[q]*3+2],b=P[ix[q+1]*3+2],c=P[ix[q+2]*3+2];sets[Math.min(a,b,c)<-1?0:Math.max(a,b,c)>tail1?1:2].push(ix[q],ix[q+1],ix[q+2])}
     if(!sets[0].length&&!sets[1].length)continue;this.old.push(m);if(!soft.has(m.material))soft.set(m.material,m.material.transparent?m.material:own(behind(m.material,.045,true)));
     for(const [j,F] of sets.entries()){if(!F.length)continue;const q=compact(P,F),key=keyOf('inner'+j,q.P);yield;tail(key,yield* bondOf(key,()=>({...q,mode:j>1?'still':'field',cut:.15})),soft.get(m.material),-1,'inner');yield}
@@ -967,7 +968,9 @@ class Look{
  step(dt){
   this.paint?.color.copy(this.auto.paint.color);this.flowing(dt);
   // Деталь отрывается, когда металл под ней уже дошёл до своего места.
-  if(this.shown&&!this.busy&&!this.job&&this.metal.done.length===this.c.hits.length)this.rig.step(dt,this.flow.on?this.flow.k:1)
+  if(this.shown&&!this.busy&&!this.job&&this.metal.done.length===this.c.hits.length)this.rig.step(dt,this.flow.on?this.flow.k:1);
+  // Сломанное антикрыло на своих стойках больше не стоит.
+  if(this.wing)for(const m of this.auto.jacks||[])m.visible=!this.shown||!this.rig.off('spoiler')
  }
  flowing(dt){
   const w=this.flow;if(!w.on)return;w.t+=dt;const {h,s0,D}=w.f,p=this.m?pressed(this.m,h):undefined;let over=0;
@@ -1025,7 +1028,7 @@ class Look{
  release(){
   // У начатого удара металл уже не тот, что в списке: в следующий раз его считают заново.
   if(this.busy)metals.delete(this.c);this.job=null;looks.delete(this.auto);if(!keep.includes(this.own))for(const m of this.own)m.dispose();if(!this.root)return;
-  this.show(false);this.rig.release();if(this.wheels){for(const w of [...this.wheels,...this.halos])w.from=w.to=[0,0,0];this.ease(1)}this.cabin?.removeFromParent();
+  this.show(false);this.rig.release();for(const m of this.auto.jacks||[])m.visible=true;if(this.wheels){for(const w of [...this.wheels,...this.halos])w.from=w.to=[0,0,0];this.ease(1)}this.cabin?.removeFromParent();
   // Общие массивы остаются в видеокарте. Первый набор материалов тоже: пока он жив, шейдеры не собираются заново.
   for(const {geometry:g,userData:{common}} of this.meshes){g.index=null;for(const k of common)g.deleteAttribute(k);g.dispose()}
   this.root.removeFromParent();this.hood.removeFromParent();this.lid?.removeFromParent();this.wing?.removeFromParent()

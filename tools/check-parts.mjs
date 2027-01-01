@@ -166,11 +166,18 @@ const GAME={
   steps:[['передний бампер','bumperF','дерево в середину',[18,30,70],[[-.8,.8],[.2,.56],[-3,-1.85]]],['задний бампер','bumperR','дерево сзади',[18,40,80],[[-.8,.8],[.3,.6],[1.9,3]]],['передняя крышка','hood','дерево в середину',[25,55,110],[[-.42,.42],[.6,1.1],[-1.7,-1]]],
   ['крышка мотора','lid','дерево сзади',[25,50,110],[[-.4,.4],[.76,1],[1.62,2]]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60],[[-1.1,-.88],[.8,1.1],[-.7,-.2]]],['правое крыло','wingR','дерево в правый угол',[30,50,80],[[.7,.92],[.7,.9],[-1.45,-.9]]],['левая дверь','doorFL','дерево в левую дверь',[25,60,120],[[-.9,-.72],[.4,.8],[-.6,.35]]]],
   see:{nose:[1.85,[.38,.47,.55]],deck:[1.25,[-1.5,-1.3,-1.1]],wing:[1.15,[.6,.68],[-1.5,-1.3,-1.05]],tail:[2.9,[.4,.48,.6]]},
-  open:[['под передней крышкой багажник','hood',[-.24,-1.4],'trunk'],['под задней крышкой мотор','lid',[0,1.62],'inner']]}
+  open:[['под передней крышкой багажник','hood',[-.24,-1.4],'trunk'],['под задней крышкой мотор','lid',[0,1.62],'inner']]},
+ 5:{name:'McLaren 720S',panes:[7,13,9,10],hits:{'дерево в середину':on(TREE,[0,.5,-2.27],[0,0,1]),'дерево в левый угол':on(TREE,[-.68,.5,-2.1],[0,0,1]),'дерево в правый угол':on(TREE,[.68,.5,-2.1],[0,0,1]),'стена спереди':on(WALL,[0,.5,-2.27],[0,0,1]),
+   'дерево сзади':on(TREE,[.1,.5,2.26],[0,0,-1]),'стена сзади':on(WALL,[0,.5,2.26],[0,0,-1]),'дерево в левую дверь':on(TREE,[-.97,.5,-.05],[1,0,0]),'крыша о снег':on({kind:'snow',r:.45},[-.35,1.16,.1],[0,-1,0]),'крыша над пассажиром':on({kind:'snow',r:.45},[.35,1.16,.1],[0,-1,0])},eyes:[.31,.19,.50,.44],
+  steps:[['передний бампер','bumperF','дерево в середину',[18,32,70],[[-.73,.73],[.14,.37],[-2.3,-1.75]]],['задний бампер','bumperR','дерево сзади',[18,36,80],[[-.8,.8],[.2,.7],[1.9,3]]],['капот','hood','дерево в середину',[30,55,110],[[-.29,.29],[.51,.78],[-2.13,-1.39]]],
+  ['крышка мотора','lid','дерево сзади',[45,65,110],[[-.383,.383],[.91,1.05],[1.07,1.31]],'satin'],['антикрыло','spoiler','дерево сзади',[20,35,80],[[-.84,.84],[.87,.92],[2.1,2.25]]],['левое зеркало','mirrorL','дерево в левую дверь',[35,55,80],[[-1.2,-.95],[.7,1.1],[-.95,-.45]],''],
+  ['правое крыло','wingR','дерево в правый угол',[30,50,80],[[.63,.96],[.74,.81],[-1.62,-.9]]],['левая дверь','doorFL','дерево в левую дверь',[30,70,120],[[-.89,-.69],[.34,.78],[-.66,.09]]]],
+  see:{nose:[1.8,[.38,.47,.55]],deck:[1.35,[-1.7,-1.5,-1.3]],wing:[1.1,[.55,.65],[-1.5,-1.25,-.95]],tail:[2.8,[.4,.48,.6]]},
+  open:[['под капотом багажник','hood',[0,-1.6],'trunk'],['под крышкой мотор','lid',[-.2,.5],'inner']]}
 },only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number);
 if(!only.length)ok('в окне проверены все готовые легковые',C.PARTS.every((o,i)=>!o||i>7||GAME[i]),Object.values(GAME).map(o=>o.name).join(', '));
 for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includes(i)))await withGame({w:960,h:540,life:420},async game=>{
- const {name:title,hits:T,steps,see,eyes,open=[],deep=-.05}=GAME[i];console.log('\n=== '+title+' ===');
+ const {name:title,hits:T,steps,see,eyes,open=[],deep=-.05,panes:windows=[7,8,9,10]}=GAME[i];console.log('\n=== '+title+' ===');
  // Пока игра готовит детали, в кадр не должно попасть то, чей шейдер ещё собирается: такой кадр стоит полсекунды.
  const soon=await game.run(i=>new Promise(done=>{const R=ren.render,from=performance.now();let early=0,seen=0;save.index=i;rebuild();ren.render=function(s,...a){if(s===scene)scene.traverseVisible(o=>{if(o.name!=='chips')return;seen++;if(!ren.properties.get(o.material).programs?.size||!shaders03.ready(o.material))early++});return R.call(this,s,...a)};
   const f=()=>{if((!dents.ready(auto)||!seen)&&performance.now()-from<60000)return requestAnimationFrame(f);ren.render=R;done({early,seen})};f()}),i,{limit:90});
@@ -223,14 +230,14 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  }
 
  console.log('\nСтёкла и водитель');
- const glass=await game.run(async(door,roof,rear,front,tick)=>{
+ const glass=await game.run(async(door,roof,rear,front,tick,windows)=>{
   tick=eval(tick);const panes=(p,lo,hi)=>tris((m,v)=>!v?m.name==='glass'&&m.userData.panel===p:true),man=()=>{let on=0;auto.driver.traverseVisible(m=>{if(m.isMesh)on++});return on+(man13.visible&&man13.parent?1:0)};
   // Царапина далеко в стороне: машина цела, но на экране уже та её копия, которая бьётся.
   const touch=()=>carDamage().hits.push({p:[60,0,60],dir:[0,0,1],speed:1,kind:'wall',r:.5,seed:1,depth:0,from:0});
-  whole();await tick(3);touch();await tick(5);const all=[7,8,9,10].map(p=>panes(p));blow(door,40);await tick(60);const side=[7,8,9,10].map(p=>panes(p));whole();await tick(3);blow(rear,70);await tick(60);const back=[7,8,9,10].map(p=>panes(p));
-  whole();await tick(3);touch();await tick(5);const a=photo([0,1.7,-3.4],[0,1.05,0]);const b=photo([0,1.7,-3.4],[0,1.05,0]);const d0=man();blow(roof,35);blow(front,100);await tick(60);const top=[7,8,9,10].map(p=>panes(p)),web=photo([0,1.7,-3.4],[0,1.05,0]);const d1=man();
+  whole();await tick(3);touch();await tick(5);const all=windows.map(p=>panes(p));blow(door,40);await tick(60);const side=windows.map(p=>panes(p));whole();await tick(3);blow(rear,70);await tick(60);const back=windows.map(p=>panes(p));
+  whole();await tick(3);touch();await tick(5);const a=photo([0,1.7,-3.4],[0,1.05,0]);const b=photo([0,1.7,-3.4],[0,1.05,0]);const d0=man();blow(roof,35);blow(front,100);await tick(60);const top=windows.map(p=>panes(p)),web=photo([0,1.7,-3.4],[0,1.05,0]);const d1=man();
   return{all,side,back,top,noise:differ(a,b),web:differ(a,web,[.35,.3,.65,.6]),d0,d1}
- },at('дерево в левую дверь'),{...at('крыша о снег')},at('дерево сзади'),at('дерево в середину'),String(tick));
+ },at('дерево в левую дверь'),{...at('крыша о снег')},at('дерево сзади'),at('дерево в середину'),String(tick),windows);
  ok('в дверь: высыпалось её окно, остальные целы',glass.side[2]>0&&glass.side[2]<glass.all[2]*.8&&[0,1,3].every(i=>glass.side[i]===glass.all[i]),glass.side.join(' ')+' из '+glass.all.join(' '));
  ok('сзади: заднего нет, боковые целы',glass.back[1]===0&&[0,2,3].every(i=>glass.back[i]===glass.all[i]));ok('лобовое всегда на месте и в трещинах',glass.top[0]===glass.all[0]&&glass.web>2,'изменилось '+glass.web.toFixed(1)+' % вида спереди');
  ok('водитель остаётся в машине',glass.d0>0&&glass.d1===glass.d0);
@@ -250,8 +257,10 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
   const tail=()=>{const v=air.ground.tail.value;return v};whole();await tick(5);out.tail=tail();blow(rear,60);await tick(50);out.dark=tail();camera=old;mskHour=()=>12;auto.headlights=false;whole();await tick(60);return out
  },at('дерево в левый угол'),at('стена спереди'),at('стена сзади'),String(tick),{limit:120});
  const lit=k=>night[k].light[0]+night[k].light[1]-night.none.light[0]-night.none.light[1];
- ok('одна разбита: светит другая',night.one.halos[0]===0&&night.one.halos[1]>.5&&lit('one')<lit('both')*.85&&lit('one')>lit('both')*.2,'свет на снегу '+(lit('one')/lit('both')*100).toFixed(0)+' % от целых');
- ok('обе разбиты: одна ещё немного светит',night.last.halos.filter(v=>v>0).length===1&&lit('last')>lit('both')*.04&&lit('last')<lit('one'),(lit('last')/lit('both')*100).toFixed(0)+' %');
+ // У McLaren ореолов у фар нет ни у целой, ни у битой: там судим по свету на снегу.
+ const plain=!night.both.halos.length;
+ ok('одна разбита: светит другая',(plain||night.one.halos[0]===0&&night.one.halos[1]>.5)&&lit('one')<lit('both')*.85&&lit('one')>lit('both')*.2,'свет на снегу '+(lit('one')/lit('both')*100).toFixed(0)+' % от целых');
+ ok('обе разбиты: одна ещё немного светит',(plain||night.last.halos.filter(v=>v>0).length===1)&&lit('last')>lit('both')*.04&&lit('last')<lit('one'),(lit('last')/lit('both')*100).toFixed(0)+' %');
  ok('разбитые задние фонари гаснут',night.tail>0&&night.dark===0);
 
  console.log('\nВ движении');
@@ -267,7 +276,8 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
   }),tree.x+.2,tree.z+9,kmh/3.6);
   if(!best[kmh]){best[kmh]=r.slow;continue}
   ok(kmh+' км/ч: кадр удара и отрыва не дольше 50 мс',Math.min(best[kmh],r.slow)<50,best[kmh].toFixed(0)+' и '+r.slow.toFixed(0)+' мс');
-  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>deep&&o.over<.5&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>deep&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
+  // Лёгкий осколок может остаться и на самой машине.
+  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>(r.lost.includes(o.part)||o.part==='shard'&&C.SHELL[i].carbon)&&o.still&&o.far<30&&o.over>deep&&o.over<(o.part==='shard'&&o.far<2.5?1.4:.5)&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>deep&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
  }
  console.log('\nРемонт, перекраска и вторая машина');
  const kept=await game.run(async(front,ready,tick)=>{

@@ -107,7 +107,7 @@ CARS[5]={
   const S=x<0?'L':'R';if(k.startsWith('plate')||k.startsWith('sill'))return k;
   switch(p){
    case 15:return'bumperF';case 14:return'bumperR';case 16:return'hood';case 13:return k==='glass'?'glassB':'lid';case 30:return'spoiler';case 34:return'plateF';
-   case 32:return(k==='lens'?'lens':k==='optic'||k==='chrome'?'lamp':'bowl')+S;case 33:return k==='trim'?'':'tail'+S;
+   case 32:return k==='paint'?'':(k==='lens'?'lens':k==='optic'||k==='chrome'?'lamp':'bowl')+S;case 33:return k==='trim'?'':'tail'+S;
    case 1:case 2:return Math.abs(x)>.62?'wing'+S:'';case 5:case 6:return'doorF'+S;case 35:case 36:return'sill'+S;
    case 9:case 10:return(z<.43?'glassF':'glassR')+S;case 11:case 12:return'mirror'+S}
   return''
@@ -270,6 +270,8 @@ class Rig{
   axis.set(c[0]-hold[0],c[1]-hold[1],c[2]-hold[2]);n.axis.copy(axis.cross(V((Math.abs(c[0])>.2?side:0)*q.to[0],q.to[1],q.to[2]))).normalize();n.hold=hold;
   if(still){n.a=n.goal;n.w=0}this.pin(n)
  }
+ // Оторвана деталь или висит.
+ off(id){return this.gone.has(id)||!!this.nest[id]?.on}
  // Гнездо стоит в креплении, а оно уехало вместе с металлом.
  pin(n){const p=n.hold?carCrash.dented({i:this.L.c.i,hits:this.L.metal.done},n.hold):[0,0,0];n.g.position.set(...p);n.inner.position.set(-p[0],-p[1],-p[2]);n.g.quaternion.setFromAxisAngle(n.axis,n.a)}
  // Детали больше нет. told — событие расчёта: по нему сетка улетает обломком. Без него деталь потеряна давно.
