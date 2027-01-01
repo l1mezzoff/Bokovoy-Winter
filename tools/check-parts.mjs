@@ -176,7 +176,7 @@ const lonely=()=>{const near=(x,z,r)=>solidsNear(x,z,r).length;for(const l of ha
 // eyes — середина обзора водителя на экране: руль у машин с разных сторон. open — что открывается взгляду сверху,
 // когда крышки нет: [название, деталь, место, имя сетки]. edge — сколько треугольников заднего стекла лежит в модели среди боковых.
 // steps — [название, деталь, удар, скорости трёх шагов, коробка, отделка, если не краска: она считается там, где стоит после удара]; see — [сколько от глаза до прежней поверхности, ряды точек].
-// deep — насколько середина лежащей детали уходит в снег, если не на 5 см: узкий железный бампер и решётка тонут глубже, но верх их виден.
+// deep — насколько середина лежащего бампера и решётки уходит в снег, если не на 5 см, как у остальных деталей: узкие, они тонут глубже, но верх их виден.
 const around=(nose,tail,side,front,corner,[x,y,z])=>{const roof=on({kind:'snow',r:.45},[x,y,z],[0,-1,0]);return{'дерево в середину':on(TREE,[0,.5,nose],[0,0,1]),'дерево в левый угол':on(TREE,[-.65,.5,corner],[0,0,1]),'дерево в правый угол':on(TREE,[.65,.5,corner],[0,0,1]),'стена спереди':on(WALL,[0,.5,nose],[0,0,1]),
  'дерево сзади':on(TREE,[.1,.5,tail],[0,0,-1]),'стена сзади':on(WALL,[0,.5,tail],[0,0,-1]),'дерево в левую дверь':on(TREE,[-side,.5,front],[1,0,0]),'крыша о снег':roof,'крыша над пассажиром':roof}};
 const GAME={
@@ -292,7 +292,7 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  console.log('\nВ движении');
  const tree=await game.run(lonely);
  // Первый заход каждой скорости может попасть на чужую работу на этом же компьютере, поэтому берётся лучший из двух.
- const best={};
+ const best={},low=o=>/^(bumper|grille)/.test(o.part)?deep:-.05;
  for(const kmh of [60,95,60,95]){
   await game.run(()=>{whole();calm03()});await game.seat(i,{x:tree.x+.2,z:tree.z+30,yaw:0,speed:0});await game.run(ready,{limit:90});await game.wait(1);
   const r=await game.run((x,z,v)=>new Promise(done=>{
@@ -304,7 +304,7 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
   ok(kmh+' км/ч: кадр удара и отрыва не дольше 50 мс',Math.min(best[kmh],r.slow)<50,best[kmh].toFixed(0)+' и '+r.slow.toFixed(0)+' мс');
   // Лёгкий капот Supra срывает уже на 95, и он может остаться лежать на её же носу: debris.js это разрешает.
   const high=o=>i===6&&o.part==='hood'&&o.far<2.5&&o.over<1.3;
-  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>deep&&(o.over<.5||high(o))&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>deep&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
+  ok(kmh+' км/ч: отлетевшее лежит на снегу у машины',r.items.length>0&&r.items.every(o=>r.lost.includes(o.part)&&o.still&&o.far<30&&o.over>low(o)&&(o.over<.5||high(o))&&o.up>.02),r.items.map(o=>o.part+' '+o.far.toFixed(1)+' м'+(o.still?'':' ещё катится')+(o.over>low(o)&&o.over<.5?'':' на высоте '+o.over.toFixed(2))+(o.up>.02?'':' под снегом')).join(', '))
  }
  console.log('\nРемонт, перекраска и вторая машина');
  const kept=await game.run(async(front,ready,tick)=>{
