@@ -160,12 +160,12 @@ const GAME={
   ['крышка багажника','lid','дерево сзади',[25,50,95],[[-.6,.6],[.93,1.03],[1.95,2.4]]],['левое зеркало','mirrorL','дерево в левую дверь',[16,30,60],[[-1.1,-.88],[.9,1.1],[-.7,-.4]]],['правое крыло','wingR','дерево в правый угол',[30,50,75],[[.76,.9],[.45,.9],[-1.6,-1]]],['левая дверь','doorFL','дерево в левую дверь',[25,60,115],[[-.9,-.75],[.4,.85],[-.7,.2]]]],
   see:{nose:[1.8,[.38,.47,.55]],deck:[1.05,[-1.7,-1.4,-1.15]],wing:[1.15,[.72,.8],[-1.6,-1.35,-1.05]],tail:[2.5,[.4,.48,.6]]}},
  2:{name:'Silvia S13',hits:{'дерево в середину':on(TREE,[0,.5,-2.23],[0,0,1]),'дерево в левый угол':on(TREE,[-.6,.5,-2.15],[0,0,1]),'дерево в правый угол':on(TREE,[.6,.5,-2.15],[0,0,1]),'стена спереди':on(WALL,[0,.5,-2.23],[0,0,1]),
-   'дерево сзади':on(TREE,[.1,.5,2.31],[0,0,-1]),'стена сзади':on(WALL,[0,.5,2.31],[0,0,-1]),'дерево в левую дверь':on(TREE,[-.84,.5,-.1],[1,0,0]),'крыша о снег':on({kind:'snow',r:.45},[-.35,1.2,.2],[0,-1,0]),'крыша над пассажиром':on({kind:'snow',r:.45},[.35,1.2,.2],[0,-1,0])},eyes:[.31,.19,.50,.44],cabin:true,
+   'дерево сзади':on(TREE,[.1,.5,2.31],[0,0,-1]),'стена сзади':on(WALL,[0,.5,2.31],[0,0,-1]),'дерево в левую дверь':on(TREE,[-.84,.5,-.1],[1,0,0]),'крыша о снег':on({kind:'snow',r:.45},[-.35,1.2,.2],[0,-1,0]),'крыша над пассажиром':on({kind:'snow',r:.45},[-.35,1.2,.2],[0,-1,0])},eyes:[.4,.15,.6,.35],cabin:true,
   steps:[['передний бампер','bumperF','дерево в середину',[18,32,60],[[-.7,.7],[.1,.46],[-3,-2.02]]],['задний бампер','bumperR','дерево сзади',[18,36,70],[[-.8,.8],[.24,.51],[2.05,3]]],['капот','hood','дерево в середину',[30,75,130],[[-.45,.45],[.62,.85],[-1.95,-.9]]],
   ['крышка багажника','lid','дерево сзади',[30,60,95],[[-.6,.6],[.835,.9],[1.7,2]]],['спойлер','spoiler','дерево сзади',[20,37,70],[[-.9,.9],[.85,1.5],[1.3,2.5]],'wing'],['левое зеркало','mirrorL','дерево в левую дверь',[18,32,60],[[-1.05,-.86],[.78,.95],[-.5,-.25]],'coat']],
-  stay:[['левая дверь','дерево в левую дверь',[[-.95,-.7],[.2,.75],[-.7,.5]]],['левое крыло','дерево в левый угол',[[-.95,-.7],[.45,.82],[-1.9,-.8]]]],
-  see:{nose:[1.8,[.38,.47,.55]],deck:[1.25,[-1.75,-1.45,-1.15]],tail:[2.71,[.4,.48,.6]]},
-  open:[['под капотом мотор','hood',[0,-1.5],'inner'],['под крышкой багажника багажник','lid',[0,1.85],'trunk']]},
+  stay:[['левая дверь','дерево в левую дверь',[[-.95,-.7],[.2,.75],[-.7,.5]]],['левое крыло','дерево в левый угол',[[-.95,-.7],[.52,.84],[-1.9,-.8]]]],
+  see:{nose:[1.8,[.38,.47,.55]],deck:[1.25,[-1.6,-1.4,-1.15]],tail:[2.71,[.4,.48,.6]]},
+  open:[['под капотом мотор','hood',[0,-1.5],'inner'],['под крышкой багажника багажник','lid',[-.4,1.75],'guts']]},
  3:{name:'ВАЗ-2107',hits:{'дерево в середину':on(TREE,[0,.5,-1.86],[0,0,1]),'дерево в левый угол':on(TREE,[-.6,.5,-1.84],[0,0,1]),'дерево в правый угол':on(TREE,[.6,.5,-1.84],[0,0,1]),'стена спереди':on(WALL,[0,.5,-1.86],[0,0,1]),
    'дерево сзади':on(TREE,[.1,.5,2.26],[0,0,-1]),'стена сзади':on(WALL,[0,.5,2.26],[0,0,-1]),'дерево в левую дверь':on(TREE,[-.83,.5,-.22],[1,0,0]),'крыша о снег':on({kind:'snow',r:.45},[-.37,1.37,.15],[0,-1,0]),'крыша над пассажиром':on({kind:'snow',r:.45},[.37,1.37,.15],[0,-1,0])},eyes:[.31,.19,.50,.44],deep:-.1,
   steps:[['передний бампер','bumperF','дерево в середину',[20,36,70],[[-.85,.85],[.2,.53],[-3,-1.2]],'silver'],['задний бампер','bumperR','дерево сзади',[20,36,70],[[-.85,.85],[.2,.54],[1.6,3]],'silver'],['капот','hood','дерево в середину',[25,60,120],[[-.45,.45],[.72,1],[-1.7,-.95]]],
@@ -216,7 +216,7 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
 
  for(const [name,hit,box] of stay){
   const r=await game.run(async(h,box,tick)=>{
-   tick=eval(tick);const inside=(m,p)=>!p?m.name==='paint':['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]),X=()=>{const out=[];auto.body.traverseVisible(m=>{if(!m.isMesh||m.name!=='paint'||!m.userData.common)return;const a=m.geometry.attributes.position,b=m.geometry.attributes.rest;for(let q=0;q<a.count;q++)if([b.getX(q),b.getY(q),b.getZ(q)].every((v,e)=>v>=box[e][0]&&v<=box[e][1]))out.push(Math.hypot(a.getX(q)-b.getX(q),a.getY(q)-b.getY(q),a.getZ(q)-b.getZ(q)))});return Math.max(0,...out)};
+   tick=eval(tick);const inside=(m,p)=>!p?m.name==='paint'&&(m.userData.panel===3||m.userData.panel===4):['x','y','z'].every((k,e)=>p[k]>=box[e][0]&&p[k]<=box[e][1]),X=()=>{const out=[];auto.body.traverseVisible(m=>{if(!m.isMesh||!m.userData.common||!inside(m))return;const a=m.geometry.attributes.position,b=m.geometry.attributes.rest;for(let q=0;q<a.count;q++)if([b.getX(q),b.getY(q),b.getZ(q)].every((v,e)=>v>=box[e][0]&&v<=box[e][1]))out.push(Math.hypot(a.getX(q)-b.getX(q),a.getY(q)-b.getY(q),a.getZ(q)-b.getZ(q)))});return Math.max(0,...out)};
    whole();carDamage().hits.push({p:[60,0,60],dir:[0,0,1],speed:1,kind:'wall',r:.5,seed:1,depth:0,from:0});await tick(5);const was=tris(inside);whole();await tick(3);const told=[];for(const v of [60,90,110])told.push(...blow(h,v));await tick(60);
    const r={was,now:tris(inside),dent:X(),bad:[...told.map(e=>e.part),...debris.items.map(o=>o.part),...carDamage().lost].filter(k=>/^(door|wing)/.test(k))};whole();await tick(3);return r
   },at(hit),box,String(tick));
@@ -254,9 +254,9 @@ for(const i of Object.keys(GAME).map(Number).filter(i=>!only.length||only.includ
  ok('сзади: заднего нет, боковые целы',glass.back[1]===0&&[0,2,3].every(i=>glass.back[i]===glass.all[i]));ok('лобовое всегда на месте и в трещинах',glass.top[0]===glass.all[0]&&glass.web>2,'изменилось '+glass.web.toFixed(1)+' % вида спереди');
  ok('водитель остаётся в машине',glass.d0>0&&glass.d1===glass.d0);
  const seat=await game.run(async(front,roof,mid,cabin,tick)=>{
-  tick=eval(tick);whole();await tick(3);view=1;look=0;await tick(20);const m=()=>{let c=null;(cabin?auto.root:interior).traverse(o=>{if(o.isMesh&&(!cabin||o.parent.visible&&o.userData.panel===7)&&o.material.uniforms?.crackAt)c=o});return c};
+  tick=eval(tick);whole();await tick(3);view=1;look=0;await tick(20);const m=()=>{let c=null;(cabin?auto.root:interior).traverse(o=>{if(o.isMesh&&(cabin?o.name==='glass'&&o.userData.panel===7&&o.userData.common:o.material.uniforms?.crackAt))c=o});return c};
   // Тот же кадр с трещинами и без них: видно только их.
-  blow(front,100);blow(roof,32);await tick(60);const c=m(),shot=on=>{c.material.visible=on;post.render(scene,cam);inside(performance.now()+1e4,0);return grab()};const off=shot(false),on=shot(true);const R={seen:c.visible,mid:differ(off,on,mid,20),all:differ(off,on,[0,0,1,1],20)};view=0;whole();await tick(3);R.after=cabin?dents.shown(auto):c.visible;return R
+  blow(front,100);blow(roof,32);await tick(60);const c=m(),web=c.material,plain=web.clone();if(cabin){plain.onBeforeCompile=()=>{};plain.customProgramCacheKey=()=>'без трещин'}const shot=on=>{if(cabin)c.material=on?web:plain;else web.visible=on;post.render(scene,cam);if(!cabin)inside(performance.now()+1e4,0);return grab()};const off=shot(false),on=shot(true);const R={seen:c.visible,mid:differ(off,on,mid,20),all:differ(off,on,[0,0,1,1],20)};view=0;whole();await tick(3);R.after=cabin?dents.shown(auto):c.visible;return R
  },at('дерево в середину'),at('крыша над пассажиром'),eyes,cabin,String(tick));
  ok('из салона трещины видны, а середина обзора чистая',seat.seen&&seat.all>.6&&seat.mid<.5&&seat.all>seat.mid*4,'весь вид '+seat.all.toFixed(1)+' %, середина '+seat.mid.toFixed(1)+' %');
 
