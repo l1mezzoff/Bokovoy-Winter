@@ -115,6 +115,10 @@ const ready=async()=>{const from=performance.now();while(!dents.ready(auto)&&per
 // Дерево, к которому можно подъехать с юга: вокруг и на пути ничего твёрдого.
 const lonely=()=>{const near=(x,z,r)=>solidsNear(x,z,r).length;for(const l of hardGrid.values())for(const t of l)if(t.kind==='tree'&&t.r>.12&&t.r<.25&&!t.post&&Math.abs(t.x)<1000&&Math.abs(t.z)<1000&&near(t.x,t.z,4)===1&&near(t.x,t.z+7,3)===0&&near(t.x,t.z+14,3)===0)return{x:t.x,z:t.z};return null};
 await withGame({w:960,h:540,life:420},async game=>{
+ // Пока игра готовит детали, в кадр не должно попасть то, чей шейдер ещё собирается: такой кадр стоит полсекунды.
+ const soon=await game.run(()=>new Promise(done=>{const R=ren.render,from=performance.now();let early=0,seen=0;save.index=0;rebuild();ren.render=function(s,...a){if(s===scene)scene.traverseVisible(o=>{if(o.name!=='chips')return;seen++;if(!ren.properties.get(o.material).programs?.size||!shaders03.ready(o.material))early++});return R.call(this,s,...a)};
+  const f=()=>{if((!dents.ready(auto)||!seen)&&performance.now()-from<60000)return requestAnimationFrame(f);ren.render=R;done({early,seen})};f()}),{limit:90});
+ ok('крошка появляется в кадре, когда её шейдер готов',soon.seen>0&&!soon.early,'раньше времени '+soon.early);
  await game.run(()=>{
   mskHour=()=>12;Object.assign(cfg(),{color:'#8f2a22',kit:true,wing:2,lightsOn:false});rebuild();
   window.whole=()=>{carCrash.mend(carDamage());debris.clear()};

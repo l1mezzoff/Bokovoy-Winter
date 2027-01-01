@@ -36,7 +36,7 @@ await withGame({w:960,h:540,storage:{bokScene:'0'}},async game=>{
 
  console.log('\nВ дерево на 90 км/ч');
  const tree=await game.run(lonely);ok('нашлось дерево',!!tree,JSON.stringify(tree));
- const crash=async(i,kmh,sec=3,more={})=>{await game.seat(i,{x:tree.x,z:tree.z+9,yaw:0,speed:kmh/3.6,...more});await game.run(()=>{chain=50;grace=9;moves.sway.p=0});return game.run(record,sec,{limit:30})};
+ const crash=async(i,kmh,sec=3,more={})=>{await game.seat(i,{x:tree.x,z:tree.z+9,yaw:0,speed:0,...more});await game.run(()=>{chain=50;grace=9;moves.sway.p=0});return game.run(record,sec,kmh/3.6,{limit:30})};
  {
   const {log,zones}=await crash(0,90),hit=log.findIndex(q=>q.run),free=log.findIndex((q,i)=>i>hit&&!q.run),tail=Math.max(...log.map(q=>q.tail-q.snowH*0)),end=log.at(-1),base=log[0].tail;
   ok('корма поднимается и падает обратно',tail-base>.4&&tail-base<.85&&Math.abs(end.tail-base)<.2,'на '+Math.round((tail-base)*100)+' см, в конце '+Math.round((end.tail-base)*100)+' см');

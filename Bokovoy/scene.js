@@ -136,7 +136,7 @@ function make({solids,trees=()=>[],ground}){
   const pts=[],ride=[];{const start=max(CUT,s.real),when=[start,.2,.4,.6,.8,1].map((k,i)=>i?max(k*s.long,start):k);let t=s.run.tau,real=s.real;for(let k=0,n=0;k<6;real+=DT,n++){while(k<6&&real>=when[k]-1e-6){pts.push({...near(t),t,real:when[k]-start});k++}if(real>=start&&n%8===0)ride.push({t,real:real-start});t+=DT*rate(t)}}
   // Какую долю машины видно из P, когда она стоит как o.
   const whole=([X,Y,Z],{M,p},t)=>{let see=0,sum=0;for(const [l,w] of body){const e=mul(M,l);sum+=w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2],t))see+=w}return see/sum};
-  const list=wounds(),body=[[[0,.15,0],1],[[0,.1,-1],.5],[[0,.1,1],.5],[[0,0,-1.9],.7],[[0,0,1.9],.6],[mark||[0,.6,0],mark?1.8:.6]];
+  const list=wounds(),body=[[[0,.15,0],.6],[[0,.12,-.5],.35],[[0,.12,.5],.35],[[0,.1,-1],.35],[[0,.1,1],.35],[[0,.05,-1.45],.35],[[0,.05,1.45],.35],[[0,0,-1.9],.4],[[0,0,1.9],.3],[mark||[0,.6,0],mark?1.8:.6]];
   let best=null;
   // Обычные ракурсы, потом шире, выше и сзади, в последнюю очередь сверху: например, в тупике между домами.
   for(const [D,H,side] of [[s.flip?[7.2,8.8,10.5]:[5.4,6.6,8],[.75,1.35,2.2],2.3],[[4.4,6,9.5],[1.8,2.6,4.2],PI],[[3.2,5],[5.6,8],PI]]){
@@ -208,6 +208,8 @@ function make({solids,trees=()=>[],ground}){
   skip(){if(!s.on||s.real<SKIP)return false;s.end();return true},
   view(dt,t){
    const c=s.shot;if(!c)return null;
+   // Запись началась заново уже после step() этого кадра: по старому пути камера прыгнула бы к его началу.
+   if(s.run.tau<last-1e-6)c.stay??=c.eye;
    const o=crash.sample(s.run,s.run.tau),real=s.real-c.t0,eye=c.eye=c.stay||spot(c,s.run.tau,real),g=[o.p[0],max(.45,o.p[1]-.05),o.p[2]];
    if(c.lean){const e=mul(mat(o.q),c.lean);g[0]+=e[0];g[2]+=e[2]}
    // Взгляд отстаёт от машины, поэтому она ходит по кадру, но из него не уходит.

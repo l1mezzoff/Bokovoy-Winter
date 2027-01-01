@@ -11,14 +11,16 @@ const DIR=process.argv[2];if(DIR)fs.mkdirSync(DIR,{recursive:true});
 const tools=()=>{
  const frame=animate;animate=now=>{frame(now);window.after?.(now)};
  // Какая доля машины видна сквозь деревья, стены и снег: машину красим одним цветом и считаем её точки со всем миром и без него.
- // Смотрим на оттенок: сквозь позёмку и снегопад цвет бледнеет, но машина видна.
+ // Смотрим на оттенок: сквозь позёмку и снегопад цвет бледнеет, но машина видна. Снежная пыль не в счёт: размер её точек задан
+ // для целого экрана, и на маленькой картинке она превратилась бы в сплошную пелену.
  const W=256,H=144,rt=new THREE.WebGLRenderTarget(W,H),px=new Uint8Array(W*H*4),paint=new THREE.MeshBasicMaterial({color:0xff00ff,fog:false,toneMapped:false,side:THREE.DoubleSide});
  const count=()=>{ren.setRenderTarget(rt);ren.clear();ren.render(scene,cam);ren.readRenderTargetPixels(rt,0,0,W,H,px);ren.setRenderTarget(null);let n=0;for(let i=0;i<px.length;i+=4)if(px[i]-px[i+1]>45&&px[i+2]-px[i+1]>45)n++;return n};
  window.visible=()=>{
   const mine=[],keep=new Set();auto.root.traverse(m=>{if(!m.isMesh||m===auto.root.userData.shade||m.material.transparent||m.isPoints)return;for(let p=m;p;p=p.parent)if(!p.visible)return;mine.push([m,m.material])});
   for(const [m] of mine){m.material=paint;keep.add(m)}for(let p=auto.root;p;p=p.parent)keep.add(p);
+  const dust=scene.children.filter(o=>o.isPoints&&o.visible);for(const o of dust)o.visible=false;
   const all=count(),off=[];for(const o of scene.children)if(o!==auto.root&&!o.isLight&&o.visible){o.visible=false;off.push(o)}const own=count();
-  for(const o of off)o.visible=true;for(const [m,k] of mine)m.material=k;return own?{part:all/own,size:own/W/H}:{part:0,size:0}
+  for(const o of [...off,...dust])o.visible=true;for(const [m,k] of mine)m.material=k;return own?{part:all/own,size:own/W/H}:{part:0,size:0}
  };
  // Секунды — по часам игры: кадр у неё не длиннее .06 с, поэтому на занятом компьютере всё в ней идёт медленнее.
  // Записывает каждый кадр, пока не кончится сцена и ещё more секунд, но не дольше sec. shots — на каких секундах сцены снять кадр.
@@ -38,6 +40,18 @@ const tools=()=>{
  });
  // Поставить машину боком: path — куда едет, slip — на сколько градусов развёрнута от пути.
  window.put=({x,z,yaw,kmh,slip=0,spin=0})=>{const b=slip*Math.PI/180,V=kmh/3.6;Object.assign(state,{x,z,yaw:yaw+b,v:V*Math.cos(b),side:V*Math.sin(b),spin,steer:0});held={};last=null;calm03();settle46();look=0;chain=0};
+};
+// Тонкое дерево, за ним по прямой толстое: первое машина ломает, и оно падает уже в сцене. Берётся место, где чужих стволов
+// вокруг меньше всего, а сломанное дерево крупнее: густой лес проверяет check-shot.mjs.
+const pair=()=>{
+ const all=[...new Set([...hardGrid.values()].flatMap(s=>[...s]))].filter(t=>t.kind==='tree'&&!t.dressed&&Math.max(Math.abs(t.x),Math.abs(t.z))<1000);let best=null,top=-1e9;
+ for(const a of all)if(a.r>.055&&a.r<=.1)for(const b of all)if(b.r>.12&&b!==a){
+  const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);if(l<5.5||l>8.5)continue;
+  const ux=dx/l,uz=dz/l,x=a.x-ux*5.5,z=a.z-uz*5.5;let free=true;
+  for(let d=-2;d<l+5.5-2&&free;d++)if(terrain46(x+ux*d,z+uz*d)>.45||solidsNear(x+ux*d,z+uz*d,1.6).some(o=>o!==a&&o!==b&&Math.hypot(o.x-x-ux*d,o.z-z-uz*d)<1.5+(o.r||Math.hypot(o.hw,o.hl))))free=false;
+  const n=free?a.r*20-solidsNear(b.x,b.z,7).length:-1e9;if(n>top){top=n;best={x,z,yaw:Math.atan2(-ux,-uz),kmh:85,thin:a.id,name:'сквозь тонкое в толстое'}}
+ }
+ return best
 };
 // Восемь случаев прототипа. Своих предметов прототипа в игре нет: для края и кучи они ставятся на время проверки.
 const cases=()=>{
@@ -77,6 +91,13 @@ await withGame({w:1280,h:720},async game=>{
   ok(c.name+': сцена укладывается в свою длину',r.ended&&(r.long>=1.95&&r.long<=2.62||c.roll&&flip&&r.long<=4.1),r.long.toFixed(2)+' с, время ×'+Math.min(...on.map(q=>q.rate)).toFixed(2)+', дальше «'+(r.log.at(-1).stage||'едет')+'»');
   ok('  машину ничто не закрывает',mean>.8&&seen.filter(q=>q.part<.6).length<=seen.length*.08&&seen.every(q=>q.size>.012),'видно '+Math.round(mean*100)+' %, хуже всего '+Math.round(low*100)+' %, в кадре '+(seen.reduce((a,q)=>a+q.size,0)/seen.length*100).toFixed(1)+' % экрана');
   ok('  экран езды убран и вернулся',shot.some(q=>q.hud<.05)&&r.log.at(-1).hud>.9,'')
+ }
+ console.log('Дерево падает в сцене');
+ {
+  const c=await game.run(pair),r=await game.run((c,shots)=>{put(c);return record(6,{shots})},c,DIR?[.15,.55,1,1.6]:[],{limit:40}),seen=r.log.filter(q=>q.part!==undefined),mean=seen.reduce((a,q)=>a+q.part,0)/seen.length;
+  r.pics.forEach((p,k)=>fs.writeFileSync(path.join(DIR,'9-'+c.name.replaceAll(' ','-')+'-'+(k+1)+'.jpg'),Buffer.from(p.split(',')[1],'base64')));
+  ok('тонкое сломано, о толстое — сцена',r.ended&&await game.run(id=>fragile20.down.has(id),c.thin),r.long.toFixed(2)+' с');
+  ok('  упавшее машину не закрывает',mean>.8&&seen.filter(q=>q.part<.6).length<=seen.length*.08,'видно '+Math.round(mean*100)+' %, хуже всего '+Math.round(Math.min(...seen.map(q=>q.part))*100)+' %')
  }
  ok('ошибок страницы нет',!game.errors.length,game.errors.join(' | '))
 });
