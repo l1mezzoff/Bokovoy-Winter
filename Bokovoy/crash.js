@@ -1386,6 +1386,6 @@ function sway(c,m,a,dt,W,soft=1){
  for(const [e,l] of [['y',.085],['p',.13],['r',.13]])if(Math.abs(w[e])>l){w[e]=Math.sign(w[e])*l;w['v'+e]*=-.15}
  const near=1-Math.exp(-26*dt);for(let i=0;i<4;i++)w.z[i]+=(u[i][0]-w.z[i])*near;return w
 }
-return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,pressed}
+return{WHEELS,CORNERS,SHELL,HARD,PARTS,DT,car,parts,lamps,mend,refit,repair,pack,unpack,renew,fitSpares,bare,stance,motorOf,limp,weaken,drag,sway,crush,hit,motion,world,move,trail,stuck,begin,extend,sample,energy,field,fieldOf,noise,hash,dented,carry,pressed}
 })();
 if(typeof module==='object')module.exports=carCrash;

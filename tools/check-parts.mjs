@@ -101,9 +101,9 @@ console.log('\nПравила — данные машины');
 console.log('\nОбломок падает и ложится');
 {
  // Земля с уклоном: обломок должен лечь на неё, а не в неё, и заснуть.
- const land=(x,z)=>.3+x*.03,turn=(q,p)=>{const [x,y,z,w]=q,[a,b,c]=p,u=2*(y*c-z*b),v=2*(z*a-x*c),t=2*(x*b-y*a);return b+w*v+z*u-x*t};
- const list=[['бампер',[.82,.2,.25],[1,1.5,-9],[3,2,-1]],['капот',[.7,.06,.6],[.5,4,-12],[-5,.5,1]],['зеркало',[.1,.06,.06],[-3,1.5,-10],[6,-7,3]],['номер',[.26,.06,.01],[1,2,-6],[0,9,4]],['дверь',[.05,.4,.5],[-3,1,-5],[1,0,3]]].map(([name,box,v,w])=>({name,box,v,w,p:[0,1,0],q:[0,0,0,1],still:0}));
- const far=list.map(o=>{let t=0;for(;t<12&&!(o.still>.5);t+=1/60)D.fall(o,1/60,land);const low=Math.min(...[0,1,2,3,4,5,6,7].map(c=>o.p[1]+turn(o.q,o.box.map((b,e)=>c>>e&1?b:-b))));return{t,gap:low-land(o.p[0],o.p[2]),far:Math.hypot(o.p[0],o.p[2]),flat:Math.abs(o.p[1]-land(o.p[0],o.p[2]))}});
+ const land=(x,z)=>.3+x*.03,turn=(q,p)=>{const [x,y,z,w]=q,[a,b,c]=p,u=2*(y*c-z*b),v=2*(z*a-x*c),t=2*(x*b-y*a);return[a+w*u+y*t-z*v,b+w*v+z*u-x*t,c+w*t+x*v-y*u]};
+ const list=[['бампер',[.82,.2,.25],[1,1.5,-9],[3,2,-1]],['капот',[.7,.06,.6],[.5,4,-12],[-5,.5,1]],['зеркало',[.1,.06,.06],[-3,1.5,-10],[6,-7,3]],['номер',[.26,.06,.01],[1,2,-6],[0,9,4]],['дверь',[.05,.4,.5],[-3,1,-5],[1,0,3]]].map(([name,box,v,w])=>{const W=D.world({height:land});return{W,box,o:W.add({part:name,m:5,box,v,w,p:[0,1,0]})}});
+ const far=list.map(({W,o,box})=>{let t=0;for(;t<12&&!(o.still>.5);t+=1/60)W.step(1/60);const [low,x,z]=[0,1,2,3,4,5,6,7].map(c=>{const a=box.map((b,e)=>c>>e&1?b:-b),[r0,r1,r2]=turn(o.q,a);return[o.p[1]+r1-land(o.p[0]+r0,o.p[2]+r2),r0,r2]}).sort((a,b)=>a[0]-b[0])[0];return{t,gap:low,far:Math.hypot(o.p[0],o.p[2]),flat:Math.abs(o.p[1]-land(o.p[0],o.p[2]))}});
  ok('каждый лёг и уснул',far.every(o=>o.t<10),far.map(o=>o.t.toFixed(1)).join(', ')+' с');ok('на снегу, а не под ним и не в воздухе',far.every(o=>o.gap>-.06&&o.gap<.04),far.map(o=>(o.gap*100).toFixed(1)).join(', ')+' см');
  ok('лежит плашмя',list.every((o,i)=>far[i].flat<Math.min(...o.box)+.12));ok('отлетел недалеко',far.every(o=>o.far>.5&&o.far<25),far.map(o=>o.far.toFixed(1)).join(', ')+' м')
 }

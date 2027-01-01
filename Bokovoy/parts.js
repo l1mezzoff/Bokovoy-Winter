@@ -144,6 +144,7 @@ class Rig{
    if(u.panel===7&&m.name==='glass'&&this.data.screen){m.material=own(screenGlass(m.material,L.c.i,this.crackAt));g.setAttribute('rest',b.common.rest??=new T.BufferAttribute(b.R,3));u.common.push('rest')}
    yield
   }
+  for(const [id,l] of this.cut)if(this.data.parts[id])yield* debris.seed(l.map(m=>({index:m.userData.sets.get(id),P:bonds.get(m.geometry.attributes.position)?.R||m.geometry.attributes.rest.array})));
   // Гнёзда для висящих деталей: ось в креплении, внутри — оси кузова. Порядок всегда один.
   for(const [id,o] of Object.entries(this.data.parts)){const g=new T.Group(),inner=new T.Group();g.add(inner);this.nest[id]={id,o,g,inner,home:this.cut.get(id)?.some(m=>m.userData.panel===16)?L.hood:L.root,on:false,a:0,w:0,goal:0,axis:V(0,0,1)};this.nest[id].home.add(g)}
   this.dim=own(new T.MeshBasicMaterial({color:0xffffff}));
@@ -192,9 +193,9 @@ class Rig{
   if(this.gone.has(id))return;const n=this.nest[id],all=[id,...(n?.o.with||[]).filter(w=>!this.gone.has(w)&&!this.data.glass[w])],body=this.L.auto.body,out=[];
   // Стекло снятой двери держалось в ней.
   for(const w of n?.o.with||[])if(this.data.glass[w])this.smash(w,null);
-  for(const w of all)for(const m of this.take(w)){if(m.parent)m.updateWorldMatrix(true,false);out.push([m,m.parent?m.matrixWorld.clone():null])}
+  for(const [turn,w] of all.entries())for(const m of this.take(w)){if(m.parent)m.updateWorldMatrix(true,false);out.push([m,m.parent?m.matrixWorld.clone():null,turn])}
   for(const w of all){this.gone.add(w);const q=this.nest[w];if(q){q.on=q.swing=false;q.hold=null}}
-  if(told&&out.length){body.updateWorldMatrix(true,false);debris.add({part:id,m:n?.o.m||1,event:told,body:body.matrixWorld,meshes:out.map(([m,M])=>({geometry:m.geometry,material:m.material,name:m.name,castShadow:m.castShadow,renderOrder:m.renderOrder,matrix:M||body.matrixWorld}))})}
+  if(told&&out.length){body.updateWorldMatrix(true,false);debris.add({part:id,m:n?.o.m||1,event:told,body:body.matrixWorld,meshes:out.map(([m,M,turn])=>({turn,geometry:m.geometry,material:m.material,name:m.name,castShadow:m.castShadow,renderOrder:m.renderOrder,matrix:M||body.matrixWorld}))})}
   for(const w of all)this.free(w)
  }
  // Вырезанные сетки больше не нужны. Общие точки остаются кузову.
@@ -281,5 +282,5 @@ class Rig{
 }
 // Детали успеют показать себя, только если копия машины уже на экране.
 function torn(auto,e){const r=rigs.get(auto);if(r?.guts)r.told.push(e)}
-return{Rig,torn,cabin}
+return{Rig,torn,cabin,cars:CARS}
 })();

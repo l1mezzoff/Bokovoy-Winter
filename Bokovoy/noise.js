@@ -127,12 +127,12 @@ function rig(ctx,out){
   if(slow<.8&&!v.thin&&!v.fade){v.thin=true;const at=Math.max(t,v.hold);v.g.gain.cancelScheduledValues(at);v.g.gain.setTargetAtTime(amp(v.db)*v.fall*.6,at,.16)}}
  function end(v,fade=.02){if(v.over)return;v.over=true;const t=ctx.currentTime;v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,fade);try{v.s.stop(t+fade*6)}catch{}}
  // what — слой, имя записи или посчитанный звук.
- function play(what,db,{at=0,rate=1,pan=0,to=mix,bend=1,hold=.16,lp=0,hp=0,fade=0,fall=1}={}){
+ function play(what,db,{at=0,rate=1,pan=0,to=mix,bend=1,hold=.16,lp=0,hp=0,fade=0,fall=1,must=false}={}){
   const own=made[what]?.[Math.random()*made[what].length|0];if(db<-45)return null;
   const name=COUNT[what]?take(what):what,b=own||bank[name];if(!b)return null;
   const live=[...voices].filter(v=>!v.over);
-  // Мест 24: новый звук вытесняет самый тихий, если сам громче него. Вытесненные ещё миг гаснут, для них свой запас: в один шаг бьются и фары, и стекло.
-  if(live.length>=MAX){const q=live.reduce((a,v)=>v.db-6*(ctx.currentTime-v.t0)<a.db-6*(ctx.currentTime-a.t0)?v:a);if(q.db>db+3)return null;end(q,.008);if(voices.size>=MAX*2)return null}
+  // Мест 24: новый звук вытесняет самый тихий, если сам громче него, а must — любой: разбитое должно быть слышно. Вытесненные ещё миг гаснут, для них свой запас: в один шаг бьются и фары, и стекло.
+  if(live.length>=MAX){const q=live.reduce((a,v)=>v.db-6*(ctx.currentTime-v.t0)<a.db-6*(ctx.currentTime-a.t0)?v:a);if(q.db>db+3&&!must)return null;end(q,.008);if(voices.size>=MAX*2)return null}
   const t=ctx.currentTime+at,s=ctx.createBufferSource(),g=vol(amp(db+=rnd(1,-1))),p=ctx.createStereoPanner(),base=rate*rnd(1.045,.957);
   s.buffer=b;p.pan.value=lim(pan,-1);s.connect(g);let tail=g;if(lp)tail=tail.connect(filt('lowpass',lp,.5));if(hp)tail=tail.connect(filt('highpass',hp,.5));tail.connect(p).connect(to);
   const v={s,g,db,t0:t,base,bend,fade,fall,hold:t+hold,k:slow};s.playbackRate.setValueAtTime(base*Math.max(.86,slow**(.12*bend)),0);if(slow<.99)s.playbackRate.setTargetAtTime(base*stretch(v),v.hold,.06);
@@ -244,10 +244,10 @@ function rig(ctx,out){
   if(k==='glass'){
    // Несколько окон сразу — один хлопок, лишь крошки чуть больше
    if(less<0){if(!said.glass.more){said.glass.more=true;play('crumb',W-(road?10:13),{pan,at:.04,lp:road?6000:2600,fade:road?0:.07,rate:rnd(.95,.8)})}return}
-   play('pop',W-3,{pan,lp:7500,rate:rnd(1.05,.88),bend:.4,hold:.1});return void play('crumb',road?W-7:W-10,{pan,at:.018,lp:road?7000:2600,fade:road?0:.07,rate:rnd(1.08,.9)})}
+   play('pop',W-3,{must:true,pan,lp:7500,rate:rnd(1.05,.88),bend:.4,hold:.1});return void play('crumb',road?W-7:W-10,{pan,at:.018,lp:road?7000:2600,fade:road?0:.07,rate:rnd(1.08,.9)})}
   // Лобовое — триплекс: глухо хрустнуло и осталось на плёнке, ничего не сыплется
-  if(k==='shield'){play('shield',W-4,{pan,lp:3000,rate:rnd(1,.82),bend:.5});return void play('shield',W-11,{pan,at:rnd(.09,.05),lp:2200,rate:rnd(1.15,.95),bend:.5})}
-  if(k==='lamp'){play('lamp',W-8,{pan,lp:5000,rate:rnd(.95,.76)});return void play('snap',W-16,{pan,at:.008,lp:4000,rate:.8,fade:.05})}
+  if(k==='shield'){play('shield',W-4,{must:true,pan,lp:3000,rate:rnd(1,.82),bend:.5});return void play('shield',W-11,{pan,at:rnd(.09,.05),lp:2200,rate:rnd(1.15,.95),bend:.5})}
+  if(k==='lamp'){play('lamp',W-8,{must:true,pan,lp:5000,rate:rnd(.95,.76)});return void play('snap',W-16,{pan,at:.008,lp:4000,rate:.8,fade:.05})}
   if(k==='bumper'){play('plast',L,{...o,rate:rnd(.58,.46)});play('snap',L-7,{...o,rate:rnd(.6,.48)});play('graze',L-14,{...o,at:.05,rate:.8,fade:.3})}
   else if(k==='hood'){play('dent',L,{...o,rate:rnd(.84,.72)});play('bang',L-5,{...o,rate:rnd(1.05,.9)});play('debris',L-12,{...o,at:.1,rate:.8,fade:.35})}
   else if(k==='wing'){play('dent',L-1,{...o,rate:rnd(1.3,1.14)});play('tap',L-6,{...o,at:.03,rate:.9})}

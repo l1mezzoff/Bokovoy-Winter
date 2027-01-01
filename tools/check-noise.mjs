@@ -91,7 +91,9 @@ const one=withGame({w:640,h:360,life:420,storage:{bokScene:'0'}},async game=>{
  // Дерево в дверь: машина скользит на него боком.
  await game.run(()=>{aim.kind='tree'});await game.seat(0,{x:tree.x+2.6,z:tree.z,yaw:0,speed:0});const door=await game.run(()=>ram(0,1,()=>{state.side=-60/3.6}));all.push(door);
  ok('боковое окно: хлопок и мелкая крошка',door.broke.some(n=>/^glass/.test(n))&&has(door.heard,'pop','crumb'),door.broke.join(' ')+' → '+layers(door.heard.filter(q=>GLASS.test(q.name))).join(' '));
- const wall=all.at(-2);ok('детали отлетают со звуком и падают на снег',wall.lost.length>1&&wall.spoke.length>1&&wall.spoke.every(([n,v])=>wall.lost.includes(n)&&v>1),wall.lost.join(' ')+'; ударились: '+wall.spoke.map(([n,v])=>n+' '+v.toFixed(1)).join(', '));
+ // Слышно не каждую: бампер, зажатый между машиной и стеной, сползает тихо.
+ const torn=all.filter(l=>l.lost.length),told=torn.map(l=>new Set(l.spoke.map(q=>q[0])).size);
+ ok('детали отлетают со звуком и падают на снег',torn.length>2&&told.every(n=>n)&&told.reduce((a,n)=>a+n,0)>=torn.reduce((a,l)=>a+l.lost.length,0)/2&&torn.every(l=>l.spoke.every(([n,v])=>l.lost.includes(n)&&v>1)),torn.map(l=>l.lost.join(' ')+': '+l.spoke.map(([n,v])=>n+' '+v.toFixed(1)).join(', ')).join('; '));
 
  for(const i of [0,2,3,4,5,6,'truck']){const l=await crash(i,'tree',62,i==='truck'?1.6:1);l.car=i;all.push(l)}
  const quiet=all.filter(l=>!l.broke.length),loud=all.filter(l=>l.broke.length),odd=loud.flatMap(l=>[['lamp',/lamp|tail/],['pop',/^glass/],['shield',/screen/]].filter(([n,part])=>{const broke=l.broke.some(p=>part.test(p)),heard=has(l.heard,n);return heard!==broke}).map(([n])=>n+' — '+l.broke.join(' ')+', звуков '+l.heard.length));
