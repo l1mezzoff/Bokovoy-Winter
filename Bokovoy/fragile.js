@@ -165,6 +165,8 @@ const times=([x,y,z,w],[a,b,c,d])=>[w*a+x*d+y*c-z*b,w*b-x*c+y*d+z*a,w*c+x*b-y*a+
 const grid=([x,y,z,w])=>[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)];
 // На какой высоте над землёй середина предмета, если он касается её нижней точкой.
 const lift=(pts,q)=>{const m=grid(q);let y=0;for(const p of pts)y=Math.max(y,-(m[3]*p[0]+m[4]*p[1]+m[5]*p[2]));return y};
+// Высота снега под лежащим: посередине или средняя под краями, смотря что выше. Иначе длинное, чья середина попала в ямку, уйдёт под снег.
+const bed=(pts,q,x,z,ground)=>{const m=grid(q);let y=0;for(const p of pts)y+=ground(x+m[0]*p[0]+m[1]*p[1]+m[2]*p[2],z+m[6]*p[0]+m[7]*p[1]+m[8]*p[2]);return Math.max(ground(x,z),y/pts.length)};
 // Где предмет через t секунд после удара: p — середина, q — поворот от того, как он стоял, done — лёг.
 // shape={c:[x,y,z],pts} — середина и крайние точки от неё, ground(x,z) — высота снега.
 function pose(o,r,t,shape,ground){
@@ -180,10 +182,10 @@ function pose(o,r,t,shape,ground){
  const s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0),f=dx*s+dz*c<0?-1:1,{lie=Math.PI/2,hop=1}={...KINDS[o.kind],...o.lie!==undefined&&{lie:o.lie}};
  // Быстрый успевает перевернуться через голову.
  const fall=f*(r.v>21?2*Math.PI+lie:r.v>10?2*Math.PI-lie:lie),spin=((r.id*.618)%1-.5)*(1+r.v*.07),spun=(k,e)=>times(around(0,1,0,spin*e),around(c,0,-s,fall*k));
- const X=cx+dx*r.way,Z=cz+dz*r.way,low=ground(X,Z)+lift(shape.pts,spun(1,1)),up=hop*clamp(.4+.13*r.v,.5,3.4);
+ const X=cx+dx*r.way,Z=cz+dz*r.way,flat=spun(1,1),low=bed(shape.pts,flat,X,Z,ground)+lift(shape.pts,flat),up=hop*clamp(.4+.13*r.v,.5,3.4);
  // Полёт, потом один отскок. Скользит до самого конца.
  const t1=(up+Math.sqrt(up*up+2*G*Math.max(0,cy-low)))/G,vb=.3*(G*t1-up),t2=t1+2*vb/G,T=Math.max(2*r.way/r.v,t2+.1);
- if(t>=T)return{p:[X,low,Z],q:spun(1,1),done:true};
+ if(t>=T)return{p:[X,low,Z],q:flat,done:true};
  const e=1-(1-t/T)**2,k=t<t2?1-(1-t/t2)**1.5:1,q=spun(k,e),px=cx+dx*r.way*e,pz=cz+dz*r.way*e,h=t<t1?cy+up*t-G/2*t*t:t<t2?low+vb*(t-t1)-G/2*(t-t1)**2:low;
  return{p:[px,Math.max(h,ground(px,pz)+lift(shape.pts,q)),pz],q,done:false}
 }
