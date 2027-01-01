@@ -5769,7 +5769,7 @@ function letters26(now){
  // Про какую машину речь — та же, что в пакете езды. Вместо грузовика друзья видят свою машину игрока.
  if((project||saltRun)&&now>look26){const i=saltRun?3:save.index;look26=now+(mail26.post('car','',{i,hurt:carCrash.pack(saltRun?saltRun.damage:damageOf(i))},now)?250:100)}
  // Легковая кувырком по пути грузовика висела бы над снегом, поэтому путь его аварии не посылается.
- const film=film26(big73()?null:moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
+ const film=film26(truckMode&&!saltRun?null:moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
  // За кадр — не больше одного большого письма каждому.
  for(const conn of links)if(conn.open&&!conn.old&&conn.bufferSize<3)for(let l,size=0;size<4e3&&(l=mail26.next(conn.told));size+=l.size)
   try{conn.send([NET43,Math.round(now),l.kind,l.who||'host',l.n,Math.round(clamp(now-l.at,0,LONG26)),l.data])}catch{}

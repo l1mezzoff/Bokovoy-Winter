@@ -132,7 +132,7 @@ const rigs=new WeakMap();
 class Rig{
  // L — Look из dents.js: его сетки, кузов и повреждения.
  constructor(L){
-  Object.assign(this,{L,view:CARS[L.c.i],data:carCrash.PARTS[L.c.i],cut:new Map(),nest:{},gone:new Set(),cuts:new Map(),spare:[],todo:[],told:[],key:'',crackAt:[new T.Vector4(),new T.Vector4(),new T.Vector4()],ball:L.ball.radius>4?L.ball:BALL});rigs.set(L.auto,this)
+  Object.assign(this,{L,view:CARS[L.c.i],data:carCrash.PARTS[L.c.i],cut:new Map(),nest:{},gone:new Set(),cuts:new Map(),spare:[],todo:[],told:[],key:'',crackAt:[new T.Vector4(),new T.Vector4(),new T.Vector4()],ball:L.ball.radius>BALL.radius?L.ball:BALL});rigs.set(L.auto,this)
  }
  // Готовит всё до удара: что какой детали принадлежит, нутро, лобовое, материалы битых фар.
  // tail — добавить в копию машины кусок с привязкой к металлу, bondOf — привязка из запаса модели.
