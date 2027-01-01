@@ -102,7 +102,7 @@ const THINGS={
  tree20:[['wood',0,.85],['crack',-2,.45,7000,.01],['crack',-5,.36,6000,.15],['snow',-8,.7,1900,.5]]
 };
 // Голос детали по её имени без стороны.
-const VOICE={bumper:'bumper',sill:'bumper',hood:'hood',lid:'hood',wing:'wing',door:'door',screen:'shield',lamp:'lamp',tail:'lamp',glass:'glass',wheel:'wheel',plate:'plate',mirror:'mirror'};
+const VOICE={bumper:'bumper',beam:'beam',sill:'bumper',hood:'hood',lid:'hood',wing:'wing',door:'door',screen:'shield',lamp:'lamp',tail:'lamp',glass:'glass',wheel:'wheel',plate:'plate',mirror:'mirror'};
 const voiceOf=name=>VOICE[name.replace(/(F|R)?[LRFB]$/,'')]||'small';
 // Скрежет: сколько каждой из четырёх петель и где срез, Гц. На дороге снег накатан, в стороне глубокий, в куче металла не слышно.
 const RUB={snow:[1,0,.16,.2,2600],ground:[.55,0,.75,.45,5200],wall:[0,.95,.5,.5,9500],heap:[1,0,0,0,1900]};
@@ -251,6 +251,8 @@ function rig(ctx,out){
   if(k==='shield'){play('shield',W-4,{must:true,pan,lp:3000,rate:rnd(1,.82),bend:.5});return void play('shield',W-11,{pan,at:rnd(.09,.05),lp:2200,rate:rnd(1.15,.95),bend:.5})}
   if(k==='lamp'){play('lamp',W-8,{must:true,pan,lp:5000,rate:rnd(.95,.76)});return void play('snap',W-16,{pan,at:.008,lp:4000,rate:.8,fade:.05})}
   if(k==='bumper'){play('plast',L,{...o,rate:rnd(.58,.46)});play('snap',L-7,{...o,rate:rnd(.6,.48)});play('graze',L-14,{...o,at:.05,rate:.8,fade:.3})}
+  // Железный бампер: пустая балка гудит и скребёт, пластик не трещит
+  else if(k==='beam'){play('bang',L-1,{...o,rate:rnd(1.3,1.12)});play('ring',L-10,{...o,at:.008,rate:rnd(1.3,1.1),lp:road?5200:2600,fade:road?.7:.3});play('graze',L-11,{...o,at:.05,rate:rnd(1.2,1),fade:.35})}
   else if(k==='hood'){play('dent',L,{...o,rate:rnd(.84,.72)});play('bang',L-5,{...o,rate:rnd(1.05,.9)});play('debris',L-12,{...o,at:.1,rate:.8,fade:.35})}
   else if(k==='wing'){play('dent',L-1,{...o,rate:rnd(1.3,1.14)});play('tap',L-6,{...o,at:.03,rate:.9})}
   else if(k==='door'){play('dent',L,{...o,rate:rnd(.7,.6)});play('bang',L-3,{...o,rate:.75})}
@@ -321,9 +323,10 @@ return{
   // О землю бьётся с настоящей скоростью real: speed у таких ударов пересчитана для вмятины. Куча на пути — мягко, даже если машина помялась.
   else duck(live.hit({speed:h.real??h.speed,kind:h.kind,zone:h.zone,step:h.pile?0:h.step,met:h.met,p}))
  },
- torn({what,part,speed},p){
+ torn({what,part,speed,voice},p){
   if(!can())return;
-  if(what==='broken'||what==='cracked')live.part({name:part,speed,p});else if(what==='lost')live.part({name:part,speed:Math.max(2,speed*.7),p})
+  const name=voice||part;
+  if(what==='broken'||what==='cracked')live.part({name,speed,p});else if(what==='lost')live.part({name,speed:Math.max(2,speed*.7),p})
  },
  part(name,speed,p){if(can())live.part({name,speed,p})},
  rub(v,kind){if(v>.4)grate(lim(v/15,.05,1)**.7,kind)},

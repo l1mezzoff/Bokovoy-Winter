@@ -142,7 +142,7 @@ async function saves(log){
   ok('у каждой машины свои',await game.run(()=>damageOf(3).hits.length===1&&damageOf(1).hits.length===0));ok('деньги и тюнинг при этом прежние',same(rich,await game.run(wealth)));
   // Остальные машины со своими деталями помнят удары так же, как Mark II.
   for(const i of READY){
-   await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
+   await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.mend(c);carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
    ok(NAMES[i]+': после перезапуска вмятины и потерянные детали те же',same(was,now)&&now.hits.length===2&&now.lost.length>2&&look.bent>.15&&!look.debris,now.lost.join(' ')+', вмятина '+Math.round(look.bent*100)+' см');
    await game.run((i,own)=>{carCrash.mend(damageOf(i));changeBay05(0,true);save.garage06=own;persist()},i,rich.garage);await game.wait(1.2)
   }
@@ -216,8 +216,10 @@ async function garage(log){
    await scene(5000);const was=await keeps();await E();await until('fix11?.k>.2');await game.press(key);await until('!fix11',5);await game.wait(.4);const r=await game.run(is=>({...now11(),is:eval(is)}),is);await off();
    ok('посреди ремонта '+name+': ремонт брошен, деньги целы',r.is&&!r.fixing&&r.cash===5000&&await keeps()===was);await game.run(()=>{if(notebook)closePC05();active=true;gameMenu.close()})
   }
-  // ---- Машина, у которой видны только колёса
-  await scene(5000);await game.run(()=>{changeBay05(3);bash11(3);go11('car')});await game.wait(.3);const z=await now();await E();await until('!fix11&&!carDamage().hits.length');await off();const z2=await now();ok('Жигули чинятся так же',/Удерживай E.*Ремонт/.test(z.hint)&&!z2.hits&&!z2.lost&&z2.cash<5000,mess(z2));
+  // ---- ВАЗ в соседнем боксе: удар срывает железный бампер и бьёт фары, ремонт возвращает всё
+  const iron=()=>game.run(()=>{const c=carDamage(),{loose}=carCrash.parts(c);return{bar:c.lost.includes('bumperF')||!!loose.bumperF,lamps:carCrash.lamps(c),price:carCrash.repair(c)?.price||0}});
+  await scene(5000);await game.run(()=>{changeBay05(3);bash11(3);go11('car')});await game.wait(.3);const z=await now(),y=await iron();await E();await until('!fix11&&!carDamage().hits.length');await off();const z2=await now();ok('Жигули чинятся так же',/Удерживай E.*Ремонт/.test(z.hint)&&!z2.hits&&!z2.lost&&z2.cash<5000,mess(z2));
+  const y2=await iron();ok('  бампер и фары на месте, списана ровно цена',y.bar&&!same(y.lamps,y2.lamps)&&!y2.bar&&same(y2.lamps,await game.run(()=>carCrash.lamps(carCrash.car(3))))&&y.price>0&&y.price<=3000&&z2.cash===5000-y.price,y.price+' ₽');
   // ---- Остальные машины со своими деталями
   for(const i of READY){
    await scene(5000);await game.run((i,l)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i);for(const h of l)carCrash.hit(carDamage(),h);go11('car')},i,BLOWS(i));await game.run(()=>until11(()=>dents.ready(auto)&&!dents.waiting(auto),60),{limit:70});await game.wait(.5);
