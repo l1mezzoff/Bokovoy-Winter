@@ -100,12 +100,13 @@ console.log('\nПравила — данные машины');
 }
 // Остальные готовые машины: у каждой свои места и детали, а правила плана те же. Удары — с настоящих сторон по её габариту.
 // name, lack — чего у машины нет, rear — что бьётся от удара в борт за дверью: у двухдверной там форточка, а не дверь.
-const READY={4:{name:'Porsche 911',lack:['grille','doorRL','doorRR'],rear:'glassR'}};
-for(const [n,{name,lack,rear}] of Object.entries(READY)){
+// more — стёкла сверх обычных: огни в бампере.
+const READY={4:{name:'Porsche 911',lack:['grille','doorRL','doorRR'],more:['fogL','fogR'],rear:'glassR'}};
+for(const [n,{name,lack,more=[],rear}] of Object.entries(READY)){
  const i=+n,{hw,hl,off}=need('../Bokovoy/impact.js').bodies[i],{parts,glass}=C.PARTS[i],F=[0,0,1],B=[0,0,-1],L=[1,0,0],R=[-1,0,0],at={перёд:[[0,.5,off-hl],F],'левый угол':[[-hw*.73,.5,off-hl+.05],F],'правый угол':[[hw*.73,.5,off-hl+.05],F],зад:[[.1,.5,off+hl],B],'левая дверь':[[-hw,.5,-.05],L],'правая дверь':[[hw,.5,-.05],R],'за левой дверью':[[-hw,.5,.75],L]};
  const hit=(where,kmh,o=TREE)=>({...o,p:at[where][0],dir:at[where][1],panel:-1,speed:kmh/3.6}),roof=kmh=>({kind:'snow',r:.45,p:[-.35,C.SHELL[i].top,.2],dir:[0,-1,0],panel:-1,speed:kmh/3.6}),go=(...l)=>{const c=C.car(i),told=l.flatMap(h=>C.hit(c,h).events);return{c,told}};
  console.log('\n'+name);
- const all=Object.keys(C.PARTS[0].parts);ok('детали те же, что у Mark II, кроме тех, которых у машины нет',same(all.filter(k=>!parts[k]),all.filter(k=>lack.includes(k)))&&same(Object.keys(glass).sort(),Object.keys(C.PARTS[0].glass).sort()),'нет: '+lack.join(', '));
+ const all=Object.keys(C.PARTS[0].parts);ok('детали те же, что у Mark II, кроме тех, которых у машины нет',same(all.filter(k=>!parts[k]),all.filter(k=>lack.includes(k)))&&same(Object.keys(glass).sort(),[...Object.keys(C.PARTS[0].glass),...more].sort()),'нет: '+lack.join(', '));
  const mirror=(a,b)=>a&&b&&a.every((p,k)=>p[0]===-b[k][0]&&p[1]===b[k][1]&&p[2]===b[k][2]);ok('правая сторона как левая',Object.keys({...parts,...glass}).filter(k=>k.endsWith('L')).every(k=>{const o={...parts,...glass};return mirror(o[k].at,o[k.slice(0,-1)+'R'].at)}));
  const wrong=[],say=[];for(const [id,where,crash] of [['bumperF','перёд'],['bumperR','зад'],['hood','перёд'],['lid','зад'],['spoiler','зад'],['mirrorL','левая дверь'],['mirrorR','правая дверь'],['sillL','левая дверь'],['wingL','левый угол',1],['wingR','правый угол',1]]){
   const row=SPEEDS.map(v=>step(go(hit(where,v)).c,id)),first=n=>SPEEDS[row.findIndex(s=>s>=n)];say.push(id+' '+first(1)+'/'+first(2));

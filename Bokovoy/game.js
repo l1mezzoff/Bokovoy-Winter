@@ -2206,11 +2206,13 @@ snowfall.frustumCulled=false;snowfall.renderOrder=8;scene.add(snowfall);
 const cloudG=new T.BufferGeometry(),dustN=160,dustPos=new Float32Array(dustN*3),dustF=new Float32Array(dustN),puff22=new Float32Array(dustN).fill(1),dust=Array.from({length:dustN},()=>({ttl:0}));
 cloudG.setAttribute('position',new T.BufferAttribute(dustPos,3));cloudG.setAttribute('life',new T.BufferAttribute(dustF,1));cloudG.setAttribute('wide',new T.BufferAttribute(puff22,1));
 const plume=new T.Points(cloudG,new T.ShaderMaterial({uniforms:{...snowTime,thick:{value:1}},transparent:true,depthWrite:false,vertexShader:air.glsl+`
- attribute float life,wide;varying float a;varying vec3 tint;uniform float screenH,thick;uniform vec3 flake;
+ // soot — чёрный дым вместо снега и пара; у остальных облаков его нет, он 0. Днём темнее снега, ночью светлее леса.
+ attribute float life,wide,soot;varying float a;varying vec3 tint;uniform float screenH,thick,day;uniform vec3 flake;
  void main(){
  vec4 v=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;
  gl_PointSize=clamp(screenH*(1.54-life)*wide/max(.4,-v.z),1.,195.*wide);
  a=min(life*.36*min(wide,1.7)*thick,1.)*smoothstep(1.,3.,-v.z);tint=min(sqrt(flake*flake*.8+airLight(position,vec3(0.))*1.6),1.);
+ if(soot>0.){a=min(a*(1.+soot),.7);tint=mix(tint,mix(vec3(.36,.38,.43),vec3(.15,.145,.14),day),soot);}
  }`,fragmentShader:air.glsl+air.out+`varying float a;varying vec3 tint;void main(){float v=length(gl_PointCoord-.5);
  gl_FragColor=vec4(airOut(tint),a*(1.-smoothstep(.0,.5,v)));}`}));
 plume.frustumCulled=false;plume.renderOrder=6;scene.add(plume);
@@ -2501,7 +2503,8 @@ function flatWing(p,kind,ms){
 }
 // Trim visible through the glass, the front luggage tub and the engine bay walls.
 function flatCabin(p,c){
- const g=new T.Group(),trim=0x15171b,seat=0x25282d,side=c.right?1:-1,ball=(col,x,y,z,a,b,d)=>shape(g,new T.SphereGeometry(1,14,9),col,x,y,z,a,b,d);
+ // Салон, багажник и стенки вокруг мотора — отдельно: в аварии они мнутся вместе со своими листами кузова, см. dents.js.
+ const g=new T.Group(),trunk=new T.Group(),bay=new T.Group(),trim=0x15171b,seat=0x25282d,side=c.right?1:-1,ball=(col,x,y,z,a,b,d)=>shape(g,new T.SphereGeometry(1,14,9),col,x,y,z,a,b,d);
  box(g,0x0e1013,0,.6,.13,1.44,.03,1.82);
  box(g,trim,0,.8,.93,1.1,.13,.62);box(g,trim,0,.7,.55,1.12,.3,.1);
  curvedBox(g,trim,0,.815,-.61,1.38,.115,.42,.045);curvedBox(g,0x1d2025,side*.36,.878,-.55,.4,.06,.24,.028);
@@ -2522,21 +2525,23 @@ function flatCabin(p,c){
  tube(hub,0x111316,0,0,.006,.052,.03,disk).rotation.x=pi/2;
  // Luggage tub under the bonnet.
  const felt=0x202328;
- box(g,felt,0,.45,-1.325,.9,.02,.91);
+ box(trunk,felt,0,.45,-1.325,.9,.02,.91);
  // Side walls stay under the falling line of the bonnet.
- for(let s of [-1,1])flatLoft(g,mat(felt),12,1,(u,v)=>[s*.45,mix(.45,.62+.34*u-.145*u*u,v),mix(-1.78,-.87,u)]).material.side=T.DoubleSide;
- box(g,felt,0,.63,-.87,.9,.36,.02);box(g,felt,0,.53,-1.78,.9,.17,.02);
- curvedBox(g,0x101215,0,.7,-.93,.92,.1,.14,.03);curvedBox(g,0x2c3036,-.24,.5,-1.45,.34,.1,.42,.03);
- box(g,0xb5313a,-.24,.553,-1.45,.05,.004,.42);
+ for(let s of [-1,1])flatLoft(trunk,mat(felt),12,1,(u,v)=>[s*.45,mix(.45,.62+.34*u-.145*u*u,v),mix(-1.78,-.87,u)]).material.side=T.DoubleSide;
+ box(trunk,felt,0,.63,-.87,.9,.36,.02);box(trunk,felt,0,.53,-1.78,.9,.17,.02);
+ curvedBox(trunk,0x101215,0,.7,-.93,.92,.1,.14,.03);curvedBox(trunk,0x2c3036,-.24,.5,-1.45,.34,.1,.42,.03);
+ box(trunk,0xb5313a,-.24,.553,-1.45,.05,.004,.42);
  // Rear bulkhead and side walls around the engine.
- box(g,0x0b0c0e,0,.55,1.3,1.1,.42,.02);for(let s of [-1,1])box(g,0x0b0c0e,s*.57,.5,1.62,.02,.42,.66);
- bake(g);poolMeshes(g);pruneEmpty(g);p.add(g)
+ box(bay,0x0b0c0e,0,.55,1.3,1.1,.42,.02);for(let s of [-1,1])box(bay,0x0b0c0e,s*.57,.5,1.62,.02,.42,.66);
+ for(const [name,o] of [['cabin',g],['trunk',trunk],['bay',bay]]){o.userData.detail=name;bake(o);poolMeshes(o);pruneEmpty(o);p.add(o)}
 }
 function flatCar(c,bare){
  const ms=flatMaterials(c),root=group(scene),body=group(root,0,.024-.006*c.lower,0),driver=group(body,c.right?.36:-.36,-.105,.13),wheels=[],halos=[];
  const panels=bare?Array.from({length:17},()=>group(body)):null,rows=(...ids)=>flatRows.filter(r=>ids.includes(r[0]));
  const bonnetAt=V(0,.862,-.8),lidAt=V(0,.948,1.57),hood=bare?panels[16]:group(body,...bonnetAt.toArray()),lid=bare?panels[13]:group(body,...lidAt.toArray());
  const onLid=bare?lid:group(lid,...lidAt.clone().negate().toArray()),shell=n=>bare?panels[n]:body;
+ // По имени части dents.js знает, за какой лист кузова она держится.
+ const part=(parent,name)=>{const g=group(parent);g.userData.detail=name;return g};
  if(bare)for(let n=0;n<17;n++)flatAdd(panels[n],'panel'+n,rows(n),ms);
  else{
   flatAdd(body,'shell',flatRows.filter(r=>r[0]<16&&r[0]!==13),ms);
@@ -2544,11 +2549,11 @@ function flatCar(c,bare){
  }
  flatCabin(shell(0),c);
  for(let [n,z,y,tilt] of [[15,-2.196,.372,0],[14,2.139,.457,.06]]){
-  const a=n===15?pi:0,plate=group(shell(n),0,y,z);plate.rotation.set(n===15?.05:-tilt,a,0,'YXZ');
+  const a=n===15?pi:0,plate=part(shell(n),n===15?'plateF':'plateR');plate.position.set(0,y,z);plate.rotation.set(n===15?.05:-tilt,a,0,'YXZ');
   curvedBox(plate,ms.plastic,0,0,-.004,.53,.123,.012,.004);sign(plate,'Р 911 ВК  72',0,0,.0032,.512,.108,'#f5f4e8','#151922')
  }
- if(c.kit)flatAero(shell(15),[shell(5),shell(6)],shell(14),ms);
- if(c.wing)flatWing(onLid,c.wing,ms);
+ if(c.kit)flatAero(part(shell(15),'kitF'),[part(shell(5),'sillL'),part(shell(6),'sillR')],part(shell(14),'fins'),ms);
+ if(c.wing)flatWing(part(onLid,'wing'),c.wing,ms);
  // Seated figure for parked traffic and friends. The player uses the articulated one.
  {
   const man=new T.Group(),jacket=0x1b2532,cloth=0x202932;
@@ -2565,7 +2570,8 @@ function flatCar(c,bare){
  }
  const tail=lit(0xe32b2c);ms.lamp.emissive=tail.color;
  if(bare){root.removeFromParent();return {root,body,panels,paint:ms.paint,rimcol:ms.rim,wheels,driver}}
- for(let s of [-1,1])for(let x of [.69,.6])halos.push(glow(body,s*x,x>.65?.7:.45,x>.65?-1.79:-2.06,x>.65?.56:.24,0xffefd6));
+ // Левый, правый, левый, правый: так display() знает, какие гаснут вместе с разбитой фарой.
+ for(let x of [.69,.6])for(let s of [-1,1])halos.push(glow(body,s*x,x>.65?.7:.45,x>.65?-1.79:-2.06,x>.65?.56:.24,0xffefd6));
  if(c.rim){
   const donor=shopWheels(c);wheels.push(...donor.wheels);ms.rim=donor.rimcol;
   for(let w of wheels){root.add(w.mount);const p=w.mount.position;p.set(Math.sign(p.x)*(w.a>0?.765:.775),p.y,w.a*flatAxle);w.mount.scale.x=w.a>0?1.24:1.04}
@@ -2913,9 +2919,9 @@ function display(o,x,z,yaw,steer,roll,brake,dt){
  o.driver.visible=o!==auto||!walking;
  const to=o.headlights&&!(o===auto&&hoodUp())?1:0;
  o.lift=clamp(o.lift+clamp(to-o.lift,-dt*2.7,dt*2.7),0,1);
- // Разбитая фара не светит, последняя светит слабо. Первый ореол — левая фара.
- const sides=[o.lamps?.L??1,o.lamps?.R??1];o.halos.forEach((h,i)=>h.visible=o.lift>.76&&sides[i%2]>0);
- illuminate(o);if(o.lamps)o.halos.forEach((h,i)=>h.material.opacity*=sides[i%2]);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
+ // Разбитая фара не светит, последняя светит слабо. Первый ореол — левая фара, второй — правая, за ними огни в бампере, если они есть.
+ const q=o.lamps,sides=[q?.L??1,q?.R??1,q?.fogL??q?.L??1,q?.fogR??q?.R??1];o.halos.forEach((h,i)=>h.visible=o.lift>.76&&sides[i%4]>0);
+ illuminate(o);if(q)o.halos.forEach((h,i)=>h.material.opacity*=sides[i%4]);o.root.position.set(x,0,z);o.root.rotation.y=yaw;o.body.rotation.z=clamp(roll,-.055,.055);o.tail.color.setHex(brake?0xff6b50:0xe32b2c);if(o.lamp)o.lamp.emissiveIntensity=brake?2.5:o.lift>.5?1.1:.25;for(let t of o.wheels){t.mount.rotation.order='YXZ';t.mount.rotation.y=steering33(t,steer)}}
 function collision(x,z,r){if(mc20Blocked(x,z,r))return true;const turnout=mcBlocked(x,z,r);if(turnout!==null)return turnout;const edge=Math.max(Math.abs(x),Math.abs(z));if(village.blocks(x,z,r))return true;if(edge>176)return edge+r>1230||hitsTree(x,z,r);return hitsDoor10(x,z,r)||blocked05(x,z,r)||hitsTree(x,z,r)||obstacles.some(b=>Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)}
 const freight10=group(scene),tires10=[],lamps10=[],coal10=0x202935;
 function truck10(){
@@ -5632,7 +5638,7 @@ function ailing10(){
  const c=carDamage(),{steam}=rideCar().limp,bent=carCrash.CORNERS.some(k=>c.zones[k]>(k[5]==='F'?0:1)&&!carCrash.bare(c,k)),was=known10.get(c),out=[];
  known10.set(c,{steam,bent});if(!was)return;
  const side=rideCar().bent;
- if(steam&&!was.steam)out.push(carCrash.motorOf(c.i)[2]>0?'Повреждён мотор':'Пробит радиатор');
+ if(steam&&!was.steam)out.push(carCrash.rearEngine(c.i)?'Повреждён мотор':'Пробит радиатор');
  if(bent&&!was.bent)out.push((out.length?'п':'П')+'огнута подвеска'+(Math.abs(side)>.004?' · Тянет '+(side>0?'влево':'вправо'):''));
  if(out.length)notice(out.join(', '))
 }
