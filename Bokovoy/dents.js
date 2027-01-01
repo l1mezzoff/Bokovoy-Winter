@@ -34,7 +34,7 @@ const CARS={0:{
   1:{tent:.2,wave:.8,facet:.11},2:{tent:.2,wave:.8,facet:.11},3:{tent:.12,wave:1,facet:.14},4:{tent:.12,wave:1,facet:.14},
   '5a':{hold:.015,tent:.16,wave:.7,facet:.11},'5b':{hold:.015,tent:.16,wave:.7,facet:.11},'6a':{hold:.015,tent:.16,wave:.7,facet:.11},'6b':{hold:.015,tent:.16,wave:.7,facet:.11},14:{hold:.02,facet:.14},15:{hold:.03,facet:.1}},
  cut:{nose:-9,doors:.275},
- // Задний номер у неё на крышке багажника.
+ // Задний номер у него на крышке багажника.
  details:{plateR:{panel:13,near:['13'],cut:.05}}
 },6:{
  // Supra: алюминиевый капот складывается крупными гранями, крылья и двери из прочной стали почти не идут гармошкой.
