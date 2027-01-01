@@ -17,7 +17,7 @@ import fs from 'node:fs';import http from 'node:http';import {createRequire} fro
 const load=createRequire(import.meta.url),I=load('../Bokovoy/impact.js'),physics=load('../Bokovoy/drive.js'),C=load('../Bokovoy/crash.js'),S=load('../Bokovoy/share.js'),F=load('../Bokovoy/fragile.js'),game=fs.readFileSync(new URL('../Bokovoy/game.js',import.meta.url),'utf8');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const source='let saltRun=null,project=true,active=true,walking=false,editing13=false,notebook=false,shop=false,chain=0,truckMode=false,night44=null,moves=carCrash.motion();\n'+game.slice(game.indexOf('let peer=null,links'),game.indexOf('const engineEnd='))+
- '\nreturn{state,guests,links,may27,link,networking,receive,NET43,leave,start(isHost,own){host=isHost;peer=own},live(on){active=on},drive(m){moves=m},salt(run){saltRun=run}}';
+ '\nreturn{state,guests,links,may27,link,networking,receive,NET43,leave,start(isHost,own){host=isHost;peer=own},live(on){active=on},drive(m){moves=m},salt(run){saltRun=run},truck(on){truckMode=on}}';
 export function lobby(rnd){
  const queue=[],sent=[];let time=0;const later=(ms,go)=>queue.push({at:time+ms,go});
  const wire=()=>{const a={open:true,bufferSize:0},b={open:true,bufferSize:0};

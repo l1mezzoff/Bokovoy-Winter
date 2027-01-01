@@ -72,6 +72,16 @@ const CARS={0:{
   wire:[['black',.02,[[-.24,.72,-1.56],[-.26,.77,-1.46],[-.16,.77,-1.38],[-.06,.72,-1.36]]]],
   // Провода фар лежат за решёткой: бампер и фартук ВАЗ закрывают всё, что ниже.
   wires:[['black',.008,[[.35,.71,-1.69],[.29,.67,-1.725],[.2,.61,-1.73],[.27,.575,-1.69]]],['red',.0045,[[.35,.69,-1.69],[.26,.69,-1.73],[.15,.62,-1.725],[.22,.58,-1.69]]],['yellow',.0045,[[.35,.67,-1.69],[.3,.6,-1.73],[.23,.6,-1.735],[.17,.575,-1.69]]]]}
+},
+// Рабочий грузовик: отделка в lorry.js названа по своей части, панель не важна.
+8:{
+ piece(p,k,x,y,z){const S=x<0?'L':'R';return{mirror:'mirror'+S,bumper:z<0?'bumperF':'bumperR',grille:'grille',strip:'grille',clear:'lamp'+S,bowl:'bowl'+S,lens:'lens'+S,lamp:'tail'+S}[k]||(k==='glass'&&p!==7?'glass'+S:'')},
+ hang:{bumperF:{to:[0,-1,-.35],turn:[.04,.12]},bumperR:{to:[0,-1,.35],turn:[.04,.12]},grille:{to:[0,-.7,-1],turn:[.08,.26]},mirror:{to:[.15,-1,0],turn:[.35,1]}},
+ // За решёткой радиатор, под бамперами — балки и кронштейны на раме.
+ guts:{
+  box:[['rad',[0,1.27,-3.62],[1.3,.44,.02]],['steel',[0,1.53,-3.6],[1.42,.05,.06]],['steel',[0,1,-3.6],[1.42,.05,.06]],['raw',[0,.6,-3.66],[1.9,.09,.05]],['raw',[0,.56,3.68],[2,.08,.05]]],
+  both:[['steel',[.72,1.27,-3.6],[.05,.5,.06]],['steel',[.62,.6,-3.66],[.12,.16,.09]],['steel',[.62,.56,3.69],[.1,.13,.1]]],
+  wires:[['black',.008,[[.86,1.28,-3.69],[.95,1.2,-3.72],[1.05,1.13,-3.71]]]]}
 }};
 // Porsche: бамперы снимаются целыми панелями, фары остаются в крыльях. Спереди под ними балка, два радиатора и багажник, сзади — мотор.
 CARS[4]={
@@ -205,7 +215,7 @@ const rigs=new WeakMap();
 class Rig{
  // L — Look из dents.js: его сетки, кузов и повреждения.
  constructor(L){
-  Object.assign(this,{L,view:CARS[L.c.i],data:carCrash.PARTS[L.c.i],cut:new Map(),nest:{},gone:new Set(),cuts:new Map(),spare:[],todo:[],told:[],key:'',crackAt:[new T.Vector4(),new T.Vector4(),new T.Vector4()]});rigs.set(L.auto,this)
+  Object.assign(this,{L,view:CARS[L.c.i],data:carCrash.PARTS[L.c.i],cut:new Map(),nest:{},gone:new Set(),cuts:new Map(),spare:[],todo:[],told:[],key:'',crackAt:[new T.Vector4(),new T.Vector4(),new T.Vector4()],ball:L.ball.radius>BALL.radius?L.ball:BALL});rigs.set(L.auto,this)
  }
  // Готовит всё до удара: что какой детали принадлежит, нутро, лобовое, материалы битых фар.
  // tail — добавить в копию машины кусок с привязкой к металлу, bondOf — привязка из запаса модели.
@@ -253,7 +263,7 @@ class Rig{
  }
  // Часть сетки m, которая принадлежит детали. Точки у них общие, поэтому деталь мнётся и выправляется вместе с кузовом.
  copy(m,id){
-  const g=new T.BufferGeometry();for(const [k,a] of Object.entries(m.geometry.attributes))g.setAttribute(k,a);g.setIndex(m.userData.sets.get(id));g.boundingSphere=BALL;
+  const g=new T.BufferGeometry();for(const [k,a] of Object.entries(m.geometry.attributes))g.setAttribute(k,a);g.setIndex(m.userData.sets.get(id));g.boundingSphere=this.ball;
   const q=new T.Mesh(g,m.material);q.name=m.name;q.castShadow=m.castShadow;q.renderOrder=m.renderOrder;q.userData={panel:m.userData.panel,common:[],part:id};return q
  }
  // Деталь повисла: переезжает в своё гнездо вместе с тем, что на ней держится.
@@ -319,7 +329,7 @@ class Rig{
   }
   this.dim.color.copy(this.L.auto.lens.color).multiplyScalar(.45);
   // Висящее качается: на ходу его треплет ветром и кочками, на месте оно успокаивается.
-  const v=Math.min(30,Math.hypot(state.v,state.side))*(this.L.auto===auto?1:0);
+  const v=Math.min(30,Math.hypot(state.v,state.side))*(this.L.auto===mine73()?1:0);
   for(const n of Object.values(this.nest)){if(!n.on||!n.swing)continue;const h=Math.min(dt,.05)/2;for(let i=0;i<2;i++){n.w+=((n.goal-n.a)*90-n.w*5+(Math.random()-.5)*v*2.2/Math.sqrt(1+n.o.m))*h;n.a+=n.w*h}n.a=clamp(n.a,-.02,n.goal*1.9+.02);n.g.quaternion.setFromAxisAngle(n.axis,n.a*(1-(n.up||0)))}
  }
  // Капот для сцены салона: висит так же, как на кузове; без капота видно нутро. holder — группа с осью в петлях.

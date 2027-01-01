@@ -163,6 +163,8 @@ console.log('\nКомната: сетевой код игры, задержка 
  ok('кувырок хозяина гость видит таким же',seen>100&&lean>75&&far<.4,'наклон '+lean.toFixed(0)+'°, не дальше '+(far*100).toFixed(0)+' см');
  const last=L.player(false,5);links.push(L.join(host,last,'last'));all.push(last);idle(1);const q=last.guests.get('host').ride.pose;
  ok('зашедший позже видит её лежащей',m.stage==='lying'&&!!q&&Math.abs(q.up-m.pose.up)<.01&&Math.hypot(q.x-a.x,q.y-m.pose.y,q.z-a.z)<.02);
+ // Вместо грузовика друзья видят легковую: путь его кувырка ей не подходит.
+ host.truck(true);idle(1);ok('хозяин в грузовике — его авария чужую легковую не кувыркает',all.slice(1).every(p=>!p.guests.get('host').ride.pose));host.truck(false);idle(1);
  host.drive(C.motion());Object.assign(a,{v:0,side:0,spin:0});idle(1);ok('хозяин нажал R — машина снова едет сама у всех',all.slice(1).every(p=>!p.guests.get('host').ride.pose));
  // Езда и письма по отдельности.
  const rides=L.sent.map(m=>JSON.parse(m.text)).filter(m=>m.length===5);

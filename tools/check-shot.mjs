@@ -110,12 +110,26 @@ function judge(q,all,height=()=>0){
  }
  return{wound,cut:cut/shots.length,stands:stands/shots.length,shots:shots.length,least,mean:sum,close,far,buried,from:q.seen.findIndex(f=>f.view)/60}
 }
+// Какая доля точек кузова помещается в кадр 16:9, в среднем за сцену. Машине нужен воздух: край кадра, последние 18 %, не в счёт.
+function framed(q){
+ const pts=C.SHELL[q.c.i].at.flatMap(([x,y,z])=>x?[[x,y,z],[-x,y,z]]:[[x,y,z]]),shots=q.seen.filter(f=>f.view),unit=v=>v.map(x=>x/Math.hypot(...v)),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];let sum=0;
+ for(const f of shots){const {eye,at,fov}=f.view,pose=f.pose||{x:f.x,y:0,z:f.z,q:[0,0,0,1]},d=unit(at.map((v,k)=>v-eye[k])),r=unit([-d[2],0,d[0]]),u=[r[1]*d[2]-r[2]*d[1],r[2]*d[0]-r[0]*d[2],r[0]*d[1]-r[1]*d[0]],t=Math.tan(fov*Math.PI/360)*.82;
+  for(const p of pts){const e=place(pose,p).map((v,k)=>v-eye[k]),w=dot(e,d);if(w>0&&Math.abs(dot(e,u))<w*t&&Math.abs(dot(e,r))<w*t*16/9)sum+=1/pts.length/shots.length}}
+ return sum
+}
 const pct=v=>Math.round(v*100),says=j=>'видно '+pct(j.mean)+' % кузова, хуже всего '+pct(j.least)+' %';
 const clearShot=(name,q,list,height,mean=.75)=>{const j=judge(q,list,height);ok(name,q.seen.length&&j.shots>q.seen.length*.6&&j.mean>=mean&&j.cut<=.04&&!j.buried&&j.close>2.6&&j.far<13,q.seen.length?says(j)+', '+j.close.toFixed(1)+'–'+j.far.toFixed(1)+' м':'сцены нет');return j};
 for(const [name,ms] of [['быстрый компьютер',0],['медленный компьютер',.5]]){
 lag=ms;console.log(' '+name);
 {
  const j=clearShot('одно дерево',film(0,into(90),{solids:TREE}),TREE);ok('  место удара видно почти всё время',j.wound>.85,pct(j.wound)+' %');ok('камера меняется через треть секунды',j.from>=.28&&j.from<=(lag?.7:.45),j.from.toFixed(2)+' с')
+}
+{
+ const car=framed(film(0,into(90),{solids:TREE}));ok('легковая помещается в кадр',car>.95,pct(car)+' %');
+ // Грузовик длиннее и вдвое выше легковой: камера отходит дальше, но место удара и кузов видно не хуже.
+ const far=(name,q,list,height)=>{const j=judge(q,list,height),fov=Math.max(...q.seen.filter(f=>f.view).map(f=>f.view.fov));ok(name,q.seen.length&&j.shots>q.seen.length*.6&&j.mean>=.7&&j.cut<=.04&&!j.buried&&j.close>5&&j.far<21&&fov<=62&&framed(q)>.95,q.seen.length?says(j)+', в кадре '+pct(framed(q))+' %, '+j.close.toFixed(1)+'–'+j.far.toFixed(1)+' м':'сцены нет');return j};
+ const q=film(I.TRUCK,into(80),{solids:TREE}),j=far('грузовик в дерево',q,TREE);ok('  место удара видно почти всё время, сцена 2–2,5 с',j.wound>.85&&q.long>=2&&q.long<=2.55,pct(j.wound)+' %, '+q.long.toFixed(2)+' с');
+ const r=film(I.TRUCK,...roll(70));far('грузовик ложится на валу',r,[],VAL);ok('  сцена 2,6–4 с, потом лежит и ждёт R',r.long>=2.58&&r.long<=4.03&&r.end.stage==='lying',r.long.toFixed(2)+' с, '+(r.end.stage||'на колёсах'))
 }
 {
  // Посаженное вплотную: второй ствол, дом сразу за деревом, забор и фонарь рядом.
@@ -180,6 +194,9 @@ lag=ms;console.log(' '+name);
  const q=film(0,into(90),{solids:TREE,alone:()=>false,blow(f,{rivals,a}){if(f.t>.8&&!rivals.length)rivals.push(Object.assign(I.body(0),{apart:true,x:a.x-6,z:a.z+.5,yaw:-Math.PI/2,vx:13}));for(const b of rivals)b.vx*=.97}}),eyes=q.seen.filter(f=>f.view).map(f=>f.view),
   jump=Math.max(...eyes.map((v,k)=>k?Math.hypot(...v.eye.map((x,i)=>x-eyes[k-1].eye[i])):0)),moved=Math.hypot(q.end.x-film(0,into(90),{solids:TREE}).end.x,0);
  ok('друг бьёт машину посреди сцены: камера не скачет',moved>.5&&jump<.08&&q.long<=2.55&&eyes.every(v=>[...v.eye,...v.at,v.fov].every(Number.isFinite)),'машину сдвинуло на '+moved.toFixed(1)+' м, камера до '+(jump*100).toFixed(0)+' см за кадр');
+ // Толчок может прийтись и на последний шаг кадра: в новой записи ещё ничего нет, а камере уже надо куда-то смотреть.
+ const odd=[0,1,2,3,4,5,6,7].filter(k=>film(0,into(90),{solids:TREE,alone:()=>false,blow(f,{rivals,a}){if(f.t>.8&&!rivals.length)rivals.push(Object.assign(I.body(0),{apart:true,x:a.x-6-k*.05,z:a.z+.5,yaw:-Math.PI/2,vx:13}))}}).seen.some(f=>f.view&&![...f.view.eye,...f.view.at,f.view.fov].every(Number.isFinite)));
+ ok('на какой бы шаг кадра ни пришёлся толчок, камера видит машину',!odd.length,odd.length+' раз из 8 смотрит в никуда');
  const own=film(0,into(90),{solids:TREE}).seen.filter(f=>f.view).map(f=>f.view),far=Math.max(...own.map((v,k)=>k?Math.hypot(...v.at.map((x,i)=>x-own[k-1].at[i])):0));
  ok('взгляд идёт плавно',far<.25,'до '+(far*100).toFixed(0)+' см за кадр')
 }

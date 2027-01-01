@@ -29,7 +29,7 @@ const SLOW=.32,HIT=.1,CUT=.3,LATE=.6,SKIP=1,FALL=.5,BUDGET=3;
 
 function make({solids,trees=()=>[],ground}){
  const s={on:false,run:null,rate:1,real:0,long:0,shot:null,flip:false,alone:true};
- let slow=null,from=0,key=null,plan=null,last=0,path=[],walls=[],crowns=[];
+ let slow=null,from=0,key=null,plan=null,last=0,path=[],walls=[],crowns=[],K=1; // K — во сколько раз машина крупнее легковой: настолько дальше и выше камера
  // Скорость времени на секунде t записи. С друзьями время у всех общее, поэтому не меняется.
  const rate=t=>!slow||!s.alone?1:1-(1-SLOW)*smooth(t,slow[0]-.03,slow[0]+.02)*(1-smooth(t,slow[1],slow[1]+.09));
  const span=(a,b)=>{let r=0;for(let t=a;t<b;t+=DT)r+=DT/rate(t);return r};
@@ -126,7 +126,7 @@ function make({solids,trees=()=>[],ground}){
  function*search(){
   timing();follow();yield;
   const {B,hits}=s.run,first=path[0],end=path[path.length-1],far=hypot(end.x-first.x,end.z-first.z),mx=(first.x+end.x)/2,mz=(first.z+end.z)/2;
-  gather(mx,mz,far/2+13);yield;
+  gather(mx,mz,far/2+13*K);yield;
   // Куда смотрит удар: у препятствия — место на кузове, у кувырка — куда катится.
   const main=hits.filter(h=>h.id!==undefined&&!h.broke&&h.t<from+.6).sort((a,b)=>b.speed-a.speed)[0];let nx=0,nz=0,mark=null;
   if(main){[nx,,nz]=mul(first.M,[main.p[0]/B.hw*1.3,0,main.p[2]/B.hl]);mark=[main.p[0]*.82,main.p[1]-B.h+.1,main.p[2]*.82]}
@@ -136,10 +136,10 @@ function make({solids,trees=()=>[],ground}){
   const pts=[],ride=[];{const start=max(CUT,s.real),when=[start,.2,.4,.6,.8,1].map((k,i)=>i?max(k*s.long,start):k);let t=s.run.tau,real=s.real;for(let k=0,n=0;k<6;real+=DT,n++){while(k<6&&real>=when[k]-1e-6){pts.push({...near(t),t,real:when[k]-start});k++}if(real>=start&&n%8===0)ride.push({t,real:real-start});t+=DT*rate(t)}}
   // Какую долю машины видно из P, когда она стоит как o.
   const whole=([X,Y,Z],{M,p},t)=>{let see=0,sum=0;for(const [l,w] of body){const e=mul(M,l);sum+=w;if(!hidden(X,Y,Z,p[0]+e[0],max(p[1]+e[1],ground(p[0],p[2])+.35),p[2]+e[2],t))see+=w}return see/sum};
-  const list=wounds(),body=[[[0,.15,0],.6],[[0,.12,-.5],.35],[[0,.12,.5],.35],[[0,.1,-1],.35],[[0,.1,1],.35],[[0,.05,-1.45],.35],[[0,.05,1.45],.35],[[0,0,-1.9],.4],[[0,0,1.9],.3],[mark||[0,.6,0],mark?1.8:.6]];
+  const list=wounds(),body=[[[0,.15,0],.6],[[0,.12,-.5],.35],[[0,.12,.5],.35],[[0,.1,-1],.35],[[0,.1,1],.35],[[0,.05,-1.45],.35],[[0,.05,1.45],.35],[[0,0,-1.9],.4],[[0,0,1.9],.3],[mark||[0,.6,0],mark?1.8:.6]].map(([p,w])=>[p===mark?p:p.map(v=>v*K),w]);
   let best=null;
   // Обычные ракурсы, потом шире, выше и сзади, в последнюю очередь сверху: например, в тупике между домами.
-  for(const [D,H,side] of [[s.flip?[7.2,8.8,10.5]:[5.4,6.6,8],[.75,1.35,2.2],2.3],[[4.4,6,9.5],[1.8,2.6,4.2],PI],[[3.2,5],[5.6,8],PI]]){
+  for(const [D,H,side] of [[s.flip?[7.2,8.8,10.5]:[5.4,6.6,8],[.75,1.35,2.2],2.3],[[4.4,6,9.5],[1.8,2.6,4.2],PI],[[3.2,5],[5.6,8],PI]].map(([D,H,side])=>[D.map(v=>v*K),H.map(v=>v*K),side])){
    for(let a=0;a<30;a++)for(const d of D){
     yield;
     for(const h of H){
@@ -148,7 +148,7 @@ function make({solids,trees=()=>[],ground}){
      for(let i=0;i<6&&!bad;i++){
       const o=pts[i],P=spot(c,o.t,o.real),[X,Y,Z]=P,{M,p}=o,W=i<2?1.6:1;
       if(!open(X,Y,Z)){bad=true;break}
-      const x=X-p[0],y=Y-p[1],z=Z-p[2];if(hypot(x,z)<(s.flip?4.8:h>5?2.6:3.1)){bad=true;break}
+      const x=X-p[0],y=Y-p[1],z=Z-p[2];if(hypot(x,z)<(s.flip?4.8:h>5*K?2.6:3.1)*K){bad=true;break}
       if(i)quarter+=hypot(M[2],M[8])*abs(sin(2*(atan2(x,z)-atan2(M[2],M[8]))))/5;
       belly+=max(0,-(M[1]*x+M[4]*y+M[7]*z)/hypot(x,y,z))/6;hurt+=seen(P,o,list,o.t)/6;if(i%2)leaf+=needles(X,Y,Z,p[0],p[1]+.3,p[2])/3;
       sum+=W;see+=W*whole(P,o,o.t);
@@ -156,10 +156,10 @@ function make({solids,trees=()=>[],ground}){
       if(best&&i===2&&see/sum<.4&&best.see>.7)bad=true
      }
      if(bad)continue;
-     if(path.some(({t,p})=>{const [X,,Z]=spot(c,t,0);return hypot(X-p[0],Z-p[2])<(s.flip?4:2.6)}))continue;
+     if(path.some(({t,p})=>{const [X,,Z]=spot(c,t,0);return hypot(X-p[0],Z-p[2])<(s.flip?4:2.6)*K}))continue;
      see/=sum;const front=abs(round(q-ahead));
      // Главное — видно место удара. Прямо по ходу в камеру летят обломки, там не стоять.
-     let score=see*see*3.2+hurt*(s.flip?2.4:3.4)-(s.flip?0:max(0,.6-hurt)*5+max(0,.6-front)*2.5)-belly*2.6+Math.exp(-(((off-.95)/.42)**2))*(s.flip?1.15:.3)+quarter*.9+cos(q-s.sun)*.3+cos(q-chase)*.22+(h<1?.12:h<1.5?.2:0)+(d>6&&d<9?.12:0)-max(0,.88-see)*6-leaf*.3;
+     let score=see*see*3.2+hurt*(s.flip?2.4:3.4)-(s.flip?0:max(0,.6-hurt)*5+max(0,.6-front)*2.5)-belly*2.6+Math.exp(-(((off-.95)/.42)**2))*(s.flip?1.15:.3)+quarter*.9+cos(q-s.sun)*.3+cos(q-chase)*.22+(h<K?.12:h<1.5*K?.2:0)+(d>6*K&&d<9*K?.12:0)-max(0,.88-see)*6-leaf*.3;
      if(best&&score<=best.score)continue;
      // Между шестью мигами машина могла пройти за стволом, а камера — задеть его.
      let lost=0;for(const {t,real} of ride){const P=spot(c,t,real);lost+=open(...P)?1-whole(P,near(t),t):9}
@@ -168,7 +168,7 @@ function make({solids,trees=()=>[],ground}){
    }
    if(best&&best.see>.9)break
   }
-  best||={q:chase,d:7,h:2.6,turn:0,push:0,keep:.8,see:0,hurt:0};
+  best||={q:chase,d:7*K,h:2.6*K,turn:0,push:0,keep:.8,see:0,hurt:0};
   // Медленный облёт в сторону смятого и лёгкий наезд. Если он прячет машину — в другую сторону или стоять на месте.
   const to=sign(round(face-best.q))||1;let top=-1,still=0;
   for(const k of [0,to,-to,to*.5,-to*.5]){
@@ -190,7 +190,7 @@ function make({solids,trees=()=>[],ground}){
  }
 
  Object.assign(s,{
-  begin(run,{eye,sun=0}={}){Object.assign(s,{on:true,run,rate:1,real:0,long:4,shot:null,eye,sun});slow=plan=null;from=last=run.tau;run.keep=Infinity},
+  begin(run,{eye,sun=0}={}){Object.assign(s,{on:true,run,rate:1,real:0,long:4,shot:null,eye,sun});slow=plan=null;K=run.B.size;from=last=run.tau;run.keep=Infinity},
   end(){if(!s.on)return;s.on=false;s.shot=null;s.rate=1;s.run.keep=0;s.run=null},
   step(dt,alone=true){
    s.alone=alone;if(!s.on)return dt;
@@ -216,7 +216,7 @@ function make({solids,trees=()=>[],ground}){
    c.look??=[...g];const e=ease(s.flip?6:5,dt*(.4+.6*s.rate));for(let k=0;k<3;k++)c.look[k]+=(g[k]-c.look[k])*e;
    const D=hypot(eye[0]-c.look[0],eye[1]-c.look[1],eye[2]-c.look[2]),gone=hypot(...g.map((x,k)=>x-c.look[k])),most=D*.12;if(gone>most)for(let k=0;k<3;k++)c.look[k]=g[k]+(c.look[k]-g[k])*most/gone;
    // size — сколько метров должно влезть в кадр по высоте, половина.
-   const want=2*atan2(s.flip?2.8:2.4,D)*180/PI;c.fov=c.fov?mix(c.fov,want,ease(2.5,dt)):want+4;
+   const want=2*atan2((s.flip?2.8:2.4)*K,D)*180/PI;c.fov=c.fov?mix(c.fov,want,ease(2.5,dt)):want+4;
    return{eye:[eye[0]+.02*sin(t*1.9),eye[1]+.018*sin(t*2.7+1),eye[2]+.02*cos(t*1.6)],at:[c.look[0],c.look[1]+.12,c.look[2]],fov:clamp(c.fov,24,62),roll:.012*sin(t*1.1)}
   }
  });

@@ -1,6 +1,6 @@
 // Вмятины из Bokovoy/dents.js: форма кузова по списку ударов в Node и настоящая машина в скрытом окне.
 // Запуск: node tools/check-dents.mjs — все готовые машины, около двух минут; с номером машины (4) — только она, около минуты.
-// С ключом --shape — только форма, без окна. Новая машина — новая строка в CARS, правила у всех одни.
+// С ключом --shape — только форма, без окна. Грузовик проверяется вместе с Mark II (0). Новая машина — новая строка в CARS, правила у всех одни.
 import {createRequire} from 'node:module';import fs from 'node:fs';import vm from 'node:vm';import {withGame} from './game.mjs';
 const need=createRequire(import.meta.url),D=need('../Bokovoy/dents.js'),C=need('../Bokovoy/crash.js'),I=need('../Bokovoy/impact.js');let bad=0;
 const ok=(name,pass,info='')=>{if(!pass)bad++;console.log((pass?'  да  ':'  НЕТ ')+name.padEnd(56)+(info?' '+info:''))},cm=v=>Math.round(v*100);
@@ -93,6 +93,37 @@ for(const i of picked){
 if(spoilt[0]&&spoilt[3]){
  const l=Object.entries(spoilt[0]).map(([n,a])=>[n,a,spoilt[3][n]]);console.log('\nСлабый кузов');
  ok('ВАЗ от того же удара каждый раз помят глубже, а всего шире',l.every(([,a,b])=>b[0]>a[0]*1.2)&&l.reduce((s,[,,b])=>s+b[1],0)>l.reduce((s,[,a])=>s+a[1],0)*1.15,l.map(([n,a,b])=>n+' '+cm(a[0])+'→'+cm(b[0])+' см, '+cm(a[1])+'→'+cm(b[1])+' %').join('; '))
+}
+if(!only.length||!only[0]){
+console.log('\nКабина грузовика');
+ // Форма из lorry.js, удары те же, что у легковых, по настоящим местам грузовика: перёд на −3,7 м, борт на 1,21 м, крыша кабины на 2,92 м.
+ const M=D.build(8,need('../Bokovoy/lorry.js').pack()),R=M.f.R,hit=(kind,r,p,dir)=>kmh=>({kind,r,p,dir,speed:kmh/3.6});
+ const tree=x=>hit('tree',.15,[x,1,-3.75],[0,0,1]),wall=hit('wall',3,[0,1.25,-3.75],[0,0,1]),side=hit('tree',.15,[-1.25,1,-2.4],[1,0,0]),roof=hit('ground',.45,[.35,3.3,-2.4],[0,-1,0]);
+ const list=(...hits)=>{const c=C.car(8);for(const h of hits)C.hit(c,h);return c},metal=l=>{const m=D.metal(M);D.finish(m.hit(l));return m},shape=(...hits)=>metal(list(...hits).hits).S.X;
+ const gap=(A,B,on=()=>true)=>{let top=0;for(let i=0;i<A.length;i+=3)if(on(R[i],R[i+1],R[i+2]))top=Math.max(top,Math.hypot(A[i]-B[i],A[i+1]-B[i+1],A[i+2]-B[i+2]));return top},same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ const lo=[9,9,9],hi=[-9,-9,-9];for(let i=0;i<R.length;i++){lo[i%3]=Math.min(lo[i%3],R[i]);hi[i%3]=Math.max(hi[i%3],R[i])}
+ ok('кабина собрана из листов нужного размера',R.every(Number.isFinite)&&[[lo,[-1.21,.66,-3.7]],[hi,[1.21,2.92,-1.54]]].every(([a,b])=>a.every((v,i)=>Math.abs(v-b[i])<.06)),M.f.n+' точек, '+lo.map(v=>v.toFixed(2))+' … '+hi.map(v=>v.toFixed(2)));
+ ok('до 15 км/ч только царапины',[5,14].every(v=>same(shape(tree(0)(v)),R)));
+ const grow=[20,32,50,70].map(v=>gap(shape(tree(.9)(v)),R));ok('дальше вмятина растёт со ступенью',grow[0]>.005&&grow.every((v,i)=>!i||v>grow[i-1]+.02),grow.map(cm).join(' → ')+' см');
+ const front=shape(tree(.9)(60)),left=shape(side(60)),top=shape(roof(40));
+ ok('мнётся там, куда ударили',gap(front,R,(x,y,z)=>x<-.5)<.06&&gap(left,R,x=>x>.6)<.04&&gap(top,R,(x,y)=>y<1.9)<.03&&[front,left,top].every(X=>gap(X,R)>.12),[front,left,top].map(X=>cm(gap(X,R))).join(', ')+' см');
+ {
+  // Глубина у расчёта и у вида одна: иначе кабина остановится в воздухе или в стволе.
+  const at=(X,p)=>{let s=9;for(let i=0;i<X.length;i+=3)if(Math.abs(X[i]-p[0])<.07&&Math.abs(X[i+1]-p[1])<.25)s=Math.min(s,X[i+2]-p[2]);return s},rows=[[tree(.9)(40)],[tree(.9)(60)],[tree(.9)(45),tree(.9)(45)],[wall(60)]].map(l=>{const c=list(...l),h={...c.hits.at(-1)};if(h.kind==='wall')h.p=[.85,1,-3.75];return[C.dented(c,h.p)[2]-h.p[2],at(metal(c.hits).S.X,h.p)-at(R,h.p)]});
+  ok('глубина у физики и у вида одна',rows.every(([a,b])=>a>.1&&Math.abs(a-b)<.08),rows.map(r=>r.map(cm).join('/')).join(', ')+' см')
+ }
+ const many=list(tree(.9)(45),side(40),wall(50),roof(30)).hits,one=metal(many);ok('один список — одна и та же форма',same(one.S.X,metal(JSON.parse(JSON.stringify(many))).S.X));one.reset();ok('новый рейс — кабина цела',same(one.S.X,R));
+ // Всё, что не листы кабины: бампер, решётка, стёкла, фары, зеркала, фургон, надписей здесь нет.
+ const c=list(wall(60)),m=metal(c.hits),way=M.trim.map(b=>{const t=m.tail(b.key,b,false);t.update(m.fields);let d=0;for(let i=0;i<b.R.length;i++)d=Math.max(d,Math.abs(t.X[i]-b.R[i]));return[b.finish,d,t.X.every(Number.isFinite)]});
+ ok('с кабиной уходят бампер, решётка, фары и стекло',way.every(w=>w[2])&&['bumper','grille','strip','clear','lens','glass'].every(k=>way.some(w=>w[0]===k&&w[1]>.1)),way.map(w=>w[0]+' '+cm(w[1])).join(', '));
+ const back=list(hit('wall',3,[0,1.25,3.9],[0,0,-1])(60)),q=metal(back.hits),door=M.trim.find(b=>b.finish==='door'),t=q.tail(door.key,door,false);t.update(q.fields);ok('удар сзади мнёт ворота фургона, а кабина цела',gap(q.S.X,R)<.02&&t.X.some((v,i)=>Math.abs(v-door.R[i])>.05));
+ const DT=C.DT,val=x=>{const u=Math.max(0,Math.min(1,(Math.abs(x)-5.3)/2.8,(11.5-Math.abs(x))/3.4));return .3*u*u*(3-2*u)},fall=[70,90].map(kmh=>{
+  const c=C.car(8),m=C.motion(),w=C.world({height:val}),V=kmh/3.6,b=1.4,a={x:3,z:0,yaw:b-.7,v:V*Math.cos(b),side:V*Math.sin(b),spin:0};let up=1;for(let t=0;t<9;t+=DT){C.move(c,m,a,DT,w);if(m.run)up=Math.min(up,m.pose.up);else for(const k of ['v','side','spin'])a[k]*=Math.exp(-DT*.35)}
+  return{up,d:gap(metal(c.hits).S.X,R)}});ok('лёг на бок — кабина помята, но не сплющена',fall.every(r=>r.up<.35&&r.d>.03&&r.d<.5),fall.map(r=>cm(r.d)+' см').join(', '));
+ let seed=5,worst=0;const rnd=(a,b)=>a+(b-a)*((seed=seed*16807%2147483647)/2147483647),E=M.f.E;
+ for(let k=0;k<8;k++){const c=C.car(8);for(let j=0;j<9;j++){const n=Math.floor(rnd(0,5)),t=rnd(-1,1),a=rnd(-.5,.5),S=Math.sin(a),K=Math.cos(a);C.hit(c,{kind:n===4?'ground':['tree','post','wall','car'][Math.floor(rnd(0,4))],r:n===4?.45:rnd(.13,.9),speed:rnd(3,30),p:[[t,1,-3.75],[t,1,3.9],[-1.25,1,t*3],[1.25,1,t*3],[t,3.3,t*3]][n],dir:[[S,0,K],[S,0,-K],[K,0,S],[-K,0,S],[0,-1,0]][n]})}
+  const {X}=metal(c.hits).S;for(const v of X)if(!Number.isFinite(v)||Math.abs(v)>4.3)worst=99;for(let e=0;e<E.n;e++){const i=E.id[e*2]*3,j=E.id[e*2+1]*3;worst=Math.max(worst,Math.hypot(X[i]-X[j],X[i+1]-X[j+1],X[i+2]-X[j+2])-E.len[e])}}
+ ok('случайные серии: лист не рвётся и не улетает',worst<.35,'ребро длиннее на '+cm(worst)+' см')
 }
 if(process.argv.includes('--shape')){console.log(bad?'\nНе прошло: '+bad:'\nВсё в порядке');process.exit(bad?1:0)}
 
@@ -200,6 +231,38 @@ await withGame({w:960,h:540},async game=>{
   blow(c,{speed:17});await tick(40);const second={own:top(skin(auto),a0),other:top(skin(b),b1)};dents03=own;disposeCar(b);await tick(5);return{first,second,after:!!copy(auto)}
  },String(tick),{limit:90});
  ok('две одинаковые мнутся независимо',two.first.own===0&&two.first.other>.1&&two.first.alone&&two.second.own>.1&&two.second.other===0&&two.after,cm(two.first.other)+' и '+cm(two.second.own)+' см');
+
+ // Грузовик проверяется один раз, в окне Mark II.
+ if(!i){
+ console.log('\nГрузовик');
+ await game.run(()=>{whole(carDamage());calm03();view=0});await game.seat('truck',{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});
+ const lorry=await game.run(async()=>{const from=performance.now();while(!dents.ready(lorry10)&&performance.now()-from<60000)await new Promise(requestAnimationFrame);return performance.now()-from},{limit:90});ok('кабина готова заранее',lorry<45000,(lorry/1000).toFixed(1)+' с');await game.wait(1.5);
+ const far=[[-4.2,2.6,-8.5],[6,2.4,-5],[-5.5,3.2,7.5]],same=await game.run(async(views,tick)=>{
+  tick=eval(tick);const o=lorry10,a=views.map(v=>photo(o,v)),hidden=!copy(o);truckDamage.hits.push({p:[60,0,60],dir:[0,0,1],speed:1,kind:'wall',r:.5,seed:1,depth:0,from:0});await tick(4);const on=!!copy(o),c=views.map(v=>photo(o,v));whole(truckDamage);await tick(3);return{hidden,on,diff:a.map((v,i)=>+differ(v,c[i]).toFixed(2)),back:!copy(o)}
+ },far,String(tick));
+ ok('до удара копия неотличима от обычного грузовика',same.hidden&&same.on&&same.back&&Math.max(...same.diff)<1.5,'отличаются '+same.diff.join(', ')+' % точек');
+ const ram=await game.run((x,z,v)=>new Promise(done=>{
+  Object.assign(state,{x,z,yaw:0,v,side:0,spin:0});calm03();settle46();const c=carDamage(),log=[],gl=ren.getContext(),ask=gl.getProgramInfoLog,was=skin(lorry10),old=animate;let at=-1,n=0,first=null,fresh=0,over=false;gl.getProgramInfoLog=function(q){fresh++;return ask.call(this,q)};
+  animate=now=>{if(over)return old(now);const from=performance.now();old(now);log.push(performance.now()-from);if(at<0&&!c.hits.length)fresh=0;if(at<0&&c.hits.length)at=log.length-1;if(at>=0&&first===null&&copy(lorry10))first=log.length-1;
+   if(at>=0&&++n>70||log.length>400){over=true;animate=old;gl.getProgramInfoLog=ask;const X=skin(lorry10);let top=0;for(let i=0;i<X.length;i+=3)top=Math.max(top,Math.hypot(X[i]-was[i],X[i+1]-was[i+1],X[i+2]-was[i+2]));done({hit:at>=0,slow:at<0?0:Math.max(...log.slice(at,at+30)),usual:[...log].sort((a,b)=>a-b)[log.length>>1],late:first-at,top,fresh,depth:c.hits[0]?.depth,i:c.i})}}
+ }),tree.x+.6,tree.z+15,60/3.6,{limit:60});
+ ok('60 км/ч в дерево: кадр удара не дольше 50 мс',ram.hit&&ram.slow<50,ram.slow.toFixed(0)+' мс, обычный '+ram.usual.toFixed(0));ok('  кабина мнётся сразу и на свою глубину',ram.i===8&&ram.late<=1&&ram.top>ram.depth*.8&&ram.top<ram.depth+.3,'через '+ram.late+' кадр, '+cm(ram.top)+' из '+cm(ram.depth)+' см');ok('  новых шейдеров нет',!ram.fresh,ram.fresh);
+ await game.press('KeyR');await game.wait(.5);ok('после R вмятина на месте',await game.run(()=>!!copy(lorry10)&&!moves.run));
+ // Каждая деталь по шагам: целая, сорвана или разбита, отлетела.
+ const parts=await game.run(async tick=>{
+  tick=eval(tick);const out={},wall=v=>({kind:'wall',r:3,p:[0,1.25,-3.75],dir:[0,0,1],speed:v/3.6}),post=(x,v)=>({kind:'post',r:.15,p:[x,1.2,-3.75],dir:[0,0,1],speed:v/3.6});
+  const hitting=async(name,...l)=>{whole(truckDamage);debris.clear();await tick(4);for(const h of l){for(const e of carCrash.hit(truckDamage,{panel:-1,...h}).events)torn07(lorry10,e);await tick(45)}const seen={};hull10.updateMatrixWorld(true);hull10.traverseVisible(m=>{if(!m.isMesh)return;const k=m.geometry.index,a=m.geometry.attributes.position;if(m.userData.common&&k)for(const i of k.array){const x=a.getX(i),S=x<0?'L':'R';seen[m.name+(['clear','bowl','mirror','lamp','glass'].includes(m.name)?S:m.name==='bumper'?a.getZ(i)<0?'F':'R':'')]=1}});
+   out[name]={lost:[...truckDamage.lost].sort(),loose:Object.keys(carCrash.parts(truckDamage).loose),bits:debris.items.map(o=>o.part).sort(),seen,halo:lamps10.map(h=>h.visible?+h.material.opacity.toFixed(2):0),on:auto.lift>.5}};
+  auto.headlights=true;await tick(90);await hitting('царапина',wall(10));await hitting('левая фара',post(-.98,35));await hitting('в стену',wall(75));await hitting('сзади',{kind:'wall',r:3,p:[0,1.2,3.9],dir:[0,0,-1],speed:18});await hitting('борт',{kind:'tree',r:.17,p:[-1.25,1,-2.4],dir:[1,0,0],speed:17});
+  auto.headlights=false;return out
+ },String(tick),{limit:90});
+ {const a=parts['царапина'],b=parts['левая фара'],c=parts['в стену'],d=parts['сзади'],e=parts['борт'],has=(o,...l)=>l.every(k=>o.includes(k));
+  ok('на 10 км/ч всё цело, обе фары светят',!a.lost.length&&a.halo.every(v=>v===.6)&&a.on);ok('столб в левую фару: она не светит, правая светит',has(b.lost,'lampL')&&!b.lost.includes('lampR')&&!b.seen.clearL&&b.seen.clearR&&b.seen.bowlL&&b.halo[0]===0&&b.halo[1]===.6,b.halo.join(' и '));
+  ok('75 км/ч в стену: бампер, решётка и зеркала отлетели',has(c.lost,'bumperF','grille','mirrorL','mirrorR','lampL','lampR')&&['bumperF','grille','mirrorL','mirrorR'].every(k=>c.bits.includes(k))&&!c.seen.bumperF&&c.seen.bumperR&&!c.seen.grille&&!c.seen.mirrorL&&!c.seen.clearR,c.lost.join(', '));
+  ok('сзади: фонари разбиты, задний бампер сорван',has(d.lost,'tailL','tailR')&&(d.loose.includes('bumperR')||d.lost.includes('bumperR'))&&!d.lost.includes('bumperF'),[...d.lost,...d.loose].join(', '));ok('дерево в борт: боковое стекло высыпалось, другое цело',has(e.lost,'glassL')&&!e.lost.includes('glassR')&&e.seen.glassR===1,e.lost.join(', '))}
+ // Конец рейса: следующий грузовик цел и на экране.
+ await game.run('end10(false)');await game.seat('truck',{x:tree.x+3,z:tree.z+14,yaw:0,speed:0});await game.wait(.5);ok('новый рейс — грузовик цел и на вид',await game.run(()=>!copy(lorry10)&&freight10.visible&&!truckDamage.hits.length));
+ }
  ok('ошибок страницы нет',!game.errors.length,game.errors.slice(0,3).join(' | '))
 })
 }
