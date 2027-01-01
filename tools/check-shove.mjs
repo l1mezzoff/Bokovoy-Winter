@@ -4,7 +4,7 @@
 import {createRequire} from 'node:module';
 const load=createRequire(import.meta.url),C=load('../Bokovoy/crash.js'),I=load('../Bokovoy/impact.js'),F=load('../Bokovoy/fragile.js');
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(64)+text)};
-const DT=1/120,f=(x,n=1)=>x.toFixed(n),max=a=>Math.max(...a),min=a=>Math.min(...a),NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Грузовик'],TRUCK=7;
+const DT=1/120,f=(x,n=1)=>x.toFixed(n),max=a=>Math.max(...a),min=a=>Math.min(...a),NAMES=['Mark II','Chaser','Silvia S13','ВАЗ-2107','Porsche 911','McLaren 720S','Supra Mk4','Maserati MC20','Грузовик'],TRUCK=I.TRUCK,CARS=NAMES.slice(0,TRUCK).map((_,i)=>i);
 const deep=(a,b)=>{const h=b.r?I.boxRound(a,b):I.boxBox(a,b);return h?max(h.P.map(p=>p.p)):0};
 let q=11;const rnd=(a,b)=>a+(b-a)*((q=q*16807%2147483647)/2147483647);
 
@@ -41,7 +41,7 @@ function ride(w,i,{kmh,off=0,slip=0,sec=2.5,x=0,z=0,each,rivals=()=>[],clock=100
 
 console.log('Сколько скорости забирает стоящая машина');
 {
- const all=[30,60,90].map(kmh=>[0,1,2,3,4,5,6].map(i=>ride(town(),i,{kmh,sec:6}))),mean=all.map(r=>r.reduce((s,q)=>s+q.lost,0)/7);
+ const all=[30,60,90].map(kmh=>CARS.map(i=>ride(town(),i,{kmh,sec:6}))),mean=all.map(r=>r.reduce((s,q)=>s+q.lost,0)/CARS.length);
  ok('примерно 15, 30 и 45 км/ч на 30, 60 и 90',mean.every((v,k)=>Math.abs(v-[15,30,45][k])<[15,30,45][k]*.12),mean.map(v=>f(v)).join(', ')+' в среднем');
  ok('у каждой легковой не дальше четверти от этого',all.every((r,k)=>r.every(q=>Math.abs(q.lost/[15,30,45][k]-1)<.25)),all.map(r=>f(min(r.map(q=>q.lost)))+'–'+f(max(r.map(q=>q.lost)))).join(', '));
  ok('сдвинулась и осталась твёрдой там, где встала',all.flat().every(q=>q.moved>.5&&q.w.list.length===1&&q.w.list[0]===q.item.spot&&q.item.spot.vx===undefined),all.map(r=>f(min(r.map(q=>q.moved)))+'–'+f(max(r.map(q=>q.moved)))).join(', ')+' м');
@@ -49,7 +49,7 @@ console.log('Сколько скорости забирает стоящая м�
 
 console.log('\nМашина мнётся, а предмет не проходит сквозь неё и стены');
 {
- const by=kmh=>[0,1,2,3,4,5,6].map(i=>ride(town(),i,{kmh})),[low,mid,fast]=[30,60,90].map(by);
+ const by=kmh=>CARS.map(i=>ride(town(),i,{kmh})),[low,mid,fast]=[30,60,90].map(by);
  ok('перёд мнётся, и тем сильнее, чем быстрее удар',[low,mid,fast].every(r=>r.every(q=>q.dent>0&&q.c.zones.front>0))&&low.every((q,i)=>q.dent<mid[i].dent&&mid[i].dent<fast[i].dent),[low,mid,fast].map(r=>f(min(r.map(q=>q.dent))*100,0)+'–'+f(max(r.map(q=>q.dent))*100,0)).join(', ')+' см');
  ok('удар длится, а не случается за один шаг',fast.every(q=>{const k=Math.round(q.pushed/DT);return q.v[k-1]-q.v[k+1]<q.lost*.6}));
  // Уже помятый перёд жёстче, но веса у машин прежние.
@@ -81,7 +81,7 @@ console.log('\nВместе с остальной игрой');
  ok('тот же удар всегда кончается одинаково',JSON.stringify(place(base))===JSON.stringify(place(again)));
  // Друг бьёт ту машину, которую ведёт запись: она пишется заново, а сдвинутое остаётся там, где уехало.
  let n=0,wrong=0;for(let k=0;k<60;k++){
-  const b=Object.assign(I.body(k%7),{x:-9-rnd(0,6),z:-7+rnd(-2,2),yaw:-Math.PI/2,vx:rnd(12,25),vz:0,w:0,apart:true}),w=town([],{yaw:rnd(-1.6,1.6)}),r=ride(w,k%7,{kmh:rnd(50,110),off:rnd(-1.2,1.2),slip:rnd(-.6,.6),sec:3,rivals:()=>[b]});
+  const b=Object.assign(I.body(k%CARS.length),{x:-9-rnd(0,6),z:-7+rnd(-2,2),yaw:-Math.PI/2,vx:rnd(12,25),vz:0,w:0,apart:true}),w=town([],{yaw:rnd(-1.6,1.6)}),r=ride(w,k%7,{kmh:rnd(50,110),off:rnd(-1.2,1.2),slip:rnd(-.6,.6),sec:3,rivals:()=>[b]});
   if(!r.hits.some(h=>h.kind==='car'&&h.push===undefined&&h.id===undefined))continue;n++;if(w.list.length!==1||r.deep>r.dent+.8)wrong++
  }
  ok('въехал друг: сдвинутая цела и на своём месте',n>8&&!wrong,n+' таких ударов, ошибок '+wrong);

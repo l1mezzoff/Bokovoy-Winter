@@ -52,7 +52,7 @@ console.log('\nУ каждой машины своё состояние');
 console.log('\nГлубина и во что упёрлось');
 {
  const at=(i,kmh,o)=>C.crush(i,blow(kmh,o)),tree={kind:'tree',r:.15},cm=r=>Math.round(r.depth*100);
- const list=[10,14.9,20,30,45,60,75,90],row=NAMES.slice(0,7).map((_,i)=>list.map(v=>at(i,v,tree).depth));
+ const list=[10,14.9,20,30,45,60,75,90],row=NAMES.slice(0,I.TRUCK).map((_,i)=>list.map(v=>at(i,v,tree).depth));
  ok('до 15 км/ч вмятины нет, дальше глубже и глубже',row.every(q=>!q[0]&&!q[1]&&q[2]>.01&&q.every((d,k)=>!k||d>=q[k-1])),row[0].map(d=>Math.round(d*100)).join(' ')+' см');
  ok('глубже полуметра кузов не мнётся',row.every(q=>q.every(d=>d<=.55)));
  ok('дерево входит глубже стены',at(0,60,tree).depth>at(0,60).depth*1.2,cm(at(0,60,tree))+' и '+cm(at(0,60))+' см');
@@ -60,7 +60,7 @@ console.log('\nГлубина и во что упёрлось');
  ok('на 75 км/ч дерево посередине доходит до мотора',at(0,75,tree).met.includes('мотор'),at(0,75,tree).met.join(', '));
  ok('в лонжерон — мельче, чем между ними',at(0,60,{...tree,p:[.5,.5,-2.1]}).depth<at(0,60,{...tree,p:[.27,.5,-2.2]}).depth-.03);
  ok('в дверь — до порога и пола',at(0,60,{...tree,p:[-.88,.5,-.1],dir:[1,0,0]}).met.includes('пороги'),at(0,60,{...tree,p:[-.88,.5,-.1],dir:[1,0,0]}).met.join(', '));
- const end=(i,k)=>at(i,90,{...tree,p:[0,.5,I.bodies[i].off+k*I.bodies[i].hl],dir:[0,0,-k]}).met.includes('мотор'),ends=k=>NAMES.slice(0,7).filter((_,i)=>end(i,k)).join(', ');
+ const end=(i,k)=>at(i,90,{...tree,p:[0,.5,I.bodies[i].off+k*I.bodies[i].hl],dir:[0,0,-k]}).met.includes('мотор'),ends=k=>NAMES.slice(0,I.TRUCK).filter((_,i)=>end(i,k)).join(', ');
  ok('сзади мотор только у Porsche, спереди его там нет',ends(1)==='Porsche 911'&&!end(4,-1)&&!end(5,-1)&&end(0,-1)&&end(3,-1),'спереди: '+ends(-1)+'; сзади: '+ends(1));
  const r=C.hit(C.car(0),blow(75,tree));ok('удар отдаёт глубину и во что упёрлось',r.step===4&&r.depth>.35&&r.met.includes('мотор'));
  ok('готовая глубина не пересчитывается',C.hit(C.car(0),blow(60.1,{depth:.21})).depth===.21)
@@ -245,7 +245,7 @@ console.log('\nСписок ударов и повторный удар');
  const far=list(0,[50,{...tree,p:[-.7,.5,-2.2]}],[50,{...tree,p:[.7,.5,-2.2]}]);ok('рядом с вмятиной, но мимо неё — как по целому',far[1].from<.02);
  {const c=C.car(0),first=C.hit(c,blow(55,tree)),again=C.hit(c,blow(55,tree));ok('после первого удара до мотора ближе',!first.met.includes('мотор')&&again.met.includes('мотор'),first.met.join()+' → '+again.met.join())}
  for(const [name,o,max] of [['в перёд',tree,.95],['в дверь',side,.65],['в крышу',roof,.6]]){
-  const many=NAMES.slice(0,7).map((_,i)=>list(i,...Array(60).fill([90,o])));
+  const many=NAMES.slice(0,I.TRUCK).map((_,i)=>list(i,...Array(60).fill([90,o])));
   ok('60 ударов подряд '+name+': предел есть, список короткий',many.every(l=>Math.max(...l.map(all))<=max&&l.length<=16),cm(Math.max(...many.flat().map(all)))+' см, в списке до '+Math.max(...many.map(l=>l.length)))
  }
  {

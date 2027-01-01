@@ -24,7 +24,7 @@ const helpers=()=>{
     const yaw=r(0,Math.PI*2),d=r(6,9),off=r(-1.9,1.9),x=o.x+Math.sin(yaw)*d+Math.cos(yaw)*off,z=o.z+Math.cos(yaw)*d-Math.sin(yaw)*off,slip=r(0,1)<.55?r(-.15,.15):r(-1.4,1.4),kmh=r(18,130),A={...carImpact.bodies[0],x,z,yaw:yaw-slip};
     if(isShopPoint(x,z)||heaps22.top(x,z)||solidsNear(x,z,3).some(b=>R(A,b)))continue;let free=true;
     for(let t=0;t<d-2.5&&free;t+=.4){const X=x-Math.sin(yaw)*t,Z=z-Math.cos(yaw)*t;if(heaps22.top(X,Z)||solidsNear(X,Z,.6).some(b=>b!==o.solid&&!b.breaks))free=false}
-    if(free){out.push({k,car:(k+n)%7,x,z,yaw,slip,kmh});n++}
+    if(free){out.push({k,car:(k+n)%models.length,x,z,yaw,slip,kmh});n++}
    }});return out
   },
   // Ровный подъезд вдоль или поперёк с пустым местом за машиной: [сколько км/ч отнял удар, авария ли]. null — такого нет.
@@ -60,7 +60,7 @@ const helpers=()=>{
 };
 await withGame({w:640,h:360,life:300},async game=>{
  const n=await game.run(helpers),plan=await game.run(e=>SNOW.plan(e),EACH),all=[];
- for(let car=0;car<7;car++){
+ for(let car=0,cars=await game.run(()=>models.length);car<cars;car++){
   await game.run(i=>{if(!hasCar06(i))save.garage06.push(i);changeBay05(i,true)},car);
   const L=plan.filter(p=>p.car===car);for(let i=0;i<L.length;i+=8)all.push(...await game.run(l=>l.map(SNOW.hit),L.slice(i,i+8)))
  }
