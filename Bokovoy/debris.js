@@ -475,7 +475,7 @@ function* metal(auto,i){
  const list=[],piece=carParts.cars[i]?.piece,pack=dents.sourceOf(i);yield;
  if(pack){
   // У моделей с известными панелями карта знает, где чья деталь. Обвес, номера и салон ей не нужны.
-  for(const r of pack.rows){const [p,k,,ni]=r;if(p>18&&p!==20)continue;const {v,ix}=dents.rowOf(pack.bytes,r);
+  for(const r of pack.rows){const [p,k,,ni]=r;if(p>18&&p<30&&p!==20)continue;const {v,ix}=dents.rowOf(pack.bytes,r);
    for(let from=0;from<ni;from+=1500){const sets=new Map();for(let q=from;q<Math.min(ni,from+1500);q+=3){const t=[];for(let e=0;e<3;e++){const a=ix[q+e]*3;t.push(v[a]*1e-4,v[a+1]*1e-4,v[a+2]*1e-4)}const id=piece?piece(p,k,(t[0]+t[3]+t[6])/3,(t[1]+t[4]+t[7])/3,(t[2]+t[5]+t[8])/3):'';let l=sets.get(id);if(!l)sets.set(id,l=[]);l.push(...t)}for(const [part,tri] of sets)list.push({part,tri});yield}}
  }else{
   auto.body.updateWorldMatrix(true,true);const skip=new Set([auto.driver,...auto.halos||[]]),all=[];(function walk(g){if(skip.has(g)||OWN.test(g.userData.detail)||!g.visible)return;if(g.isMesh&&!g.isInstancedMesh&&g.geometry.attributes.position)all.push(g);g.children.forEach(walk)})(auto.body);
@@ -504,7 +504,7 @@ function follow(auto,c,i){
 // ---------- Крошка ----------
 // Одна сетка на всё стекло и пластик. Место в ней занимают по кругу, упавшее лежит, пока его не сменит новое.
 // Она скрыта, пока dents.js не дождётся её шейдера: иначе кадр, где она появилась, стоит полсекунды.
-const TINT={glass:[0xcfe6df,0xb9d6d0,0xe6f3f0],clear:[0xf2f7f8,0xdfeaee,0xf2f7f8,0xf07a14],red:[0xa5141c,0x7d0b10]},SIZE={glass:[150,.42],clear:[60,.2],red:[60,.2]};
+const TINT={glass:[0xcfe6df,0xb9d6d0,0xe6f3f0],clear:[0xf2f7f8,0xdfeaee,0xf2f7f8,0xf07a14],red:[0xa5141c,0x7d0b10],carbon:[0x17191c,0x22262a,0x0e1012]},SIZE={glass:[150,.42],clear:[60,.2],red:[60,.2],carbon:[9,.12]};
 const tone=new T.Color();let grain=null,slot=0;
 function models(){
  if(!grain){grain=new T.InstancedMesh(new T.TetrahedronGeometry(.0105),new T.MeshStandardMaterial({color:0xffffff,roughness:.22,metalness:.05,envMap:ibl,envMapIntensity:1.1}),CHIPS);grain.name='chips';grain.frustumCulled=grain.visible=false;grain.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -515,7 +515,7 @@ function shatter(kind,e,body){
  const m=models()[0],[n,wide]=SIZE[kind],set=TINT[kind],R=Math.random,v=flat(e.v,body),side=Math.abs(e.p[0])>.6&&kind==='glass';
  for(let i=0;i<n;i++){
   const id=slot++%CHIPS,s=.6+R()*(kind==='glass'?.8:1.5),a=R()*6.283,u=R()*1.5;v3.set(e.p[0]+(R()-.5)*wide*(side?.3:kind==='glass'?2.4:1.6),e.p[1]+(R()-.5)*wide*(side?.8:.5),e.p[2]+(R()-.5)*wide*(side?2:.8)).applyMatrix4(body);
-  W.chip({id,p:v3.toArray(),v:[v[0]*(.6+R()*.7)+Math.cos(a)*u,v[1]+(.1+R())*1.3,v[2]*(.6+R()*.7)+Math.sin(a)*u],q:[R(),R(),R(),1],w:[R()-.5,R()-.5,R()-.5].map(x=>x*30),s:[s,s*(kind==='glass'?1:.35),s]});m.setColorAt(id,tone.set(set[i%set.length]))
+  W.chip({id,p:v3.toArray(),v:[v[0]*(.6+R()*.7)+Math.cos(a)*u,v[1]+(.1+R())*1.3,v[2]*(.6+R()*.7)+Math.sin(a)*u],q:[R(),R(),R(),1],w:[R()-.5,R()-.5,R()-.5].map(x=>x*30),s:kind==='carbon'?[s*(1+R()*2.2),s*.14,s*(.6+R())]:[s,s*(kind==='glass'?1:.35),s]});m.setColorAt(id,tone.set(set[i%set.length]))
  }
  m.instanceColor.needsUpdate=true
 }

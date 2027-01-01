@@ -12,7 +12,7 @@
 // видна обычная машина. Верхняя половина файла обходится без three.js, поэтому проверяется в Node: tools/check-dents.mjs.
 'use strict';
 const dents=(()=>{
-const {field,noise,hash,dented,pressed,car,hit}=typeof require==='function'?require('./crash.js'):carCrash;
+const {field,noise,hash,dented,pressed,car,hit,SHELL}=typeof require==='function'?require('./crash.js'):carCrash;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)},hyp=Math.hypot;
 
 // ---------- Данные машин ----------
@@ -57,12 +57,51 @@ CARS[4]={
   '5a':{facet:.15},'6a':{facet:.15},14:{hold:.02,facet:.12},15:{hold:.02,facet:.115}},
  lips:[20,.03],cut:{nose:-9,doors:9},near:{5:['5a'],6:['6a'],7:['16','1','2','0'],13:['13'],14:['14','13','3','4'],16:['16']},under:['0','3','4','1','2','5a','6a','16','13','14','15']
 };
+// Машина с признаком carbon в carCrash.SHELL не мнётся, а ломается: листы заранее поделены на осколки, см. «Углепластик». Ей ещё нужны:
+//   panel(имя без стороны, отделка, x, y, z) — номер панели для треугольника, если сетка модели записана по именам деталей, как у McLaren и MC20;
+//     номера от 30 — свои, одной этой машины; way(панель, отделка) — как держится отделка, привязка для bond(); tent у листа — насколько
+//     осколки встают горбом; seams — где лист делится на детали: {панель: [ось, место, м]}, осколок не бывает в двух сразу.
+// McLaren 720S. 30 — антикрыло, 31 — капсула и салон, 32 — фары, 33 — фонари, 34 — номер, 35 и 36 — пороги, 37 — выхлоп.
+CARS[5]={
+ model:()=>packed(mclarenPack,CARS[5].panel),
+ panel(name,k,x,y,z){
+  const R=x>0?1:0;
+  switch(name){
+   case'Капот':return 16;case'Крышка двигателя':return 13;case'Активное антикрыло':return 30;case'Фара':return 32;case'Фонарь':return 33;case'Рамка номера':return 34;case'Патрубок выпуска':return 37;
+   case'Переднее крыло':case'Боковой воздуховод':return 1+R;case'Заднее крыло':return 3+R;case'Горловина бака':return 4;case'Зеркало':return 11+R;case'Дверь':case'Карта двери':return 5+R;
+   case'Задний бампер':case'Диффузор':return 14;case'Решётка кормы':return z<2?0:14;case'Передний бампер':case'Впускной канал':return 15;
+   case'Передний сплиттер':return k==='lens'?32:k==='dark'?y>.6?1+R:0:15;case'Лобовое стекло':return 7;
+   case'Порог':return y>.6?31:35+R;case'Механизм двери':return k==='carbon'?5+R:k==='dark'?0:31;
+   case'Боковое стекло':return k==='glass'?9+R:k==='chrome'?3+R:k==='paint'&&Math.abs(x)>.86?11+R:31;
+   case'Панель моторного отсека':case'Эмблема':case'Уплотнитель капота':case'Подкрылок передний':case'Подкрылок задний':case'Решётка турбины':case'Пленум V8':case'Защита днища':return 0}
+  return 31
+ },
+ seams:{1:[0,-.62],2:[0,.62]},
+ way:(p,k)=>p===31||p===7||p===9||p===10?{mode:'still'}:[15,14,35,36].includes(p)&&k!=='dark'||p===30?{mode:'shard',cut:.07}:{mode:'field',cut:.1},
+ sheets:{16:{tent:.55,facet:.16},0:{facet:.18},1:{facet:.145},2:{facet:.145},3:{facet:.17},4:{facet:.17},'5a':{facet:.18},'6a':{facet:.18},14:{facet:.13},15:{facet:.125},30:{facet:.15}},
+ cut:{nose:-9,doors:9},parts:{trunk:{under:null},cabin:{mode:'still',under:null},hinges:{panel:-1,mode:'still'}}
+};
 // Сетка модели: {rows, bytes}. Строка — [панель, отделка, точек, номеров, откуда в bytes, есть ли место на картинке].
 const sourceOf=i=>CARS[i]?.model?.()||sedanPacks[i]&&{rows:sedanPacks[i].rows,bytes:sedanBytes[i]};
 // Одна строка: v — места в десятых миллиметра, uv — места на картинке или null, n — нормали, ix — номера точек.
+// Сетка, записанная по именам деталей: [имя, отделка, точек, base64]. Раскладывается по номерам панелей, строки такие же, как у остальных.
+// Металл дисков нужен только дискам, у кузова он всегда одного цвета: так же, как в mcAdd().
+const packs=new Map();
+function packed(pack,panel){
+ if(packs.has(pack))return packs.get(pack);const rows=[],parts=[];let size=0;
+ for(const [name,kind,n,code] of pack){
+  if(/ [FB]$/.test(name))continue;const raw=atob(code),b=new Uint8Array(raw.length);for(let i=0;i<b.length;i++)b[i]=raw.charCodeAt(i);const ni=(b.length-9*n-(n&1))/2,{v,n:N,ix}=rowOf(b.buffer,[0,'',n,ni,0]),sets=new Map(),base=name.replace(/ [LRЛП](?= |$)/,'');
+  for(let q=0;q<ni;q+=3){const a=ix[q]*3,b=ix[q+1]*3,c=ix[q+2]*3,p=panel(base,kind,(v[a]+v[b]+v[c])/3e4,(v[a+1]+v[b+1]+v[c+1])/3e4,(v[a+2]+v[b+2]+v[c+2])/3e4);let l=sets.get(p);if(!l)sets.set(p,l=[]);l.push(ix[q],ix[q+1],ix[q+2])}
+  for(const [p,l] of sets){
+   const at=new Int32Array(n).fill(-1),ids=[];for(const u of l)if(at[u]<0){at[u]=ids.length;ids.push(u)}const m=ids.length,o=new Uint8Array(9*m+(m&1)+2*l.length),w=rowOf(o.buffer,[0,'',m,l.length,0]);
+   ids.forEach((u,i)=>{for(let e=0;e<3;e++){w.v[i*3+e]=v[u*3+e];w.n[i*3+e]=N[u*3+e]}});l.forEach((u,i)=>w.ix[i]=at[u]);rows.push([p,kind==='rim'?'satin':kind,m,l.length,size,false]);parts.push(o);size+=o.length}}
+ const all=new Uint8Array(size);let at=0;for(const o of parts){all.set(o,at);at+=o.length}const r={rows,bytes:all.buffer};packs.set(pack,r);return r
+}
 function rowOf(bytes,[,,nv,ni,off,mapped]){const at=off+nv*(mapped?10:6);return{v:new Int16Array(bytes,off,nv*3),uv:mapped?new Int16Array(bytes,off+nv*6,nv*2):null,n:new Int8Array(bytes,at,nv*3),ix:new Uint16Array(bytes,at+nv*3+(nv&1),ni)}}
+// Номера панелей: 17…19 — колёса и салон, 21 — краска колёс, от 30 — свои у машины, записанной по именам деталей.
+const inner=p=>p>=17&&p<30&&p!==20;
 const sheetOf=(p,z,cut)=>p===5||p===6?p+(z<cut.doors?'a':'b'):(p===1||p===2)&&z<cut.nose?'nose':''+p;
-const DOOR=/^[56]/,FLAT=new Set([0,1,2,3,4,5,6,13,14,15,16]);
+const DOOR=/^[56]/,FLAT=new Set([0,1,2,3,4,5,6,13,14,15,16,30]);
 
 // ---------- Ровная сетка из панелей кузова ----------
 // Подготовка долгая, поэтому всё тяжёлое — генераторы: каждый yield — место, где можно прерваться до следующего кадра.
@@ -117,9 +156,9 @@ function* refine(P,F,lim,curved,U,w=2){
   Q=R;N=N&&M}
  return Q
 }
-// Треугольники одного размера L, рёбра формы остаются на месте.
-function* remesh(P,F,L,bend=.86,tiny=.004){
- F=yield* refine(P,F,L*1.4,true);
+// Треугольники одного размера L, рёбра формы остаются на месте. exact — точки не сдвигать, а только убирать лишние там, где лист ровный и блики на нём не изменятся.
+function* remesh(P,F,L,bend=.86,tiny=.004,exact=false){
+ F=yield* refine(P,F,L*1.4,!exact);const firm=exact?.998:.6;
  for(let pass=0;pass<4;pass++){
   if(pass)F=yield* refine(P,F,L*1.4,false);
   // Вид точки: 0 внутри, 1 на крае или на ребре формы, 2 угол.
@@ -134,25 +173,25 @@ function* remesh(P,F,L,bend=.86,tiny=.004){
   const len=(a,b)=>hyp(P[a*3]-P[b*3],P[a*3+1]-P[b*3+1],P[a*3+2]-P[b*3+2]),ring=v=>{const s=new Set();for(const t of at[v])if(!dead[t])for(let e=0;e<3;e++)s.add(F[t*3+e]);s.delete(v);return s};
   yield;
   const list=[];for(const k of E.keys()){const a=Math.floor(k/EK),b=k%EK,l=len(a,b);if(l<L*.68)list.push([a,b,l])}list.sort((a,b)=>a[2]-b[2]);
-  const gone=new Uint8Array(n);let turn=0;yield;
+  const gone=new Uint8Array(n),S=exact&&normals(P,F,new Float64Array(n*3));let turn=0;yield;
   for(let [a,b] of list){if(!(++turn&127))yield;if(gone[a]||gone[b]||len(a,b)>=L*.68)continue;if(kind[a]<kind[b])[a,b]=[b,a];
    // Убираем b, остаётся a.
-   if(kind[b]===2&&len(a,b)>tiny)continue;if(kind[b]===1&&!hard.has(ek(a,b)))continue;
+   if(S&&S[a*3]*S[b*3]+S[a*3+1]*S[b*3+1]+S[a*3+2]*S[b*3+2]<.999)continue;if(kind[b]===2&&len(a,b)>tiny)continue;if(kind[b]===1&&!hard.has(ek(a,b)))continue;
    const share=at[b].filter(t=>!dead[t]&&(F[t*3]===a||F[t*3+1]===a||F[t*3+2]===a));if(!share.length)continue;const ra=ring(a),rb=ring(b);let same=0,ok=true;for(const v of rb)if(ra.has(v))same++;if(same!==share.length)continue;
    for(const v of rb)if(v!==a&&len(a,v)>L*1.5)ok=false;
-   if(ok)for(const t of at[b])if(!dead[t]&&!share.includes(t)){const o=face(P,F,t),q=[F[t*3],F[t*3+1],F[t*3+2]].map(v=>v===b?a:v),w=face(P,q,0),l=hyp(...o)*hyp(...w);if(l<1e-14||dot(o,w)<.6*l){ok=false;break}}
+   if(ok)for(const t of at[b])if(!dead[t]&&!share.includes(t)){const o=face(P,F,t),q=[F[t*3],F[t*3+1],F[t*3+2]].map(v=>v===b?a:v),w=face(P,q,0),l=hyp(...o)*hyp(...w);if(l<1e-14||dot(o,w)<firm*l){ok=false;break}}
    if(!ok)continue;
    for(const t of share)dead[t]=1;for(const t of at[b])if(!dead[t]){for(let e=0;e<3;e++)if(F[t*3+e]===b)F[t*3+e]=a;at[a].push(t)}gone[b]=1}
   F=F.filter((_,i)=>!dead[i/3|0]);yield;
   // Диагонали: из двух треугольников получаются менее вытянутые.
-  for(let z=0;z<3;z++){const G=new Map(),m2=F.length/3;for(let t=0;t<m2;t++){for(let e=0;e<3;e++)push(G,ek(F[t*3+e],F[t*3+(e+1)%3]),t*3+e);if(!(t&1023))yield}const busy=new Uint8Array(m2);
+  if(!exact)for(let z=0;z<3;z++){const G=new Map(),m2=F.length/3;for(let t=0;t<m2;t++){for(let e=0;e<3;e++)push(G,ek(F[t*3+e],F[t*3+(e+1)%3]),t*3+e);if(!(t&1023))yield}const busy=new Uint8Array(m2);
    for(const [k,s] of G){if(!(++turn&255))yield;if(s.length!==2||hard.has(k))continue;const [x,y]=s,t=x/3|0,u=y/3|0;if(busy[t]||busy[u])continue;const a=F[x],b=F[t*3+(x%3+1)%3],c=F[t*3+(x%3+2)%3],d=F[u*3+(y%3+2)%3];if(F[y]!==b||c===d||G.has(ek(c,d)))continue;
     const ang=(o,p,q)=>{const e=[0,1,2].map(i=>P[p*3+i]-P[o*3+i]),f=[0,1,2].map(i=>P[q*3+i]-P[o*3+i]);return Math.acos(clamp(dot(e,f)/((hyp(...e)*hyp(...f))||1),-1,1))};
     if(ang(c,a,b)+ang(d,a,b)<Math.PI+.08)continue;const n0=face(P,[a,b,c],0),n1=face(P,[a,d,c],0),n2=face(P,[d,b,c],0);if(dot(n0,n1)<=0||dot(n0,n2)<=0)continue;
     F[t*3]=a;F[t*3+1]=d;F[t*3+2]=c;F[u*3]=d;F[u*3+1]=b;F[u*3+2]=c;busy[t]=busy[u]=1;G.set(ek(c,d),[0,0,0])}}
   // Выравнивание вдоль поверхности.
   const near=new Map(),nor=new Float64Array(n*3);for(let t=0;t<F.length/3;t++){const q=face(P,F,t);for(let e=0;e<3;e++){const v=F[t*3+e];for(let i=0;i<3;i++)nor[v*3+i]+=q[i];if(!near.has(v))near.set(v,new Set());near.get(v).add(F[t*3+(e+1)%3]).add(F[t*3+(e+2)%3])}if(!(t&511))yield}
-  for(let z=0;z<2;z++)for(const [v,s] of near){if(!(++turn&511))yield;if(kind[v]===2)continue;let q=[0,0,0],w=0,dir=null;
+  if(!exact)for(let z=0;z<2;z++)for(const [v,s] of near){if(!(++turn&511))yield;if(kind[v]===2)continue;let q=[0,0,0],w=0,dir=null;
    if(kind[v]===1){const e=[...s].filter(j=>kind[j]&&hard.has(ek(v,j)));if(e.length!==2)continue;dir=[0,1,2].map(i=>P[e[1]*3+i]-P[e[0]*3+i]);const l=hyp(...dir)||1;dir=dir.map(x=>x/l);for(const j of e){for(let i=0;i<3;i++)q[i]+=P[j*3+i];w++}}
    else for(const j of s){for(let i=0;i<3;i++)q[i]+=P[j*3+i];w++}
    q=q.map((x,i)=>x/w-P[v*3+i]);if(dir){const d=dot(q,dir);q=dir.map(x=>x*d)}else{const x=nor[v*3],y=nor[v*3+1],zz=nor[v*3+2],l=x*x+y*y+zz*zz||1,d=(q[0]*x+q[1]*y+q[2]*zz)/l;q=[q[0]-d*x,q[1]-d*y,q[2]-d*zz]}
@@ -231,8 +270,8 @@ function* align({P,F},c,lim){
 // Всё, что не зависит от раскраски и ударов. Считается один раз на модель, около двух секунд.
 // source — {rows, bytes}, см. sourceOf().
 function* build(i,{rows,bytes}){
- const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2'],beam,trim}=CARS[i],sets=new Map(),small=[],fine=[],big=[];
- for(const r of rows){const [p,k,,ni]=r;if(k!=='paint'||p>16)continue;const {v,ix}=rowOf(bytes,r);
+ const {sheets,cut,lips,near:soft={},under:below=['0','3','4','1','2'],beam,trim,way,seams={}}=CARS[i],carbon=SHELL[i].carbon,sets=new Map(),small=[],fine=[],big=[];
+ for(const r of rows){const [p,k,,ni]=r;if(k!=='paint'||p>16&&p<30)continue;const {v,ix}=rowOf(bytes,r);
   for(let q=0;q<ni;q+=3){const t=[];for(let e=0;e<3;e++)t.push(v[ix[q+e]*3]*1e-4,v[ix[q+e]*3+1]*1e-4,v[ix[q+e]*3+2]*1e-4);
    const name=FLAT.has(p)?sheetOf(p,(t[2]+t[5]+t[8])/3,cut):'m'+p;if(!sets.has(name))sets.set(name,{name,panel:p,tris:[]});sets.get(name).tris.push(t)}yield}
  for(const s of sets.values()){
@@ -247,19 +286,21 @@ function* build(i,{rows,bytes}){
   if(rest.length)small.push({name:s.name,panel:s.panel,...compact(P,rest)});
   if(!keep.length)continue;yield;
   const L=sheets[s.name]?.facet??.115,f=sheets[s.name]?.fine??.034;
-  fine.push({name:s.name,panel:s.panel,...yield* remesh(P.slice(),keep.slice(),f)});big.push({name:s.name,panel:s.panel,...yield* remesh(P.slice(),keep.slice(),L,.45,L*.45)});
-  yield* align(fine.at(-1),big.at(-1),f*.56)
+  // Осколки не гнутся: сетка у них реже на ровных местах, зато пологие рёбра кузова остаются как были.
+  fine.push({name:s.name,panel:s.panel,...carbon?yield* remesh(P.slice(),keep.slice(),.08,.97,.004,true):yield* remesh(P.slice(),keep.slice(),f)});big.push({name:s.name,panel:s.panel,...yield* remesh(P.slice(),keep.slice(),L,.45,L*.45)});
+  if(carbon)fine.push(yield* shatter(fine.pop(),big.at(-1),seams[s.panel]));else yield* align(fine.at(-1),big.at(-1),f*.56)
  }
  const f=yield* level(fine,.026),c=yield* level(big,.08);
  // Каждая точка мелкой сетки лежит на своей крупной грани.
  const to=new Int32Array(f.n*3),k=new Float32Array(f.n*3),h=new Float32Array(f.n),e=new Float32Array(f.n*3),o={};
- for(const [q,p] of f.parts.entries()){const g=c.parts[q];for(let v=p.base;v<p.base+p.n;v++){if(!(v&31))yield;const i=v*3,x=f.R[i],y=f.R[i+1],z=f.R[i+2];let best=9e9;
+ if(!carbon)for(const [q,p] of f.parts.entries()){const g=c.parts[q];for(let v=p.base;v<p.base+p.n;v++){if(!(v&31))yield;const i=v*3,x=f.R[i],y=f.R[i+1],z=f.R[i+2];let best=9e9;
   for(let t=g.from;t<g.from+g.m;t++){const a=c.tri[t*3],b=c.tri[t*3+1],d=c.tri[t*3+2],l=near3(c.R,a*3,b*3,d*3,x,y,z,o);if(l<best-1e-9){best=l;to[i]=a;to[i+1]=b;to[i+2]=d;k[i]=1-o.v-o.w;k[i+1]=o.v;k[i+2]=o.w}}
   const s=[0,1,2].map(w=>k[i]*c.N[to[i]*3+w]+k[i+1]*c.N[to[i+1]*3+w]+k[i+2]*c.N[to[i+2]*3+w]),r=[0,1,2].map(w=>f.R[i+w]-k[i]*c.R[to[i]*3+w]-k[i+1]*c.R[to[i+1]*3+w]-k[i+2]*c.R[to[i+2]*3+w]);
   h[v]=dot(r,s)/(dot(s,s)||1);for(let w=0;w<3;w++)e[i+w]=r[w]-h[v]*s[w]}}
- const M={i,f,c,bind:{to,k,h,e},bonds:new Map(),drilled:false};
+ const M={i,f,c,bind:{to,k,h,e},bonds:new Map(),drilled:false};if(carbon)M.shards=chunks(f.R,f.parts.flatMap((p,q)=>fine[q].from.map(v=>v+p.base)),f.tri,f.parts.flatMap((p,q)=>fine[q].from.map(()=>sheets[p.name]?.tent??.08)));
  // Габарит листа и точки его углов: в сетке для показа у каждого треугольника свои три угла.
  M.parts=f.parts.map(p=>{const lo=[9,9,9],hi=[-9,-9,-9],rest=new Float32Array(p.m*9);for(let q=0;q<p.m*3;q++)for(let w=0;w<3;w++){const x=rest[q*3+w]=f.R[f.tri[p.from*3+q]*3+w];lo[w]=Math.min(lo[w],x);hi[w]=Math.max(hi[w],x)}return{...p,lo,hi,rest}});
+ if(carbon)M.parts.forEach((p,q)=>p.edge=edges(fine[q]));
  // Ячейки 12 см: по ним мелочь ищет свой лист.
  M.grid=new Map();for(let t=0;t<f.m;t++)push(M.grid,cellOf(...f.R.subarray(f.tri[t*3]*3,f.tri[t*3]*3+3)),t);yield;
  M.hollow0=hollow(M,c.R,new Float32Array(c.n));
@@ -267,16 +308,16 @@ function* build(i,{rows,bytes}){
  M.flat0=K.cave.map(a=>a);M.fix=yield* factory(M,K,rows,bytes);
  M.base=new Skin(S);for(let q=0;q<M.parts.length;q++){M.base.part(q,null);yield}
  // Отделка панелей: чёрное, хром, стёкла, фонари. Что гнётся вместе с листом, что едет целым куском, что мнётся само.
- M.small=[];for(const q of small){const own=q.name[0]!=='m',near=own?[q.name]:soft[q.panel];M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:near?'bind':'rigid',cut:.07,near:near||['0',q.panel===11?'5a':'6a']})})}
+ M.small=[];for(const q of small){const own=q.name[0]!=='m',near=own?[q.name]:soft[q.panel];M.small.push({panel:q.panel,key:'small'+q.name,...yield* bond(M,{...q,mode:near?'bind':'rigid',cut:.07,near:near||['0',q.panel===11?'5a':'6a'],...!own&&way?.(q.panel,'paint')})})}
  M.trim=[];const seen=new Set();
- for(const [p,k] of rows){if(k==='paint'||p>=17&&p!==20||seen.has(p+k))continue;seen.add(p+k);
+ for(const [p,k] of rows){if(k==='paint'||inner(p)||seen.has(p+k))continue;seen.add(p+k);
   let mode='rigid',near=sheetsOf(p),cut=.12;const under=p===0&&k==='black'?below:null;
   if(k==='gap'){mode='bind';cut=.05}else if(p===0){mode='field';cut=.14}else if([7,8,9,10].includes(p)){mode='bind';near=p===7?['0','16']:p===8?['0','13']:p===9?['0','5a','5b','3']:['0','6a','6b','4'];cut=.09}
   else if(p===11||p===12)near=['0',p===11?'5a':'6a'];else if(p===14&&k!=='black'){mode='bind';near=['14','13','3','4'];cut=.07}
   else if(p===15){near=['nose','15','16'];if(k!=='lens'){mode='bind';cut=.07}}else if(p===20){mode='bind';near=['0'];cut=.14}
   if(soft[p]){mode='bind';near=soft[p];cut=.07}
   const all=rowMesh(rows,bytes,p,k),[bar,q]=beam?halves(all,beam.bind(null,p,k)):[null,all];
-  if(!bar||q.F.length)M.trim.push({panel:p,finish:k,key:p+k,...yield* bond(M,{...q,mode,near,cut,under,...trim?.[p+k]})});
+  if(!bar||q.F.length)M.trim.push({panel:p,finish:k,key:p+k,...yield* bond(M,{...q,mode,near,cut,under,...way?way(p,k):trim?.[p+k]})});
   if(bar?.F.length)M.trim.push({panel:p,finish:k,key:p+k+'beam',beam:true,...yield* bond(M,{...bar,mode:'field',cut:.06})})}
  // Точки бампера отдельно: по ним видно, чего препятствие коснётся первым.
  const bars=M.trim.filter(b=>b.beam);if(bars.length){const R=Float32Array.from(bars.flatMap(({own,R})=>[...own].flatMap(v=>[R[v*3],R[v*3+1],R[v*3+2]]))),n=R.length/3;M.beam={R,ids:Int32Array.from({length:n},(_,v)=>v),hot:new Uint8Array(n)}}
@@ -298,18 +339,116 @@ function* factory(M,K,rows,bytes){
  for(const r of rows){if(r[1]!=='paint')continue;const {v,n,ix}=rowOf(bytes,r),base=P.length/3;for(const x of v)P.push(x*1e-4);for(const x of n)N.push(x/127);for(const x of ix)F.push(x+base)}
  for(let t=0;t<F.length;t+=3){const l=[0,1,2].map(e=>{const q=[P[F[t]*3+e],P[F[t+1]*3+e],P[F[t+2]*3+e]];return[C(Math.min(...q)-.006),C(Math.max(...q)+.006)]});for(let x=l[0][0];x<=l[0][1];x++)for(let y=l[1][0];y<=l[1][1];y++)for(let z=l[2][0];z<=l[2][1];z++)push(grid,key(x,y,z),t);if(!(t%384))yield}
  for(const [q,p] of M.parts.entries()){const A=new Float32Array(p.m*9),memo=new Map(),X=K.P[q],Y=K.N[q];
-  for(let c=0;c<p.m*3;c++){if(!(c&127))yield;const r=c*3,n=[Y[r],Y[r+1],Y[r+2]],x=X[r],y=X[r+1],z=X[r+2],id=M.f.tri[p.from*3+c]+'|'+n.map(v=>Math.round(v*6));let m=memo.get(id);
+  for(let c=0;c<p.m*3;c++){if(!(c&127))yield;const r=c*3,n=[Y[r],Y[r+1],Y[r+2]];let x=X[r],y=X[r+1],z=X[r+2];
+   // У осколка треугольник родной: точка берётся чуть внутри него, тогда и нормаль его, а не соседа за ребром.
+   if(M.shards){const t=c-c%3;x+=((X[t*3]+X[t*3+3]+X[t*3+6])/3-x)*.03;y+=((X[t*3+1]+X[t*3+4]+X[t*3+7])/3-y)*.03;z+=((X[t*3+2]+X[t*3+5]+X[t*3+8])/3-z)*.03;memo.clear()}
+   const id=M.f.tri[p.from*3+c]+'|'+n.map(v=>Math.round(v*6));let m=memo.get(id);
    if(m===undefined){m=null;let best=4e-4;for(const t of grid.get(key(C(x),C(y),C(z)))||[]){const A=F[t]*3,B=F[t+1]*3,D=F[t+2]*3,l=near3(P,A,B,D,x,y,z,o);if(l>=best)continue;const q=[0,1,2].map(e=>N[A+e]*(1-o.v-o.w)+N[B+e]*o.v+N[D+e]*o.w),h=hyp(...q)||1;if(dot(q,n)/h>.8){best=l;m=q.map(v=>v/h)}}memo.set(id,m)}
    if(m)for(let e=0;e<3;e++)A[r+e]=m[e]-n[e]}out.push(A)}
  return out
 }
 
+// ---------- Углепластик ----------
+// Он не сминается: лист трескается и расходится на осколки, осколок сдвигается и поворачивается целиком, а лишние крошатся.
+// Осколок — всё, что ближе к его середине, чем к соседним. Середины — грани крупной сетки c, но не все: осколки разной величины. Кромки
+// прямые и режут треугольники модели, поэтому целый лист от настоящего не отличить. seam — где лист делится на детали: [ось, место, м].
+function* shatter({name,panel,P,F},c,seam){
+ const S=[],o=[],by=new Map(),Q=[],at=new Map(),tri=[];for(let t=0;t<c.F.length/3;t++)if(!t||hash(t*1.7+3)>.5)S.push(middle(c.P,c.F,t));
+ const near=q=>{let best=9e9,k=0;for(let i=0;i<S.length;i++){const s=S[i],x=q[0]-s[0],y=q[1]-s[1],z=q[2]-s[2],d=x*x+y*y+z*z;if(d<best){best=d;k=i}}o[0]=best;return k};
+ const point=q=>{const r=q.map(v=>Math.round(v*1e5)),k=r.join();let v=at.get(k);if(v===undefined){v=Q.length/3;at.set(k,v);Q.push(r[0]/1e5,r[1]/1e5,r[2]/1e5)}return v};
+ // Часть многоугольника, где n·q не больше m.
+ const clip=(l,n,m)=>{const out=[],d=l.map(q=>dot(q,n)-m);for(let i=0;i<l.length;i++){const j=(i+1)%l.length,a=l[i],b=l[j];if(d[i]<=0)out.push(a);if(d[i]<=0!==d[j]<=0){const k=d[i]/(d[i]-d[j]);out.push(a.map((v,e)=>v+(b[e]-v)*k))}}return out};
+ const put=(l,k)=>{for(let i=2;i<l.length;i++){const t=[point(l[0]),point(l[i-1]),point(l[i])];if(hyp(...face(Q,t,0))<4e-7)continue;push(by,k,tri.length/3);tri.push(...t)}};
+ const cut=(l,side)=>{
+  const k=l.map(near);if(k.every(v=>v===k[0]))return put(l,k[0]*2+side);
+  const m=[0,1,2].map(e=>l.reduce((s,q)=>s+q[e],0)/l.length),r=Math.max(...l.map(q=>hyp(q[0]-m[0],q[1]-m[1],q[2]-m[2])));near(m);const far=Math.sqrt(o[0])+2*r,list=S.flatMap((s,i)=>hyp(s[0]-m[0],s[1]-m[1],s[2]-m[2])<=far?[i]:[]);
+  for(const i of list){let q=l;for(const j of list){if(j===i||q.length<3)continue;const a=S[i],b=S[j];q=clip(q,[b[0]-a[0],b[1]-a[1],b[2]-a[2]],(dot(b,b)-dot(a,a))/2)}if(q.length>2)put(q,i*2+side)}
+ };
+ for(let t=0;t<F.length/3;t++){if(!(t&31))yield;const l=[0,1,2].map(e=>[0,1,2].map(i=>P[F[t*3+e]*3+i]));if(!seam){cut(l,0);continue}
+  const n=[0,0,0];n[seam[0]]=1;const a=clip(l,n,seam[1]),b=clip(l,n.map(v=>-v),-seam[1]);if(a.length>2)cut(a,0);if(b.length>2)cut(b,1)}
+ return{name,panel,...split(Q,tri,by.values())}
+}
+// Сетка, у которой каждый набор треугольников из sets — отдельный кусок. Если набор сам распался на части, куски тоже порознь.
+function split(P,F,sets){
+ const q=[],f=[],from=[];
+ for(const l of sets){
+  const up=new Map(),find=v=>{let u=v;while(up.get(u)!==u)u=up.get(u);up.set(v,u);return u},bits=new Map();for(const t of l)for(let e=0;e<3;e++){const v=F[t*3+e];if(!up.has(v))up.set(v,v);up.set(find(v),find(F[t*3]))}
+  for(const t of l)push(bits,find(F[t*3]),t);
+  for(const b of bits.values()){const at=new Map();from.push(q.length/3);for(const t of b)for(let e=0;e<3;e++){const v=F[t*3+e];let u=at.get(v);if(u===undefined){u=q.length/3;at.set(v,u);q.push(P[v*3],P[v*3+1],P[v*3+2])}f.push(u)}}
+ }
+ return{P:q,F:f,from}
+}
+// Отделка из углепластика колется так же, но по неровным ячейкам около wide метров.
+function cells(P,F,wide=.17){
+ const by=new Map();for(let t=0;t<F.length/3;t++){
+  const q=middle(P,F,t),c=q.map(v=>Math.floor(v/wide));let best=9e9,at=0;
+  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(let e=-1;e<2;e++){const k=cellAt(c[0]+a,c[1]+b,c[2]+e),d=[a,b,e].reduce((s,v,i)=>s+(q[i]-(c[i]+v+.15+.7*hash(k%9973+i*3.3))*wide)**2,0);if(d<best){best=d;at=k}}
+  push(by,at,t)}
+ return split(P,F,by.values())
+}
+// Что известно о кусках: C — середина, N — куда смотрит, own — чья это точка, tent — насколько встаёт горбом.
+function chunks(R,from,tri,tent){
+ const n=from.length,N=new Float32Array(n*3),C=new Float32Array(n*3),own=new Int32Array(R.length/3),to=[...from.slice(1),own.length];
+ for(let c=0;c<n;c++){for(let v=from[c];v<to[c];v++){own[v]=c;for(let e=0;e<3;e++)C[c*3+e]+=R[v*3+e]/(to[c]-from[c])}}
+ for(let t=0;t<tri.length/3;t++){const q=face(R,tri,t),c=own[tri[t*3]];for(let e=0;e<3;e++)N[c*3+e]+=q[e]}
+ for(let c=0;c<n;c++){const l=hyp(N[c*3],N[c*3+1],N[c*3+2]);if(l<1e-9)N[c*3+1]=1;else for(let e=0;e<3;e++)N[c*3+e]/=l}
+ return{n,from:Int32Array.from(from),to:Int32Array.from(to),C,N,own,tent:Float32Array.from(tent)}
+}
+// Сколько метров от каждого угла до кромки своего осколка: по кромке идёт трещина, там же осколок рваный.
+function edges({P,F}){
+ const E=new Map(),by=new Map(),out=new Float32Array(F.length),up=Int32Array.from({length:P.length/3},(_,v)=>v),find=v=>{while(up[v]!==v)v=up[v]=up[up[v]];return v},far=new Map();
+ for(let q=0;q<F.length;q++){const a=F[q],b=F[q%3<2?q+1:q-2];up[find(a)]=find(b);const k=ek(a,b);E.set(k,(E.get(k)||0)+1)}
+ for(const [k,n] of E)if(n===1){const a=Math.floor(k/EK);push(by,find(a),[a,k%EK])}
+ for(let q=0;q<F.length;q++){const v=F[q];if(!far.has(v)){let m=.05;for(const [a,b] of by.get(find(v))||[]){let l=0,t=0;for(let e=0;e<3;e++){const d=P[b*3+e]-P[a*3+e];l+=d*d;t+=(P[v*3+e]-P[a*3+e])*d}t=clamp(t/(l||1),0,1);m=Math.min(m,hyp(...[0,1,2].map(e=>P[a*3+e]+(P[b*3+e]-P[a*3+e])*t-P[v*3+e])))}far.set(v,m)}out[q]=far.get(v)}
+ // У осколка в один треугольник все углы на кромке: середина у него всё-таки есть.
+ for(let t=0;t<out.length;t+=3)if(out[t]+out[t+1]+out[t+2]<.003)out.fill(.01,t,t+3);return out
+}
+// Куски одной машины. at — где сейчас середина куска, q — его поворот, load — сколько он уже вынес, gone — раскрошился.
+class Pieces{
+ constructor(set,R){this.set=set;this.R=R;this.reset()}
+ reset(){const {n,C}=this.set;this.at=C.slice();this.q=new Float32Array(n*4);for(let c=0;c<n;c++)this.q[c*4+3]=1;this.load=new Float32Array(n);this.gone=new Uint8Array(n)}
+ // Удар с полем f. X — точки кусков, hot — какие из них сдвинулись или треснули, wear — трещины, lost — номера тех, что раскрошились.
+ *strike(f,seed,X,hot,wear,lost){
+  const {set:{n,from,to,C,N,tent},R,at,q,load,gone}=this,{d,p,D,ax,up,L}=f,press=D/L,E=.04,w=[0,0,0],a1=[0,0,0],a2=[0,0,0];
+  // Куда удар ведёт точку листа с нормалью n.
+  const way=(x,y,z,n,high,o)=>{
+   const u=Math.max(0,f.at(x,y,z,O)),m=D*u;let out=0;if(u>0&&high){const a=1-Math.min(1,O.q),t=a>0?Math.min(1,O.g/a):1,l=L*a,side=1-Math.min(1,Math.abs(n[0]*d[0]+n[1]*d[1]+n[2]*d[2])*1.15);out=high*.5*Math.sqrt(Math.max(0,l*l-(l-D*a)**2))*(t<.46?t/.46:(1-t)/.54)*side*smooth(0,.25,u)}
+   for(let e=0;e<3;e++)o[e]=d[e]*m+n[e]*out;return u
+  };
+  for(let c=0;c<n;c++){
+   if(!(c&63))yield;const i=c*3,x=at[i],y=at[i+1],z=at[i+2],ease=f.roof?smooth(.88,1.04,C[i+1]):1,u=f.at(x,y,z,O);if(u<-.35||ease<=0)continue;
+   const h1=hash(c*1.7+seed),h2=hash(c*2.3+seed+5),h3=hash(c*3.1+seed+9),near=1-Math.min(1,O.g),k=smooth(-.35,.4,u)*(.3+.7*h1)*Math.min(1,D*7)*ease;
+   if(wear)for(let v=from[c];v<to[c];v++)if(wear[v]<k){wear[v]=k;hot[v]=1}
+   if(u<=0)continue;
+   const s=c*4,nn=turn([q[s],q[s+1],q[s+2],q[s+3]],[N[i],N[i+1],N[i+2]]),t1=unit(Math.abs(nn[1])<.8?[nn[2],0,-nn[0]]:[0,-nn[2],nn[1]]),t2=cross(nn,t1),full=smooth(.02,.3,u)*ease;
+   way(x,y,z,nn,tent[c],w);way(x+t1[0]*E,y+t1[1]*E,z+t1[2]*E,nn,tent[c],a1);way(x+t2[0]*E,y+t2[1]*E,z+t2[2]*E,nn,tent[c],a2);
+   if(!gone[c]){
+    // Осколок наклоняется вслед за местом, где стоит, и ещё немного как придётся.
+    const n1=unit(cross(t1.map((v,e)=>v*E+a1[e]-w[e]),t2.map((v,e)=>v*E+a2[e]-w[e]))),lean=cross(nn,n1),l=hyp(...lean),angle=Math.min(.75,Math.asin(Math.min(1,l))),h4=h2*6.283,toss=(h3-.5)*2*(.06+.9*press)*full;
+    let r=l>1e-6?spun(lean.map(v=>v/l),angle*ease):[0,0,0,1];r=mix(spun([0,1,2].map(e=>t1[e]*Math.cos(h4)+t2[e]*Math.sin(h4)),toss),r);r=mix(spun(nn,(h2-.5)*.8*press*full),r);r=mix(r,[q[s],q[s+1],q[s+2],q[s+3]]);const g=1/hyp(...r);for(let e=0;e<4;e++)q[s+e]=r[e]*g
+   }
+   const rise=(h1-.5)*.045*full*Math.min(1,press*4);for(let e=0;e<3;e++)at[i+e]+=w[e]*ease+nn[e]*rise;
+   // Чем теснее стало, тем меньше осколков уцелело. У каждого своя прочность.
+   load[c]+=press*smooth(.05,.5,u)*(.55+.7*near)*ease;if(!gone[c]&&load[c]>.17+.95*hash(c*5.7+2)){gone[c]=1;lost?.push(c)}
+   const Q=[q[s],q[s+1],q[s+2],q[s+3]];let m=0;
+   for(let v=from[c];v<to[c];v++){
+    const j=v*3,b=gone[c]?[0,0,0]:turn(Q,[R[j]-C[i],R[j+1]-C[i+1],R[j+2]-C[i+2]]);hot[v]=1;for(let e=0;e<3;e++)X[j+e]=at[i+e]+b[e];
+    const A=X[j]-p[0],B=X[j+1]-p[1],G=X[j+2]-p[2];m=Math.max(m,f.need(A*ax[0]+B*ax[1]+G*ax[2],A*up[0]+B*up[1]+G*up[2],R[j+1])-A*d[0]-B*d[1]-G*d[2])}
+   // В препятствие осколок не заходит.
+   if(m>0){m=Math.min(m,.3);for(let e=0;e<3;e++)at[i+e]+=d[e]*m;for(let j=from[c]*3;j<to[c]*3;j+=3)for(let e=0;e<3;e++)X[j+e]+=d[e]*m}
+  }
+ }
+}
+const unit=a=>{const l=1/(hyp(...a)||1);return a.map(v=>v*l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+// Повороты: вокруг оси на угол и два подряд, сперва b.
+const spun=(a,t)=>{const s=Math.sin(t/2);return[a[0]*s,a[1]*s,a[2]*s,Math.cos(t/2)]},mix=([x,y,z,w],[a,b,c,d])=>[w*a+x*d+y*c-z*b,w*b+y*d+z*a-x*c,w*c+z*d+x*b-y*a,w*d-x*a-y*b-z*c];
+
 // ---------- Что держится на листах ----------
 // Привязка куска, который не лист. mode: 'bind' — гнётся вместе с ближайшим листом, 'rigid' — островки целиком,
-// 'field' — по общей форме удара, 'still' — стоит на месте. near — листы, за которые он держится, cut — до какого размера его дробить,
+// 'field' — по общей форме удара, 'still' — стоит на месте, 'shard' — углепластик, колется на куски. near — листы, за которые он держится, cut — до какого размера его дробить,
 // under — листы, под краской которых он прячется, uvOf — место на картинке по точке, U — оно же готовым списком.
 function* bond(M,{P,F,mode,near=null,cut=.12,uvOf=null,U=null,C=null,under=null}){
- const f=M.f,o={},b={mode};F=mode==='rigid'||mode==='still'?F:yield* refine(P,Array.from(F),cut,false,U||C,U?2:3);if(U)b.uv=U;if(C)b.color=C;if(uvOf){b.uv=[];for(let i=0;i<P.length;i+=3)b.uv.push(...uvOf(P[i],P[i+1],P[i+2]))}
+ const f=M.f,o={},b={mode};F=mode==='rigid'||mode==='still'?F:yield* refine(P,Array.from(F),cut,false,U||C,U?2:3);if(mode==='shard'){const q=cells(P,F);P=q.P;F=q.F;b.set=chunks(P,q.from,F,q.from.map(()=>0))}if(U)b.uv=U;if(C)b.color=C;if(uvOf){b.uv=[];for(let i=0;i<P.length;i+=3)b.uv.push(...uvOf(P[i],P[i+1],P[i+2]))}
  const n=b.n=P.length/3,R=b.R=Float32Array.from(P),mine=near?f.parts.filter(p=>near.includes(p.name)):f.parts;b.F=Uint32Array.from(F);
  if(mode==='bind'){
   const to=b.to=new Int32Array(n*3),k=b.k=new Float32Array(n*3),h=b.h=new Float32Array(n),e=b.e=new Float32Array(n*3),loose=[],lost=b.lost=new Uint8Array(n);b.src=new Set();
@@ -408,13 +547,15 @@ class Sheets{
   // turn — сколько раз металл сдвигали, when — в который раз менялись точка или её нормаль: по ним отделка узнаёт, что ей догонять.
   this.turn=0;this.when=new Uint16Array(n)
  }
+ // Чего препятствие коснётся первым: оттуда и считается глубина, поэтому повторный удар мнёт дальше. Бока круглого ствола отстоят назад.
+ first(h){
+  const {M:{i:id},f:G}=this,d=h.dir,p=h.p,lim=Math.min(h.r,.9),{ax,up,flat,narrow}=field(id,h,0);let s0=9;for(const F of this.beam?[G.X,this.beam]:[G.X])for(let q=0;q<F.length;q+=3){const x=F[q]-p[0],y=F[q+1]-p[1],z=F[q+2]-p[2],a=x*ax[0]+y*ax[1]+z*ax[2];if(a>=lim||a<=-lim)continue;const s=x*d[0]+y*d[1]+z*d[2]+(narrow?lim-Math.sqrt(lim*lim-a*a):0);if(s<s0&&s>-.6&&(!flat||Math.abs(x*up[0]+y*up[1]+z*up[2])<lim))s0=s}
+  return s0>Math.min(1.2,h.from+(CARS[id].slack??9))?h.from:s0
+ }
  // h — запись об ударе. Возвращает поле удара: им же сдвигается всё остальное. dirty — номера листов, которые изменились.
  *hit(h){
-  const {i:id,c,f:g,bind}=this.M,S=this.c,G=this.f,d=h.dir,p=h.p,lim=Math.min(h.r,.9),{X,W,H,free}=S,F=G.X;
-  // Чего препятствие коснётся первым: оттуда и считается глубина, поэтому повторный удар мнёт дальше. Бока круглого ствола отстоят назад.
-  const {ax,up,flat,narrow}=field(id,h,0);let s0=9;for(const F of this.beam?[G.X,this.beam]:[G.X])for(let q=0;q<F.length;q+=3){const x=F[q]-p[0],y=F[q+1]-p[1],z=F[q+2]-p[2],a=x*ax[0]+y*ax[1]+z*ax[2];if(a>=lim||a<=-lim)continue;const s=x*d[0]+y*d[1]+z*d[2]+(narrow?lim-Math.sqrt(lim*lim-a*a):0);if(s<s0&&s>-.6&&(!flat||Math.abs(x*up[0]+y*up[1]+z*up[2])<lim))s0=s}
-  if(s0>Math.min(1.2,h.from+(CARS[id].slack??9)))s0=h.from;
-  const f=field(id,h,s0),D=f.D,act=[],seed=h.seed*3.1,strain=Math.min(1,D/f.L*3),{sheets}=CARS[id],P=c.parts,hold=P.map(q=>sheets[q.name]?.hold??.03),tent=P.map(q=>sheets[q.name]?.tent??.08),wave=P.map(q=>sheets[q.name]?.wave??.35);if(this.beam)f.carry(this.beam,this.M.beam.ids,true,this.M.beam.hot);yield;
+  const {i:id,c,f:g,bind}=this.M,S=this.c,G=this.f,d=h.dir,p=h.p,{X,W,H,free}=S,F=G.X;
+  const f=field(id,h,this.first(h)),{ax,up,flat}=f,D=f.D,act=[],seed=h.seed*3.1,strain=Math.min(1,D/f.L*3),{sheets}=CARS[id],P=c.parts,hold=P.map(q=>sheets[q.name]?.hold??.03),tent=P.map(q=>sheets[q.name]?.tent??.08),wave=P.map(q=>sheets[q.name]?.wave??.35);if(this.beam)f.carry(this.beam,this.M.beam.ids,true,this.M.beam.hot);yield;
   for(let v=0;v<c.n;v++){W[v]=0;const q=v*3,k=c.part[v],x=X[q],y=X[q+1],z=X[q+2],u=f.at(x,y,z,O),ease=f.roof?smooth(.88,1.04,y):1;if(u<-.35||ease<=0)continue;act.push(v);W[v]=ease; // под крышей двери стоят
    const t0=u>0?u:0,m=D*t0,nx=c.N[q],ny=c.N[q+1],nz=c.N[q+2],nd=nx*d[0]+ny*d[1]+nz*d[2],side=1-Math.min(1,Math.abs(nd)*1.15);let dx=d[0]*m,dy=d[1]*m,dz=d[2]*m;
    if(t0>0){
@@ -461,6 +602,20 @@ class Sheets{
   const near=renew(X,f.tri,this.fn,shifted(X,this.old));this.old.set(X);this.turn++;for(let v=0;v<f.n;v++)if(near[v]){fresh[v]=1;this.when[v]=this.turn}
  }
 }
+// Листы из углепластика: те же места и нормали, но вместо складок — осколки.
+class Shards extends Sheets{
+ constructor(M){super(M);this.bits=new Pieces(M.shards,M.f.R)}
+ *hit(h){
+  const {i,f:{n,part}}=this.M,f=field(i,h,this.first(h)),hot=new Uint8Array(n),dirty=f.dirty=new Set();f.h=h;f.lost=[];yield;
+  yield* this.bits.strike(f,h.seed*3.1,this.X,hot,this.wear,f.lost);for(let v=0;v<n;v++)if(hot[v]){this.fresh[v]=1;dirty.add(part[v])}return f
+ }
+ // Нормали точек поворачиваются вместе с осколком, раскрошенному они не нужны.
+ settle(){
+  const {when,fresh,fn,bits:{q,gone,set:{own}},M:{f:{n,N}}}=this;this.turn++;
+  for(let v=0;v<n;v++){if(!fresh[v])continue;const c=own[v],s=c*4,i=v*3,t=gone[c]?[0,0,0]:turn([q[s],q[s+1],q[s+2],q[s+3]],[N[i],N[i+1],N[i+2]]);when[v]=this.turn;fn[i]=t[0];fn[i+1]=t[1];fn[i+2]=t[2]}
+ }
+}
+const sheetsOn=M=>M.shards?new Shards(M):new Sheets(M);
 
 // ---------- Сетка для показа ----------
 // Углы без общих точек: сгиб круче 20° остаётся резким, плоские грани между сгибами — гладкими.
@@ -468,8 +623,15 @@ let FN=new Float32Array(0),FL=FN;
 class Skin{
  // P, N, wear, cave — место, нормаль, износ краски и впадина каждого угла, по листам.
  constructor(S){this.S=S;const B=S.M.base,mk=(k,w)=>S.M.parts.map((p,q)=>B?B[k][q].slice():new Float32Array(p.m*3*w));this.P=mk('P',3);this.N=mk('N',3);this.wear=mk('wear',1);this.cave=mk('cave',1)}
+ // Осколок не гнётся: нормали целого кузова поворачиваются вместе с ним.
+ rigid(q){
+  const {M:{f:{tri},parts,base,shards:{own}},X,wear,fresh,bits}=this.S,p=parts[q],P=this.P[q],N=this.N[q],W=this.wear[q],B=base.N[q],Q=[0,0,0,1],n=[0,0,0];
+  for(let c=0;c<p.m*3;c++){const v=tri[p.from*3+c];if(!fresh[v])continue;const k=c*3,r=v*3,s=own[v]*4;for(let e=0;e<4;e++)Q[e]=bits.q[s+e];for(let e=0;e<3;e++){n[e]=B[k+e];P[k+e]=X[r+e]}const t=turn(Q,n);N[k]=t[0];N[k+1]=t[1];N[k+2]=t[2];W[c]=wear[v]}
+  fresh.fill(0,p.base,p.base+p.n)
+ }
  // hurt — null, пока машина цела: тогда считаются все углы, иначе только те, у которых что-то поменялось.
  part(q,hurt){
+  if(hurt&&this.S.bits)return this.rigid(q);
   const {M,X,wear,pit,wide,fresh}=this.S,{f:{tri,deg,face,turn,n,m}}=M,p=M.parts[q],{fix,flat0}=M,oP=this.P[q],oN=this.N[q],oW=this.wear[q],oC=this.cave[q],K=fix?.[q],flat=flat0?.[q],f0=p.from*3,cv=this.cv??=new Float32Array(n);if(FL.length<m){FN=new Float32Array(m*3);FL=new Float32Array(m)}
   for(let t=p.from;t<p.from+p.m;t++){const i=t*3;if(hurt&&!(fresh[tri[i]]|fresh[tri[i+1]]|fresh[tri[i+2]]))continue;const a=tri[i]*3,c=tri[i+1]*3,d=tri[i+2]*3,x=X[c]-X[a],y=X[c+1]-X[a+1],z=X[c+2]-X[a+2],u=X[d]-X[a],v=X[d+1]-X[a+1],w=X[d+2]-X[a+2],nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;FN[i]=nx;FN[i+1]=ny;FN[i+2]=nz;FL[t]=Math.sqrt(nx*nx+ny*ny+nz*nz)}
   // Впадины: где соседи выше точки, там темнее.
@@ -503,13 +665,15 @@ class Tail{
  constructor(S,b){this.S=S;this.b=b;this.X=b.R.slice();this.free=b.mode==='field'&&b.under?b.R.slice():this.X;this.N=normals(b.R,b.F,new Float32Array(b.n*3));this.at=this.seen=0;
   // laid — привязанный кусок на целых листах: от своего настоящего места он отличается последним знаком.
   if(b.mode==='bind'&&!b.laid){const {R,N}=S.M.f,X=b.R.slice();hang(b,X,R,N);b.laid={X,N:normals(X,b.F,new Float32Array(b.n*3))}}
-  if(b.bits)this.P=b.bits.map(q=>q.Q.slice())}
+  if(b.bits)this.P=b.bits.map(q=>q.Q.slice());if(b.set)this.bits=new Pieces(b.set,b.R)}
  // fields — поля всех ударов списка, кусок помнит, сколько из них уже учёл. Возвращает, сдвинулся ли он.
  update(fields){
-  const {S,b,X}=this,F=S.X,from=this.at,news=fields.slice(from);this.at=fields.length;if(!news.length||b.mode==='still')return false;let any=false,hot=null,old=b.mode==='field'&&!b.under?null:X.slice();
+  const {S,b,X}=this,F=S.X,from=this.at,news=fields.slice(from);this.at=fields.length;if(!news.length||b.mode==='still')return false;let any=false,hot=null,old=b.mode==='field'&&!b.under||b.set?null:X.slice();
   if(b.mode==='field'){
    const Y=this.free,{twin,own}=b;hot=new Uint8Array(b.n);for(const f of news)any=f.carry(Y,own,!b.under,hot)||any;if(any)for(let v=0;v<b.n;v++){const j=twin[v];if(v!==j&&hot[j]){hot[v]=1;for(let e=0;e<3;e++)Y[v*3+e]=Y[j*3+e]}}
    if(!any&&!b.under)return false;if(b.under){X.set(Y);this.duck()}
+  }else if(b.set){
+   hot=new Uint8Array(b.n);for(const f of news)finish(this.bits.strike(f,f.h.seed*3.1+1,X,hot));if(!hot.includes(1))return false
   }else if(b.mode==='bind'){
    if(!news.some(f=>[...b.src].some(p=>f.dirty.has(p))))return false;
    if(!this.seen){X.set(b.laid.X);this.N.set(b.laid.N)}old=X.slice();hang(b,X,F,S.fn,S.when,this.seen);this.seen=S.turn
@@ -523,13 +687,13 @@ class Tail{
  }
  // На остром заломе лист вывернут, и его нормаль смотрит внутрь: там берётся нормаль целого кузова.
  duck(){const F=this.S.X,N1=this.S.fn,N0=this.S.M.f.N,X=this.X;for(const [v,j,m] of this.b.under){const i=v*3,N=N1[j]*N0[j]+N1[j+1]*N0[j+1]+N1[j+2]*N0[j+2]<.3?N0:N1,d=(X[i]-F[j])*N[j]+(X[i+1]-F[j+1])*N[j+1]+(X[i+2]-F[j+2])*N[j+2]-m;if(d>.004&&d<.6){X[i]-=N[j]*d;X[i+1]-=N[j+1]*d;X[i+2]-=N[j+2]*d}}}
- reset(){const {b,P}=this;this.at=this.seen=0;this.X.set(b.R);this.free.set(b.R);normals(this.X,b.F,this.N);if(P)b.bits.forEach((q,i)=>P[i].set(q.Q))}
+ reset(){const {b,P}=this;this.at=this.seen=0;this.X.set(b.R);this.free.set(b.R);this.bits?.reset();normals(this.X,b.F,this.N);if(P)b.bits.forEach((q,i)=>P[i].set(q.Q))}
 }
 
 // ---------- Металл одной машины ----------
 // Всё, что получилось из её списка ударов: листы, краска, отделка. Ничего не рисует.
 class Metal{
- constructor(M){this.M=M;this.S=new Sheets(M);this.K=new Skin(this.S);this.scar=M.parts.map(p=>new Float32Array(p.m*9));this.tails=new Map();this.fields=[];this.done=[]}
+ constructor(M){this.M=M;this.S=sheetsOn(M);this.K=new Skin(this.S);this.scar=M.parts.map(p=>new Float32Array(p.m*9));this.tails=new Map();this.fields=[];this.done=[]}
  // Удары hits один за другим. Возвращает номера листов, которые изменились, и листы, где появились следы: {dirty, marked}.
  *hit(hits){
   const dirty=new Set(),marked=new Set();
@@ -552,7 +716,7 @@ class Metal{
  }
  // Кузов снова цел.
  reset(){
-  this.S=new Sheets(this.M);this.K=new Skin(this.S);this.fields=[];this.done=[];for(const a of this.scar)a.fill(0);for(const t of this.tails.values()){t.S=this.S;t.reset();t.scar?.fill(0)}
+  this.S=sheetsOn(this.M);this.K=new Skin(this.S);this.fields=[];this.done=[];for(const a of this.scar)a.fill(0);for(const t of this.tails.values()){t.S=this.S;t.reset();t.scar?.fill(0)}
  }
 }
 const finish=g=>{let r;do r=g.next();while(!r.done);return r.value};
@@ -601,6 +765,47 @@ function worn(src){
  };
  m.customProgramCacheKey=()=>'dents-worn';return m
 }
+// Краска на углепластике. Складок нет: осколок плоский, по кромке и внутри идут трещины, лак отлетает чешуйками, под ним и с изнанки — плетение.
+// edge — сколько метров до кромки осколка. Следы касания, снег и грязь те же, что на металле.
+function cracked(src){
+ const m=src.clone();m.side=T.DoubleSide;
+ m.onBeforeCompile=q=>{
+  q.vertexShader=q.vertexShader.replace('#include <common>','#include <common>\nattribute float wear,edge;attribute vec3 rest,scar;varying float vWear,vEdge;varying vec3 vRest,vScar;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWear=wear;vEdge=edge;vRest=rest;vScar=scar;');
+  q.fragmentShader=q.fragmentShader.replace('#include <common>','#include <common>\nvarying float vWear,vEdge;varying vec3 vRest,vScar;float cBare,cSnow,cWeave;'+GLSL+`
+// Сеть трещин: сколько метров до ближайшей. k — ячеек на метр.
+float cV(vec3 x,float k){x*=k;vec3 i=floor(x),f=fract(x);float a=9.,b=9.;
+ for(int z=-1;z<2;z++)for(int y=-1;y<2;y++)for(int w=-1;w<2;w++){vec3 g=vec3(w,y,z),c=i+g;float d=length(g+vec3(cH(c),cH(c+31.),cH(c+57.))-f);if(d<a){b=a;a=d;}else b=min(b,d);}
+ return (b-a)*.5/k;}`)
+  .replace('#include <color_fragment>',`#include <color_fragment>
+   {
+    vec3 rn=normalize(cross(dFdx(vRest),dFdy(vRest))+1e-9),an=abs(rn);
+    float n1=cN(vRest*31.),n2=cN(vRest*83.+7.),n3=cN(vRest*260.),n=n1*.5+n2*.33+n3*.17,w=clamp(vWear,0.,1.),px=length(fwidth(vRest));
+    float low=cN(vRest*7.+2.)*.6+cN(vRest*19.+5.)*.4,hit=clamp(vScar.x,0.,1.)*smoothstep(.25,.6,low);
+    // Кромка осколка рваная: торчат пряди волокна.
+    float bite=smoothstep(.35,.8,w)*(.001+.013*smoothstep(.35,.8,n1*.55+n2*.45)),rim=vEdge-bite;if(w>.02&&rim<0.)discard;
+    float line=9.;if(w>.03){line=rim+.05*(1.-smoothstep(.04,.2,w));float deep=w*1.25-low*.8;if(deep>.05)line=min(line,cV(vRest+.006*n1,17.)+.03*(1.-smoothstep(.05,.3,deep)));}
+    // Лак держится крепко, поэтому отлетает вдоль трещин и там, где ободрано.
+    float flake=smoothstep(.57,.6,n*.62+.34*w*(1.-smoothstep(0.,.022,line))+hit*.3+.1*w);
+    vec3 dA=an.z>.6?vec3(.05,1.,.3):vec3(1.,1.,.022);float s1=cN(vRest*dA*95.),s2=cN(vRest*dA*300.+3.),run=cN(vRest*(an.z>.6?vec3(9.,70.,20.):vec3(70.,70.,9.))+21.);
+    float gouge=smoothstep(.72,.84,s1+.3*(hit-.5)+.1*(run-.5))*hit,hair=smoothstep(.62,.82,s2)*smoothstep(.15,.7,hit*.8+run*.25*hit);
+    // Плетение: нити через две, вдоль и поперёк. Издали оно сливается в ровный тёмный цвет.
+    vec2 uv=(an.z>.6?vRest.xy:an.x>.6?vRest.zy:vRest.xz)*170.,cell=fract(uv)-.5;float warp=step(1.5,mod(floor(uv.x)+floor(uv.y),4.)),fine=1.-smoothstep(.35,1.1,max(length(dFdx(uv)),length(dFdy(uv))));
+    float tone=mix(.05,mix(.026,.1,warp)*(1.15-1.1*pow(abs(warp>.5?cell.x:cell.y)*2.,2.)*.6),fine);vec3 weave=vec3(tone*.94,tone,tone*1.1);
+    cWeave=max(flake,gouge);if(!gl_FrontFacing){cWeave=1.;weave*=.55;}
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.37,.38),hair*.5);diffuseColor.rgb=mix(diffuseColor.rgb,weave,cWeave);
+    // Свежий излом светлее: смола и обломанные волокна.
+    float fresh=smoothstep(.45,.75,w)*(1.-smoothstep(.0015,.0045+px,rim))*step(.35,n3);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.215,.22),fresh);cWeave=max(cWeave,fresh);
+    float crack=w>.03?1.-smoothstep(.0007,.0007+max(.0008,px),line):0.;diffuseColor.rgb*=1.-.94*crack;cWeave=max(cWeave,crack);
+    vec3 bp=vRest*(an.z>.6?vec3(9.,30.,14.):vec3(30.,30.,9.));float grime=cN(bp+9.)*.5+cN(bp*3.1+4.)*.3+n3*.2,dirt=smoothstep(.0,.30,vScar.z*(.35+.65*low)*.95-.56+grime*.62)*(.35+.65*n2);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.065,.05),dirt*.85);
+    cSnow=smoothstep(.62,.72,vScar.y*(.42+.5*low)+n1*.22+n2*.2-.02);cBare=max(cWeave,dirt);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.96),cSnow);
+   }`)
+  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.46,cBare);roughnessFactor=mix(roughnessFactor,.95,cSnow);')
+  .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.08,cBare);metalnessFactor*=1.-cSnow;')
+  .replace('#include <aomap_fragment>','#include <aomap_fragment>\n{float q=gl_FrontFacing?1.:.4;reflectedLight.indirectDiffuse*=q;reflectedLight.indirectSpecular*=q;}\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=1.-max(cBare,cSnow);clearcoatSpecularDirect*=1.-max(cBare,cSnow);\n#endif')
+ };
+ m.customProgramCacheKey=()=>'dents-carbon';return m
+}
 // Подкладка и нутро рисуются на d метров дальше, чем лежат: тогда они не вылезают сквозь мятую краску.
 // dirt — в масле и дорожной грязи: так выглядит то, что открылось под капотом.
 function behind(src,d,dirt){
@@ -625,7 +830,7 @@ const BALL=T&&new T.Sphere(new T.Vector3(0,.7,0),3.2),still=(a,w)=>new T.BufferA
 // Удары для прогона: четыре стороны и крыша. Места — по габариту машины, иначе удар её не достанет.
 const drills=i=>{const {hw,hl,off}=carImpact.bodies[i],{top}=carCrash.SHELL[i];return[[[.25,.5,off-hl],[0,0,1],18.3,'tree',.2,.45],[[-hw,.5,-.25],[1,0,0],13.1,'tree',.2,.3],[[.2,.5,off+hl],[0,0,-1],20.2,'wall',.9,.25],[[-.5,top-.04,-.1],[.287,-.958,0],9.1,'snow',.45,.2]].map(([p,dir,speed,kind,r,depth])=>({p,dir,speed,kind,r,depth,from:0,seed:7}))};
 // flows — откуда и куда идёт каждый массив видеокарты, PRESS — сколько мнётся металл, когда удар обошёлся без записи, с.
-const flows=new WeakMap(),PRESS=.08;let keep=null,drilled=null;
+const flows=new WeakMap(),PRESS=.08,keep=[];let drilled=null;
 const flowOf=a=>{let b=flows.get(a);if(!b)flows.set(a,b={from:new Float32Array(a.array.length),to:null,copy:null,up:false});return b};
 // То, что сейчас на экране, становится началом пути. Массивы меняются местами, а не переписываются; новый в том же кадре заполнит flowing().
 function lift(a){const b=flowOf(a);if(b.up)return;const A=a.array;a.array=b.from;b.from=A;b.up=true}
@@ -643,7 +848,7 @@ class Look{
  // rig — детали, стёкла и нутро, см. parts.js.
  constructor(auto,c,kit){Object.assign(this,{auto,c,kit,m:null,metal:null,ready:false,linked:false,primed:false,shown:false,busy:false,quiet:true,veiled:false,far:0,past:metals.has(c)?0:c.hits.length,warm:0,old:[],meshes:[],skin:[],tails:[],own:[],flow:{on:false,list:new Set()}});this.rig=new carParts.Rig(this);this.job=this.prepare()}
  *prepare(){
-  this.own.push(this.paint=worn(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
+  this.own.push(this.paint=(SHELL[this.c.i].carbon?cracked:worn)(this.auto.paint));const M=yield* model(this.c.i);if(!metals.has(this.c))metals.set(this.c,new Metal(M));this.metal=metals.get(this.c);
   yield* this.dress(M);this.ready=true;if(this.metal.done.length){this.linked=true;this.show(true);if(this.metal.done.length===this.c.hits.length)this.rig.step(0,1,true)}
  }
  // Шейдеры собираются в фоне до двух секунд. Показать копию раньше — кадр встанет и будет их ждать.
@@ -661,22 +866,24 @@ class Look{
   const {auto,metal,kit}=this,{body}=auto,root=this.root=new T.Group(),hood=this.hood=new T.Group(),skip=new Set(),ms={},extra=[],at=new T.Matrix4(),v=new T.Vector3();
   // Крышка мотора тоже открывается, если у машины есть своя ось для неё.
   const lid=this.lid=auto.lid?new T.Group():null;if(lid){lid.visible=false;lid.position.copy(auto.lid.position).negate()}
+  // Подвижное антикрыло: копия ездит вместе с ним. Место оси берётся у опущенного.
+  const wing=this.wing=auto.wing?.userData.rest?new T.Group():null;if(wing){wing.visible=false;wing.position.copy(auto.wing.userData.rest).negate()}
   // Место детали считается от кузова, а не через мир: там последние знаки зависят от того, где стоит машина, а от них — какое ребро
   // делить первым. Так сетка всегда одна и та же.
   // Крышка мотора может быть сейчас открыта, место её спойлера считается от закрытой.
   const within=(m,top)=>{at.identity();for(let o=m;o!==top;o=o.parent)at.premultiply(o===auto.lid?shut.makeTranslation(o.position.x,o.position.y,o.position.z):o.matrix)},shut=new T.Matrix4();
   root.visible=hood.visible=false;hood.position.copy(auto.hood.position).negate();
-  for(const o of [auto.driver,auto.bay])o?.traverse(m=>skip.add(m));
+  for(const o of [auto.driver,auto.bay,kit,...auto.jacks||[]])o?.traverse(m=>skip.add(m));
   body.updateWorldMatrix(true,true);
   body.traverse(m=>{if(!m.isMesh||skip.has(m))return;this.old.push(m);const part=partOf(m,body);if(part)extra.push([m,part]);else ms[m.name]??=m.material});
   const own=m=>{this.own.push(m);return m},{paint}=this,{K}=metal;
   for(const [q,p] of M.parts.entries()){
-   const common=p.common??={rest:still(p.rest,3),restN:still(M.base.N[q],3)},a=this.skin[q]={position:live(K.P[q].slice(),3),normal:live(K.N[q].slice(),3),wear:live(K.wear[q].slice(),1),cave:live(K.cave[q].slice(),1),scar:live(metal.scar[q],3)};
+   const common=p.common??={rest:still(p.rest,3),...p.edge?{edge:still(p.edge,1)}:{restN:still(M.base.N[q],3)}},a=this.skin[q]={position:live(K.P[q].slice(),3),normal:live(K.N[q].slice(),3),wear:live(K.wear[q].slice(),1),cave:live(K.cave[q].slice(),1),scar:live(metal.scar[q],3)};
    this.mesh(a,common,null,paint,this.home(p.panel),p.panel,'paint',p.name);yield
   }
   const tail=(key,b,mat,panel,name)=>{
    const painted=mat===auto.paint,t=metal.tail(key,b,painted);t.update(metal.fields);const c=b.common??={index:still(b.F,1),uv:b.uv&&new T.Float32BufferAttribute(b.uv,2),color:b.color&&new T.Float32BufferAttribute(b.color,3)},a={position:live(t.X.slice(),3),normal:live(t.N.slice(),3)},common={};
-   if(b.uv)common.uv=c.uv;if(b.color)common.color=c.color;if(painted){a.scar=live(t.scar,3);common.wear=common.cave=c.none??=still(new Float32Array(b.n),1);common.rest=c.rest??=still(b.R,3);common.restN=c.restN??=still(normals(b.R,b.F,new Float32Array(b.n*3)),3)}
+   if(b.uv)common.uv=c.uv;if(b.color)common.color=c.color;if(painted){a.scar=live(t.scar,3);common.wear=common.cave=c.none??=still(new Float32Array(b.n),1);common.rest=c.rest??=still(b.R,3);if(M.shards)common.edge=c.none;else common.restN=c.restN??=still(normals(b.R,b.F,new Float32Array(b.n*3)),3)}
    this.tails.push({t,key,...a});this.mesh(a,common,c.index,painted?paint:mat,this.home(panel),panel,name,key)
   };
   for(const b of M.small){tail(b.key,b,auto.paint,b.panel,'paint');yield}
@@ -684,7 +891,7 @@ class Look{
   const points=(m,M4)=>{const a=m.geometry.attributes.position,P=[];for(let q=0;q<a.count;q++){v.fromBufferAttribute(a,q).applyMatrix4(M4);P.push(v.x,v.y,v.z)}return P},order=(m,P)=>m.geometry.index?Array.from(m.geometry.index.array):[...Array(P.length/3).keys()];
   function* bondOf(key,make){let b=M.bonds.get(key);if(!b)M.bonds.set(key,b=yield* bond(M,make()));return b}
   for(const [m,part] of extra){
-   const o=PARTS[part]&&{...PARTS[part],...CARS[M.i].parts?.[part]};if(!o)continue;within(m,body);
+   const o={...PARTS[part],...CARS[M.i].parts?.[part]};if(!o.mode&&!o.near)continue;within(m,body);
    // Картинка номера лежит на пластине 1×1, место на ней видно из её собственных осей.
    // Мелочи салона и багажника слиты в одну сетку, у каждой точки свой цвет.
    const P=points(m,at),dye=m.material.vertexColors&&m.geometry.attributes.color,flat=m.material.map&&at.clone().invert(),b=yield* bondOf(keyOf(part+m.name,P),()=>({mode:'bind',cut:.08,...o,P,F:order(m,P),C:dye&&Array.from(dye.array),uvOf:flat&&((x,y,z)=>{v.set(x,y,z).applyMatrix4(flat);return[v.x+.5,v.y+.5]})}));
@@ -701,17 +908,17 @@ class Look{
    }
   }
   const shift=()=>({from:[0,0,0],to:[0,0,0],now:[0,0,0]});this.wheels=auto.wheels.map(({mount:o})=>({o,x:o.position.x,z:o.position.z,a:o.rotation.z,...shift()}));this.halos=auto.halos.map(o=>({o,p:o.position.clone(),...shift()}));
-  this.lean();this.ease(1);squeeze(this);yield* this.rig.dress(M,tail,bondOf);body.add(root);auto.hood.add(hood);if(lid)auto.lid.add(lid);keep??=this.own
+  this.lean();this.ease(1);squeeze(this);yield* this.rig.dress(M,tail,bondOf);body.add(root);auto.hood.add(hood);if(lid)auto.lid.add(lid);if(wing)auto.wing.add(wing);keep[M.shards?1:0]??=this.own
  }
- // Где висят сетки панели: капот и крышка мотора открываются, остальное стоит на кузове.
- home(panel){return panel===16?this.hood:panel===13&&this.lid||this.root}
+ // Где висят сетки панели: капот и крышка мотора открываются, антикрыло поднимается, остальное стоит на кузове.
+ home(panel){return panel===16?this.hood:panel===13&&this.lid||panel===30&&this.wing||this.root}
  // a — свои массивы, common — общие для всех машин этой модели, key — имя куска в заготовке модели.
  mesh(a,common,index,mat,parent,panel,name,key){
   const g=new T.BufferGeometry();for(const [k,v] of [...Object.entries(a),...Object.entries(common)])g.setAttribute(k,v);if(index)g.setIndex(index);g.boundingSphere=BALL;
   const m=new T.Mesh(g,mat);m.name=name;m.castShadow=!mat.transparent&&name!=='gap';if(mat.transparent)m.renderOrder=1;Object.assign(m.userData,{panel,key,common:Object.keys(common)});parent.add(m);this.meshes.push(m)
  }
  // До первого удара видна обычная машина.
- show(on){this.veiled=false;if(this.shown===on)return;this.shown=on;this.root.visible=this.hood.visible=on;if(this.lid)this.lid.visible=on;for(const m of this.old)m.visible=!on}
+ show(on){this.veiled=false;if(this.shown===on)return;this.shown=on;this.root.visible=this.hood.visible=on;if(this.lid)this.lid.visible=on;if(this.wing)this.wing.visible=on;for(const m of this.old)m.visible=!on}
  // Колесо у места сильного удара уходит вместе с кузовом и заваливается, свет фар едет за фарой.
  lean(){
   const {metal:{fields},c}=this;
@@ -732,10 +939,24 @@ class Look{
   if(deep&&!this.quiet){for(const a of flow.list)lift(a);Object.assign(flow,{on:true,t:0,k:0,was:-1,led:false,f:deep})}
   // Вмятина из прошлого появляется сразу целиком: пока не сошлось всё, видна прежняя машина.
   if(!this.quiet)this.show(true);for(const q of dirty)this.sheet(q);for(const a of this.skin.filter((_,q)=>marked.has(q)).concat(this.tails.filter(a=>marked.has(a.key))))a.scar.needsUpdate=true;
+  if(deep?.lost?.length&&!this.quiet)this.chips(deep);
   if(deep){this.lean();if(!flow.on)this.ease(1);squeeze(this);yield;for(const a of this.tails){if(a.t.update(metal.fields)){this.pour(a.position,a.t.X,true);this.pour(a.normal,a.t.N,true)}yield}}
   // Новый удар ждать не даёт: он покажет машину сразу.
   this.veiled=!this.far&&this.quiet&&!this.shown&&this.past>0&&this.c.hits.length<=this.past;if(!this.veiled)this.show(true);
   if(this.quiet)this.rig.step(0,1,true);this.busy=this.quiet=false
+ }
+ // Раскрошенный углепластик: чёрные чешуйки, а несколько осколков покрупнее ложатся на снег вместе с краской.
+ chips({h:{dir,p,speed},lost}){
+  const {M:{shards,f,parts,base},S,scar}=this.metal,body=this.auto.body,v=speed*.45,at=c=>[0,1,2].map(e=>S.bits.at[c*3+e]);body.updateWorldMatrix(true,false);
+  const fly=c=>{const a=at(c),k=hash(c+p[2]);return{p:a,v:[-dir[0]*v+(a[0]-p[0])*2+(k-.5)*2,-dir[1]*v+1+k*1.5,-dir[2]*v],w:[k*9-4,hash(c+1)*9-4,hash(c+2)*9-4],voice:'carbon'}};
+  for(const c of lost.slice(0,16))debris.shatter('carbon',fly(c),body.matrixWorld);
+  const own=new Map(lost.map(c=>[c,[]]));for(let t=0;t<f.m;t++)own.get(shards.own[f.tri[t*3]])?.push(t);
+  for(const [c,l] of [...own].sort((a,b)=>b[1].length-a[1].length).slice(0,3)){
+   if(l.length<6)continue;const n=l.length*3,A={position:3,normal:3,wear:1,scar:3,rest:3,edge:1},q=f.part[f.tri[l[0]*3]],P=parts[q],g=new T.BufferGeometry();for(const k in A)A[k]=new T.BufferAttribute(new Float32Array(n*A[k]),A[k]);
+   const Q=[...S.bits.q.subarray(c*4,c*4+4)],C=at(c);l.forEach((t,i)=>{for(let w=0;w<3;w++){const r=((t-P.from)*3+w)*3,j=i*3+w,x=[0,1,2].map(e=>P.rest[r+e]);
+    A.position.array.set(turn(Q,x.map((v,e)=>v-shards.C[c*3+e])).map((v,e)=>v+C[e]),j*3);A.normal.array.set(turn(Q,[0,1,2].map(e=>base.N[q][r+e])),j*3);A.rest.array.set(x,j*3);A.wear.array[j]=.85;A.edge.array[j]=P.edge[r/3];for(let e=0;e<3;e++)A.scar.array[j*3+e]=scar[q][r+e]}});
+   for(const k in A)g.setAttribute(k,A[k]);g.setIndex([...Array(n).keys()]);debris.add({part:'shard',m:.3,event:fly(c),body:body.matrixWorld,meshes:[{geometry:g,material:this.paint,name:'paint',castShadow:true,renderOrder:0,matrix:body.matrixWorld.clone()}]});g.dispose()
+  }
  }
  sheet(q){const {K}=this.metal,a=this.skin[q];this.pour(a.position,K.P[q]);this.pour(a.normal,K.N[q]);this.pour(a.wear,K.wear[q]);this.pour(a.cave,K.cave[q])}
  // mine — массив to больше никто не тронет до следующего удара, копия не нужна. Листы считаются по нескольку кадров, их копия нужна.
@@ -803,11 +1024,11 @@ class Look{
  }
  release(){
   // У начатого удара металл уже не тот, что в списке: в следующий раз его считают заново.
-  if(this.busy)metals.delete(this.c);this.job=null;looks.delete(this.auto);if(keep!==this.own)for(const m of this.own)m.dispose();if(!this.root)return;
+  if(this.busy)metals.delete(this.c);this.job=null;looks.delete(this.auto);if(!keep.includes(this.own))for(const m of this.own)m.dispose();if(!this.root)return;
   this.show(false);this.rig.release();if(this.wheels){for(const w of [...this.wheels,...this.halos])w.from=w.to=[0,0,0];this.ease(1)}this.cabin?.removeFromParent();
   // Общие массивы остаются в видеокарте. Первый набор материалов тоже: пока он жив, шейдеры не собираются заново.
   for(const {geometry:g,userData:{common}} of this.meshes){g.index=null;for(const k of common)g.deleteAttribute(k);g.dispose()}
-  this.root.removeFromParent();this.hood.removeFromParent();this.lid?.removeFromParent()
+  this.root.removeFromParent();this.hood.removeFromParent();this.lid?.removeFromParent();this.wing?.removeFromParent()
  }
 }
 
@@ -818,7 +1039,7 @@ class Look{
 // когда друг ударился в двух шагах, ближе CLOSE метров: остальным хватает запаса, и восемь машин кадра не тормозят.
 const SPARE=4,IDLE=8,HURRY=30,WAIT=24,CLOSE=30,turnOf=L=>L.far&&L.far+(L.c.hits.length?0:1e4);
 function show(auto,c,m=null,kit=null,far=0){
- if(!CARS[c.i]||!auto.lamp||!sourceOf(c.i))return;let L=looks.get(auto);
+ if(!CARS[c.i]||!auto.tail||!sourceOf(c.i))return;let L=looks.get(auto);
  if(L&&(L.c!==c||L.kit!==kit)){L.release();L=null}
  if(!L){looks.set(auto,L=new Look(auto,c,kit));
   // Мятую машину перекрасили или сменили обвес: металл готов, новая копия нужна сразу. Друг подождёт.
@@ -860,6 +1081,8 @@ function bonnet(auto,holder){
 // Простая фигура, что сидит в чужих машинах, пригибается здесь же, фигуру игрока двигает actor13().
 function duck(auto){const L=looks.get(auto);return L?.shown?L.squeezed:null}
 function squeeze(L){
+ // Капсула из углепластика держит форму, и водителю внутри не тесно.
+ if(SHELL[L.c.i].carbon){L.squeezed=null;return}
  const {auto}=L,man=auto.driver.children[0];
  const p=auto.driver.position,{X,M:{f:{R}}}=L.metal.S,k=Math.sign(p.x)||1;let low=0,side=0;
  for(let i=0;i<R.length;i+=3){if(Math.abs(R[i+2]-p.z)>.24)continue;if(R[i+1]>1.2){if(Math.abs(R[i]-p.x)<.24)low=Math.max(low,R[i+1]-X[i+1])}else if(R[i]*k>.6&&R[i+1]>.6&&R[i+1]<1)side=Math.max(side,(R[i]-X[i])*k)}
@@ -867,7 +1090,7 @@ function squeeze(L){
  if(!man)return;if(!g){man.position.set(0,0,0);man.rotation.set(0,0,0);return}
  man.rotation.set(-g.a*.55,0,g.a*.8*k);const hip=new T.Vector3(0,.72,0);man.position.copy(hip).sub(hip.clone().applyEuler(man.rotation)).add(hip.set(-k*side,-sit,0))
 }
-return{cars:CARS,show,frame,release,ready,shown,waiting,reveal,mend,warm,bonnet,duck,
+return{cars:CARS,packed,show,frame,release,ready,shown,waiting,reveal,mend,warm,bonnet,duck,
  // Для parts.js: шум для шейдеров и материал, который рисуется чуть дальше, чем лежит.
  kit:{GLSL,behind},
  // Для debris.js и проверок: сетка модели и чтение её строк.
