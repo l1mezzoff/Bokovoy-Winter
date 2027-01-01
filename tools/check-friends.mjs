@@ -195,7 +195,8 @@ if(!process.argv.includes('--calc')){
  // Игра жива: кадры идут, место машин и все удары — настоящие числа. Ошибка в одном числе останавливает игру без единого сообщения.
  const alive=g=>g.run(()=>new Promise(done=>{const from=performance.now(),last=prev;setTimeout(()=>{const all=[auto,...[...guests.values()].map(p=>p.auto)].flatMap(o=>[...o.root.position.toArray(),...o.root.quaternion.toArray()]),hits=[carDamage(),...[...guests.values()].map(p=>p.c)].flatMap(c=>c.hits);
   const bad=[prev-last<100&&'кадры стоят',![state.x,state.z,state.yaw,state.v,state.side,...all].every(Number.isFinite)&&'место не число',!hits.every(h=>[...h.p,...h.dir,h.depth].every(Number.isFinite)&&carCrash.pack({...carDamage(),hits:[h]})&&h.kind)&&'удар испорчен'].filter(Boolean);done(bad.join(', '))},600)}),undefined,{limit:20});
- const both=async name=>{const r=await Promise.all([alive(a),alive(b)]);ok(name,!r[0]&&!r[1]&&await twins(),r.map((q,i)=>['хозяин','гость'][i]+': '+(q||'жива')).join(', '))};
+ // Машины ещё могут касаться друг друга, а письмо об этом идёт до четверти секунды: ждём совпадения, но не дольше трёх секунд.
+ const both=async name=>{const r=await Promise.all([alive(a),alive(b)]);let same=false;for(let k=0;k<12&&!(same=await twins());k++)await a.wait(.25);ok(name,!r[0]&&!r[1]&&same,r.map((q,i)=>['хозяин','гость'][i]+': '+(q||'жива')).join(', ')+(same?'':', повреждения разные'))};
  // Путь машины кадр за кадром по общим часам: своей или друга.
  const film=(g,his,sec)=>g.run((his,sec)=>new Promise(done=>{const log=[],from=performance.now(),f=()=>{const o=his?[...guests.values()][0].auto:auto;if(his||moves.run)log.push([performance.timeOrigin+performance.now(),...o.root.position.toArray(),...o.root.quaternion.toArray()]);performance.now()-from<sec*1000?requestAnimationFrame(f):done(log)};requestAnimationFrame(f)}),his,sec,{limit:sec+30});
  try{

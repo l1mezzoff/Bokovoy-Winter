@@ -1,4 +1,4 @@
-// Что друзья рассказывают друг другу кроме езды: повреждения машины и её авария. Без three.js и без переменных игры, поэтому
+// Что друзья рассказывают друг другу кроме езды: повреждения машины, её авария и что сбито. Без three.js и без переменных игры, поэтому
 // проверяется в Node.js: node tools/check-friends.mjs --calc. Сама сеть — в game.js, раздел от link() до friends22().
 //
 // Письма. Пакет езды уходит двадцать раз в секунду, и потерять любой не жалко. Письмо уходит, только когда что-то изменилось, и в
@@ -9,11 +9,18 @@
 //   box.take(kind,who,n,data,at)             чужое: n — его номер у хозяина. true — новое и целое, дальше box.get(kind,who)
 //   box.next(told)                           чего собеседник ещё не получал: {kind,who,n,data,at} или null. told — его Map
 //   box.told(told,kind,who)                  это он знает и сам
+//   box.again(told,kind,slot)                повторить ему моё письмо
 //   box.forget(who), box.clear()             игрок вышел из комнаты, вышли мы
 // at — когда это случилось, по своим часам, мс. Виды писем — KINDS:
 //   car   {i, hurt} — номер машины и её повреждения из carCrash.pack(), hurt: null — целая
 //   run   запись удара для друга, см. ниже; null — машина снова едет сама
+//   fell  предмет сбит, сдвинут или снова стоит, см. «Комната друзей» в fragile.js. Гость пишет хозяину о своём ударе, хозяин всем — как есть
+//   clear номера давно сбитого, которое гостю сейчас не видно: хозяин вернёт то, чего не видит никто
 // Новый вид — новая строка в KINDS: clean(data) возвращает проверенную копию или undefined, most — сколько таких писем хранить.
+// slot(data) — писем этого вида у игрока много, по одному на предмет, и most им не нужен: предметов в мире конечное число.
+// gone(data) — рассказывать об этом стоит только тому, кто слышал прежнее. quiet — письмо только для хозяина, остальным он его
+// не пересылает. load — сколько знаков письмо весит сверх своей длины: получателю с каждым таким есть работа, и новичку они идут не
+// все в один кадр.
 //
 // Запись удара для друга. Хозяин уже знает, куда его машина прилетит: carCrash считает это вперёд. Он и посылает готовый путь, а не
 // начало удара: у друга могут быть другие сугробы и снежные кучи, и та же машина легла бы у него на другой бок.
@@ -22,7 +29,7 @@
 //   const reel=carShare.reel();    reel.take(письмо,at)  у друга; reel.pose(now) → {x,y,z,yaw,q,comp,vx,vz,w,up,cut} или null
 'use strict';
 const carShare=(()=>{
-const crash=typeof module==='object'?require('./crash.js'):carCrash,{DT}=crash;
+const own=typeof module==='object',crash=own?require('./crash.js'):carCrash,broken=own?require('./fragile.js'):fragile,{DT}=crash;
 
 // ---------- Путь машины ----------
 // Кадры пути: в первые две десятых секунды каждый второй шаг расчёта, дальше каждый пятый, 24 в секунду. В кадре восемь целых чисел:
@@ -88,29 +95,38 @@ const KINDS={
   if(!d||!Number.isInteger(d.i)||!crash.WHEELS[d.i])return;if(d.hurt===null)return{i:d.i,hurt:null};
   // Список длиннее, чем бывает у игры, не разбираем. Разобранное собираем заново: лишнего в нём уже нет.
   if(!(d.hurt?.hits?.length<=100))return;const c=crash.unpack(d.i,d.hurt);return c?{i:d.i,hurt:crash.pack(c)}:undefined}},
- run:{most:16,clean:d=>d===null?null:path(d)}
+ run:{most:16,clean:d=>d===null?null:path(d)},
+ fell:{quiet:true,load:400,slot:d=>d[0],gone:d=>d.length===1,clean:d=>broken.unpack(d)&&[...d]},
+ clear:{most:16,quiet:true,clean:d=>Array.isArray(d)&&d.length<=broken.MOST&&d.every(id=>Number.isInteger(id)&&id>0)?[...d]:undefined}
 };
 function mail(here=()=>true){
- const all=new Map();let count=0;const idOf=(kind,who)=>kind+' '+who;
+ const all=new Map();let count=0,news=0;const idOf=(kind,who,slot='')=>kind+' '+who+' '+slot,slotOf=(kind,data)=>KINDS[kind].slot?.(data);
  const put=(kind,who,n,data,at)=>{
-  const id=idOf(kind,who);
+  const id=idOf(kind,who,slotOf(kind,data)),{most,load=0}=KINDS[kind];
   // Писем храним немного. Лишние — от тех, кого уже нет.
-  if(!all.has(id)){const same=[...all].filter(([,l])=>l.kind===kind);if(same.length>=KINDS[kind].most){const gone=same.find(([,l])=>!here(l.who));if(!gone)return false;all.delete(gone[0])}}
-  const text=JSON.stringify(data);if(text.length>SIZE)return false;all.set(id,{kind,who,n,data,at,text,size:text.length});return true
+  if(most&&!all.has(id)){const same=[...all].filter(([,l])=>l.kind===kind);if(same.length>=most){const gone=same.find(([,l])=>!here(l.who));if(!gone)return false;all.delete(gone[0])}}
+  const text=JSON.stringify(data);if(text.length>SIZE)return false;news++;all.set(id,{kind,who,n,data,at,text,size:text.length+load});return true
  };
  return{
-  post(kind,who,data,at){return all.get(idOf(kind,who))?.text!==JSON.stringify(data)&&put(kind,who,++count,data,at)},
+  // О предмете пишут, только когда с ним что-то случилось, поэтому такое письмо уходит всегда.
+  post(kind,who,data,at){return(!!KINDS[kind].slot||all.get(idOf(kind,who))?.text!==JSON.stringify(data))&&put(kind,who,++count,data,at)},
   take(kind,who,n,data,at){
-   if(!Object.hasOwn(KINDS,kind)||typeof who!=='string'||!who||who.length>64||!Number.isInteger(n)||n<1||n>1e9||!Number.isFinite(at)||all.get(idOf(kind,who))?.n>=n)return false;
-   const good=KINDS[kind].clean(data);return good!==undefined&&put(kind,who,n,good,at)
+   if(!Object.hasOwn(KINDS,kind)||typeof who!=='string'||!who||who.length>64||!Number.isInteger(n)||n<1||n>1e9||!Number.isFinite(at))return false;
+   const good=KINDS[kind].clean(data);return good!==undefined&&!(all.get(idOf(kind,who,slotOf(kind,good)))?.n>=n)&&put(kind,who,n,good,at)
   },
-  next(told){for(const [id,l] of all)if(told.get(id)!==l.n){told.set(id,l.n);return l}return null},
+  next(told){
+   // Со сбитым писем бывают сотни: пока нового нет, не перебираем.
+   if(told.seen===news)return null;
+   for(const [id,l] of all)if(told.get(id)!==l.n){const {quiet,gone}=KINDS[l.kind],skip=quiet&&l.who||!told.has(id)&&gone?.(l.data);told.set(id,l.n);if(!skip)return l}
+   told.seen=news;return null
+  },
   told(told,kind,who){const id=idOf(kind,who),l=all.get(id);if(l)told.set(id,l.n)},
-  get:(kind,who)=>all.get(idOf(kind,who)),
+  again(told,kind,slot){if(told.delete(idOf(kind,'',slot)))told.seen=-1},
+  get:(kind,who,slot)=>all.get(idOf(kind,who,slot)),
   forget(who){for(const kind in KINDS)all.delete(idOf(kind,who))},
-  clear(){all.clear()}
+  clear(){all.clear();news++}
  }
 }
-return{camera,reel,mail}
+return{camera,reel,mail,KINDS}
 })();
 if(typeof module==='object')module.exports=carShare;

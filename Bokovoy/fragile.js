@@ -10,10 +10,12 @@
 //   w.sync(id,sec,now)                   тяжёлое, которое везёт расчёт удара: sec секунд с последнего толчка, из tow от move()
 //   w.frame(now)                         каждый кадр: падение и возврат
 //   w.items, w.down                      номер → предмет, номер → запись о сбитом
+//   w.news, w.idle, w.letter(), w.heed(), w.strike(), w.enter()   комната друзей, см. раздел «Комната друзей»
 //
 // Запись о сбитом — только числа, её хватает, чтобы у всех игроков предмет лежал одинаково:
-//   {id, at, dir, way, v, bend}   номер предмета; когда сбит, мс; куда летит, рад: x — cos, z — sin; сколько метров; с какой
-//   скоростью, м/с; bend — угол, на который согнулся, 0 — отлетел. pose() считает по ней место и поворот в любой миг.
+//   {id, k, at, dir, way, v, bend}   номер предмета; который это удар подряд; когда сбит, мс; куда летит, рад: x — cos, z — sin;
+//   сколько метров; с какой скоростью, м/с; bend — угол, на который согнулся, 0 — отлетел. pose() считает по ней место и поворот
+//   в любой миг.
 //   У рассыпавшегося ещё e и wide — где прошла машина и на сколько она торчит в стороны: полёт каждой части считает scatter().
 //   У сдвинутого целым — turn, на сколько он повернулся, и x, z, yaw — откуда поехал. Они же есть у рассыпавшегося, если до
 //   этого его сдвинули. У тяжёлого ещё snow — сколько секунд назад, куда и с какой скоростью с него слетел снег.
@@ -58,6 +60,10 @@ const {boxBox,boxRound,glide}=typeof module==='object'?require('./impact.js'):ca
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,hyp=Math.hypot,G=9.81;
 // Сбитое лежит столько, мс, и встаёт на место, когда туда никто не смотрит. Перезапуск игры чинит всё: записи не сохраняются.
 const LIFE=300000;
+// Как часто смотрим, видно ли его, мс, и о скольких предметах сразу говорим друзьям.
+const PEEK=150,MOST=400;
+// Дольше этого, мс, не падает ничто.
+const FALL=9000,LATE=3;
 // Быстрее этого, м/с, лавку, прижатую к стене, ломает.
 const CRUSH=3.5;
 // loss — [удар, км/ч; потеря, км/ч] для машины 1300 кг, между строками плавно, тяжёлая теряет меньше. turn — какая доля разворота
@@ -413,6 +419,49 @@ function shed(o,r,near,ground){
  })
 }
 
+// ---------- Комната друзей ----------
+// Одна и та же запись у всех: по ней каждый компьютер сам кладёт предмет на то же место. Спор решает хозяин комнаты.
+//   Гость сбивает предмет у себя сразу, не дожидаясь ответа, и пишет хозяину. Хозяин ставит запись себе, если она старше его
+//   собственной, см. rank(), и рассылает всем. Чью запись прислал хозяин, та и верна: остальные берут её вместо своей.
+//   Возвращает тоже только хозяин: когда пять минут прошли и ни у кого из друзей этого места не видно. Каждый гость сам говорит
+//   ему, чего он не видит, — это idle: где его камера и куда она смотрит, больше никто не знает.
+// Что для этого есть у мира:
+//   w.news                номера предметов, о которых пора сообщить: сбитое здесь и, у хозяина, принятое и возвращённое. Чистит игра
+//   w.letter(id)          {data, at} — письмо о предмете, как он сейчас. data — из pack(). w.reads(data) — годится ли чужое
+//   w.strike(data,at,now)   у хозяина: удар гостя
+//   w.heed(data,at,now)     у гостя: слово хозяина. Обе возвращают {item, rec, was}, если что-то изменилось, иначе null
+//   w.enter()             гость вошёл: теперь у него мир хозяина. Сбитое в одиночку встаёт на место, кроме того, где сейчас стоит он сам
+//   w.idle                что давно лежит и отсюда не видно
+//
+// Письмо — целые числа: метры, м/с, радианы и секунды тысячными. Когда это было, знает почта, см. share.js.
+//   [id]                            стоит на месте
+//   [id, k, dir, way, v, bend, …]   дальше, смотря что с ним стало, — поля из MORE, а у тяжёлого ещё три числа snow
+const MAIN=['dir','way','v','bend'],MORE={6:[],8:['e','wide'],11:['e','wide','x','z','yaw'],10:['turn','x','z','yaw']};
+const LIMIT={dir:7,way:2e3,v:150,bend:1.6,e:25,wide:12,turn:1e3,x:1300,z:1300,yaw:1e5};
+const pack=r=>[r.id,r.k,...[...MAIN,...MORE[r.turn!==undefined?10:r.e===undefined?6:r.x===undefined?8:11]].map(f=>Math.round(r[f]*1e3)),...(r.snow||[]).map(v=>Math.round(v*1e3))];
+// Запись из письма или {id}, если предмет стоит. Не похоже на письмо — undefined.
+function unpack(d){
+ if(!Array.isArray(d)||d.length>13||!d.every(Number.isInteger)||!(d[0]>0))return;
+ if(d.length===1)return{id:d[0]};
+ const heavy=d.length===13,more=MORE[heavy?10:d.length],[id,k]=d,r={id,k};if(!more||k<1||k>1e6)return;
+ const names=[...MAIN,...more];for(let i=0;i<names.length;i++){const v=d[i+2]/1e3;if(Math.abs(v)>LIMIT[names[i]])return;r[names[i]]=v}
+ if(r.way<0||r.v<.25||r.wide<0||r.bend<0&&r.bend!==-1)return;
+ if(heavy){const [t,a,v]=r.snow=d.slice(10).map(v=>v/1e3);if(t<0||t>1e6||Math.abs(a)>7||v<0||v>150)return}
+ return r
+}
+// Бывает ли такое с предметом этого вида: дерево не едет целым, а забор не гнётся.
+function fits(o,r){
+ const k=KINDS[o.kind];
+ if(r.turn!==undefined)return k.mass?!!r.snow:!!k.slide&&!r.snow;
+ if(k.mass)return false;
+ if(k.bits)return r.e!==undefined&&r.bend===0&&(r.x===undefined||!!k.slide);
+ if(r.e!==undefined||r.way&&(r.bend||k.top!==undefined||k.limp))return false;
+ return r.bend>0?!!(k.bend||k.lean||k.limp):r.bend<0?k.top!==undefined&&!k.limp:!k.broad&&(!k.limp||k.top!==undefined)
+}
+// Что с предметом: 0 — стоит, 1 — согнут, у сдвинутого — сколько раз его толкали, сбитое насовсем — больше всего. Верна та запись,
+// у которой это больше, а из равных — та, что раньше попала к хозяину. Часов здесь нет: они у всех разные.
+const rank=(o,r)=>!r?0:r.turn!==undefined?r.k:holds(o,r)?1:Infinity;
+
 // ---------- Картинка ----------
 // Куски предмета в готовых сетках: {mesh,from,count} — вершины в большой сетке, {mesh} — своя отдельная сетка (рисунок на щите).
 // Сетка — это mesh из three.js, но нужны от неё только массивы вершин и матрица.
@@ -461,11 +510,13 @@ function move(q,P,c,spans){
 //   near(x,z,r)    твёрдое рядом, height(x,z) — высота снега, на который ложится сбитое
 //   seen(x,z,top)  есть ли кто-нибудь рядом с этим местом и видно ли там предмет высотой top
 //   moved(item)    картинка сменилась надолго: предмет лёг или вернулся
+//   busy(o)        стоит ли сейчас на месте твёрдого o сам игрок или его машина
+//   may(id)        можно ли вернуть предмет, которого отсюда не видно: 0 — нет, иначе сколько взглядов подряд он должен быть не виден
 //   park(o)        поставить твёрдое {x,z,hw,hl,yaw} там, куда предмет сдвинули; убирает его тоже take(). Пока он едет, x, z и yaw
 //                  меняются на ходу, а vx и vz — его скорость
 // mound(x,z) — высота большой кучи снега, м: она не твёрдое, но тяжёлое в ней встаёт.
-function world({number,stand,take,near,height,mound,seen,moved,park}){
- const items=new Map(),down=new Map(),rows=new Map(),made=[];let part=null,look=0;
+function world({number,stand,take,near,height,mound,seen,moved,park,busy=()=>false,may=()=>1}){
+ const items=new Map(),down=new Map(),rows=new Map(),made=[],news=new Set();let part=null,look=0,peek=0;
  const note=(store,from,count,item=part)=>{if(item)(store.pieces??=[]).push({item,from,count})};
  const show=(o,P)=>{const spans=new Map();for(const q of o.pieces)move(q,P,o.shape.c,spans);send(spans);o.show?.(P,P&&down.get(o.solid.id))};
  // Части рассыпавшегося через t секунд после удара. Возвращает true, когда все лежат.
@@ -496,7 +547,29 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
  };
  // Соседний пролёт того же ряда уже лежит.
  const loose=o=>!!o.solid.row&&rows.get(o.solid.row).some(q=>q!==o&&down.has(q.solid.id)&&hyp(q.x-o.x,q.z-o.z)<hyp(o.solid.hw||0,o.solid.hl||0)+hyp(q.solid.hw||0,q.solid.hl||0)+.3);
- const w={items,down,note,
+ // Кладёт предмет по записи r, was — прежняя. t — сколько секунд назад его сбили.
+ const lay=(o,r,was,t=0)=>{
+  o.shape??=shapeOf(o);if(!was||holds(o,was))o.back=holds(o,r)?()=>{}:take(o.solid);
+  // Когда, куда и с какой скоростью слетел снег: секунды до этого толчка, направление, м/с.
+  if(o.solid.mass){r.snow??=was?.snow?[was.snow[0]+(r.at-was.at)/1e3,was.snow[1],was.snow[2]]:[0,r.dir,r.v];if(!o.bare){o.bare=true;shed(o,r,near,height)}}
+  if(r.turn!==undefined){if(!o.spot)park(o.spot={...o.solid,reach:hyp(o.solid.hw,o.solid.hl)});down.set(r.id,r);drive(o,r,t)}
+  else if(o.spot){take(o.spot);o.spot=null}
+  if(r.turn===undefined&&KINDS[o.kind].bits&&o.bits)scatter(o,r,near,height);
+  if(KINDS[o.kind].top!==undefined&&r.bend<=0)o.track={steps:topple(o,r,near),list:[]};
+  o.still=false;o.calm=0;o.end=null;down.set(r.id,r);return r
+ };
+ // Возвращает предмет на место.
+ const stands=id=>{
+  const o=items.get(id);o.track=null;if(o.spot){take(o.spot);o.spot=null;o.jam=false}
+  if(o.bare){const spans=new Map();for(const b of o.bits||[])for(const q of b.pieces)move(q,null,null,spans);send(spans);o.bare=false}
+  show(o,null);down.delete(id);o.back();moved(o)
+ };
+ // Сбито этим игроком. mine — последний толчок его, open — хозяин комнаты об этом ещё не ответил.
+ const mine=r=>{if(r){const o=items.get(r.id);o.mine=o.open=true;news.add(r.id)}return r};
+ const read=d=>{const r=unpack(d),o=r&&items.get(r.id);return o&&(r.dir===undefined||fits(o,r))?r:null};
+ // Видно ли отсюда место предмета или то, где он лежит.
+ const watched=(o,r)=>seen(o.x,o.z,o.solid.top)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way)||o.end&&seen(o.end[0],o.end[2],o.solid.top)||o.spot&&seen(o.spot.x,o.spot.z);
+ const w={items,down,note,news,idle:[],
   // Предмет, который строится сейчас: shape() в game.js помечает им свои сетки.
   get part(){return part},
   add(kind,solid,draw){const o={kind,x:solid.x,z:solid.z,yaw:solid.yaw||0,solid,pieces:[]};made.push(o);w.more(o,draw);return o},
@@ -522,65 +595,88 @@ function world({number,stand,take,near,height,mound,seen,moved,park}){
   knock(h,a,now,body){
    const o=items.get(h.id);if(!o||down.has(h.id)&&!o.spot&&!holds(o,down.get(h.id)))return null;
    // Куда поехало тяжёлое, уже посчитал сам удар.
-   if(h.push!==undefined){if(!h.push)return null;o.mine=true;return w.put({...h.push,at:now})}
+   if(h.push!==undefined)return h.push?mine(w.put({...h.push,at:now})):null;
    let r=launch(o,h,a,now,body,o.spot);o.shape??=shapeOf(o);
    if(r.turn!==undefined){
     const k=room(o,r,near),round=x=>Math.round(x*1e3)/1e3;
     // Ехать некуда: быстрый удар раздавит лавку о стену, а от медленного или без частей предмет сам теперь как стена.
-    o.jam=r.way*k<.25;if(o.jam&&o.bits&&r.v>CRUSH){o.jam=false;return w.put(launch(o,{...h,broke:99},a,now,body,o.spot))}
+    o.jam=r.way*k<.25;if(o.jam&&o.bits&&r.v>CRUSH){o.jam=false;return mine(w.put(launch(o,{...h,broke:99},a,now,body,o.spot)))}
     r.way=round(r.way*k);r.turn=round(r.turn*k)
    }
    else if(r.bend&&KINDS[o.kind].limp)r=aside(o,r,near);
    else if(r.bend)r.bend=KINDS[o.kind].broad?reach(o,r):r.bend;
    else if(r.way&&!KINDS[o.kind].bits)r.way=path(o,r,near);
-   return w.put(r)
+   return mine(w.put(r))
   },
   // Удар, который предмет выдержал: фонарь от него гнётся, но стоит.
   lean(h,a,now){
    const o=items.get(h.id),k=o&&KINDS[o.kind];if(!k?.lean||h.speed<3||down.has(h.id))return null;
    const s=Math.sin(a.yaw),c=Math.cos(a.yaw),round=x=>Math.round(x*1e3)/1e3;
-   return w.put({id:h.id,at:now,dir:round(Math.atan2(h.dir[0]*s-h.dir[2]*c,-h.dir[0]*c-h.dir[2]*s)),way:0,v:round(h.speed),bend:round(k.lean*Math.min(1,h.speed/14))})
+   return mine(w.put({id:h.id,at:now,dir:round(Math.atan2(h.dir[0]*s-h.dir[2]*c,-h.dir[0]*c-h.dir[2]*s)),way:0,v:round(h.speed),bend:round(k.lean*Math.min(1,h.speed/14))}))
   },
   // Пока машину ведёт запись удара, время толкнутого — это время записи: sec секунд с последнего толчка, now — время кадра.
   // Иначе пауза или замедление разведут картинку с расчётом.
-  sync(id,sec,now){const o=items.get(id),r=down.get(id);if(o?.spot&&r&&!o.still){r.at=now-sec*1e3;slip(o,r,sec)}},
+  sync(id,sec,now){const o=items.get(id),r=down.get(id);if(o?.spot&&o.mine&&r&&!o.still){r.at=now-sec*1e3;slip(o,r,sec)}},
   // Запись о сбитом, своя или чужая. Кто сбил первым, тот и прав. Сдвинутое целым сбивают ещё раз: новая запись вместо старой.
   put(r){
-   const o=items.get(r.id),was=o&&down.get(r.id);if(!o||was&&!(o.spot&&r.at>=was.at)&&!(holds(o,was)&&!holds(o,r)))return null;
-   o.shape??=shapeOf(o);if(!was||holds(o,was))o.back=holds(o,r)?()=>{}:take(o.solid);
-   // Когда, куда и с какой скоростью слетел снег: секунды до этого толчка, направление, м/с.
-   if(o.solid.mass){r.snow??=was?.snow?[was.snow[0]+(r.at-was.at)/1e3,was.snow[1],was.snow[2]]:[0,r.dir,r.v];if(!o.bare){o.bare=true;shed(o,r,near,height)}}
-   if(r.turn!==undefined){if(!o.spot)park(o.spot={...o.solid,reach:hyp(o.solid.hw,o.solid.hl)});down.set(r.id,r);drive(o,r,0)}
-   else if(o.spot){take(o.spot);o.spot=null}
-   if(r.turn===undefined&&KINDS[o.kind].bits&&o.bits)scatter(o,r,near,height);
-   if(KINDS[o.kind].top!==undefined&&r.bend<=0)o.track={steps:topple(o,r,near),list:[]};
-   o.still=false;down.set(r.id,r);return r
+   const o=items.get(r.id),was=o&&down.get(r.id);if(!o)return null;
+   r.k??=(was?.k||0)+1;return rank(o,r)>rank(o,was)?lay(o,r,was):null
+  },
+  // Похоже ли письмо на правду: такой предмет есть, и такое с ним бывает.
+  reads:d=>!!read(d),
+  letter(id){const r=down.get(id);return{data:r?pack(r):[id],at:r?.at}},
+  strike(d,at,now){
+   const r=read(d),o=r&&items.get(r.id),was=o&&down.get(r.id);if(!r||r.dir===undefined||rank(o,r)<=rank(o,was)||r.k>(was?.k||0)+1000)return null;
+   r.at=at;o.mine=false;lay(o,r,was,(now-at)/1e3);news.add(r.id);return{item:o,rec:r,was}
+  },
+  heed(d,at,now){
+   const r=read(d);if(!r)return null;const o=items.get(r.id),was=down.get(r.id),next=r.dir===undefined?null:r;
+   // Хозяин ещё не видел моего удара, а он старше.
+   if(o.open&&rank(o,was)>rank(o,next))return null;
+   o.open=false;if(next?was&&String(pack(was))===String(d):!was)return null;
+   // Вернулось туда, где стою я, или на глазах: пока шло письмо, камера повернулась. У меня это сбито по-прежнему, пусть хозяин подождёт.
+   if(!next&&(watched(o,was)||!holds(o,was)&&busy(o.solid))){o.open=true;news.add(r.id);return null}
+   if(was&&!(next&&(o.spot||holds(o,was)&&!holds(o,next))))stands(r.id);
+   o.mine=false;if(next){next.at=at;lay(o,next,down.get(r.id),(now-at)/1e3)}
+   return{item:o,rec:next,was}
+  },
+  enter(){
+   news.clear();
+   for(const [id,r] of [...down]){const o=items.get(id);if(!holds(o,r)&&busy(o.solid)){o.open=true;news.add(id)}else stands(id)}
   },
   frame(now){
+   const from=performance.now();
    for(const [id,r] of down){
     const o=items.get(id);if(o.still)continue;
+    // Зашедшему сбитое достаётся пачкой и давно лежит, а посчитать падение одного дерева стоит до семи миллисекунд. Твёрдого уже нет,
+    // поэтому ложится оно понемногу, по LATE миллисекунд за кадр.
+    if(now-r.at>FALL&&performance.now()-from>LATE)continue;
     if(o.spot){
      const t=(now-r.at)/1000,there=drive(o,r,t);if(o.mine&&o.solid.mass&&!there)sweep(o,now);
      if((!o.bare||!o.bits||crumble(o,t+r.snow[0]))&&there){o.still=true;moved(o)}continue
     }
     if(KINDS[o.kind].bits){if(!o.bits||crumble(o,(now-r.at)/1000)){o.still=true;moved(o)}continue}
-    const P=pose(o,r,(now-r.at)/1000,o.shape,height);show(o,P);if(P.done){o.still=true;o.y=P.p[1];moved(o)}
+    const P=pose(o,r,(now-r.at)/1000,o.shape,height);show(o,P);if(P.done){o.still=true;o.y=P.p[1];o.end=P.p;moved(o)}
    }
-   if(now<look)return;look=now+500;
-   for(const [id,r] of down){
-    const o=items.get(id);
+   if(now>=look){
+    look=now+500;
     // Снег под лежащим примяли колёсами или он виден теперь вблизи, где его высота точнее.
-    if(o.still&&(o.spot||!KINDS[o.kind].bits)){const P=o.spot?stood(o,o.spot,height):pose(o,r,1e9,o.shape,height);if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}}
-    if(now-r.at<LIFE||seen(o.x,o.z,o.solid.top)||seen(o.x+Math.cos(r.dir)*r.way,o.z+Math.sin(r.dir)*r.way))continue;
-    if(o.track||KINDS[o.kind].limp){const p=pose(o,r,1e9,o.shape,height).p;if(seen(p[0],p[2],o.solid.top))continue;o.track=null}
-    if(o.spot){if(seen(o.spot.x,o.spot.z))continue;take(o.spot);o.spot=null;o.jam=false}
-    if(o.bare){const spans=new Map();for(const b of o.bits||[])for(const q of b.pieces)move(q,null,null,spans);send(spans);o.bare=false}
-    show(o,null);down.delete(id);o.back();moved(o)
+    for(const [id,r] of down){
+     const o=items.get(id);if(!o.still||!o.spot&&KINDS[o.kind].bits)continue;
+     const P=o.spot?stood(o,o.spot,height):pose(o,r,1e9,o.shape,height);o.end=P.p;if(Math.abs(P.p[1]-o.y)>.01){o.y=P.p[1];show(o,P)}
+    }
    }
+   if(now<peek)return;peek=now+PEEK;const idle=[];
+   for(const [id,r] of down){
+    const o=items.get(id);if(now-r.at<LIFE)continue;if(!o.still||watched(o,r)){o.calm=0;continue}
+    if(idle.length<MOST)idle.push(id);
+    const looks=may(id);o.calm=looks?o.calm+1:0;if(looks&&o.calm>=looks){stands(id);news.add(id)}
+   }
+   w.idle=idle
   }
  };
  return w
 }
-return{KINDS,LIFE,tree,yields,launch,path,pose,place,cable,world}
+return{KINDS,LIFE,PEEK,MOST,tree,yields,launch,path,pose,place,cable,pack,unpack,world}
 })();
 if(typeof module==='object')module.exports=fragile;
