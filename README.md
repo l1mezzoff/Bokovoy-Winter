@@ -82,6 +82,7 @@ N → Гараж открывает улучшение деревянного б
   - `weather.js` — погода по московским часам
   - `village.js` — посёлок и приметные места на кольце
   - `sound.js` — звуки мотора, снега и улицы
+  - `noise.js` — звук удара: слои записей по силе, препятствию и месту, скрежет, детали, стёкла и ломкое
   - `post.js` — последний шаг кадра
   - `index.html` — экран и оформление
   - `menu.js`, `menu.css` — меню, звуки интерфейса и ночной гараж за ним
@@ -93,12 +94,15 @@ N → Гараж открывает улучшение деревянного б
   - `sedans-data.js` — модели Mark II, Chaser, ВАЗ-2107 и Supra, их авторы и лицензия в `CARS-LICENSE.txt`
   - `taiga.png`, `bough.png` — деревья и ветки
   - `radio-*.ogg` — музыка радио, авторы и лицензии в `MUSIC-LICENSE.txt`
+  - `noise-data.js` — записи для звука удара, источники и лицензия в `SOUNDS-LICENSE.txt`
   - остальные `.js` и `.dll` — готовые библиотеки, их не меняем
 - `launcher/` — исходник запускалки `Bokovoy.exe`, она открывает окно с игрой
   - `Bokovoy.cs` — код на C#
   - `build.bat` — собирает `Bokovoy.exe` и `Bokovoy-Fast.exe`; нужен, только если менялся `Bokovoy.cs`
 - `source/cars/` — исходные модели Mark II, Chaser, ВАЗ-2107 и Supra
 - `tools/pack-sedans.mjs` — собирает из них `sedans-data.js`; нужен Node.js и только если менялись модели
+- `source/sounds/` — записи для звука удара по отдельности
+- `tools/pack-sounds.mjs` — собирает из них `noise-data.js`; нужен Node.js и только если менялись записи
 - `tools/pack-music.mjs` — готовит треки радио из исходных mp3; нужны Node.js и ffmpeg
 - `tools/check-drive.mjs`, `tools/check-impact.mjs` — проверки езды, ударов и сети в числах; запускай после правок `drive.js`, `impact.js` и `game.js`, нужен Node.js
 - `tools/check-crash.mjs` — проверка расчёта аварии, запускай после правок `crash.js`
@@ -113,6 +117,7 @@ N → Гараж открывает улучшение деревянного б
 - `tools/check-hit.mjs` — проверка удара в настоящей игре: деревья и стены карты, все легковые, вид из салона
 - `tools/check-roll.mjs` — переворот на снежном валу и возврат по `R` в настоящей игре: подсказка, свободное место, машины друзей
 - `tools/check-knock.mjs` — проверка ломкого в настоящей игре: столбик, конус, урна, знак, возврат на место, одинаковые номера у всех игроков
+- `tools/check-noise.mjs` — проверка звука удара: какие записи и как громко сыграли в настоящей игре, запускай после правок `noise.js` и `sound.js`; с ключом `--files` — только файл записей, без окна
 - `tools/check-snow.mjs` — большие кучи снега в настоящей игре: въезд и выезд, вмятина, переворот, пешеход, машина друга, камера
 - `tools/check-lamps.mjs` — проверка фонарей и столбов линии в настоящей игре: свет гаснет и загорается снова, провода едут за столбами
 - `tools/check-trees.mjs` — проверка деревьев в настоящей игре: до 20 см падают и лежат на любом расстоянии, толще стоят, наряженные ёлки не ломаются
@@ -126,6 +131,7 @@ N → Гараж открывает улучшение деревянного б
 - [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/) и Microsoft WebView2. Тексты лицензий лежат в папке `Bokovoy`.
 - Кузов и колёса Porsche 911 — [модель «(FREE) Porsche 911 Carrera 4S»](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) автора [Karol Miklas](https://sketchfab.com/karolmiklas), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Сетка упрощена и разделена на панели. Файл `porsche-data.js` распространяется по той же лицензии, список изменений — в [PORSCHE-LICENSE.txt](Bokovoy/PORSCHE-LICENSE.txt).
 - Музыка радио — [Alex-Productions](https://freemusicarchive.org/music/alex-productions/) и [Artur Aravidi](https://freemusicarchive.org/music/artur-aravidi/), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), только для некоммерческого использования; [DJ Plasmastick](https://freemusicarchive.org/music/dj-plasmastick/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/phonk-aura-farming/) и [Play House](https://freemusicarchive.org/music/play-house/single/phonk-time/), CC0. Громкость выровнена, тишина по краям убрана. Список треков со ссылками — в [MUSIC-LICENSE.txt](Bokovoy/MUSIC-LICENSE.txt).
+- Звук удара — записи из [рабочей библиотеки шумов Sunset Editorial / USC Cinema](https://archive.org/details/SSE_Library_DESTRUCTION) (также [METAL](https://archive.org/details/SSE_Library_METAL), [ICE](https://archive.org/details/SSE_Library_ICE), [ROCKS](https://archive.org/details/SSE_Library_ROCKS), [Impacts](https://archive.org/details/Red_Library_Impacts), [Crashes](https://archive.org/details/Red_Library_Crashes)), [The Designer’s Choice](https://archive.org/details/designers-choice-complete) автора Nicholas A. Judy и [набора graphite412](https://archive.org/details/Djt002-Graphite412FoleyAndProductionTools), всё по лицензии [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Записи нарезаны и обработаны, список с исходными файлами — в [SOUNDS-LICENSE.txt](Bokovoy/SOUNDS-LICENSE.txt).
 - Шрифты меню — [Russo One](https://fonts.google.com/specimen/Russo+One) автора Jovanny Lemonad и [Dela Gothic One](https://github.com/syakuzen/DelaGothic) авторов The Dela Gothic Project, [SIL OFL 1.1](https://openfontlicense.org). Тексты лицензий — в [FONTS-LICENSE.txt](Bokovoy/FONTS-LICENSE.txt).
 - Кузова, салоны и колёса четырёх машин, все по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Модели разделены на панели и доработаны для игры, список изменений — в [CARS-LICENSE.txt](Bokovoy/CARS-LICENSE.txt).
   - Mark II — [«Toyota Mark II Jzx100»](https://sketchfab.com/3d-models/toyota-mark-ii-jzx100-383483429d0e43378b7e049804b08fc4) автора own.guest
