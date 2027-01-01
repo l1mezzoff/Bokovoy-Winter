@@ -729,8 +729,13 @@ let firmCount=0;
 const firm=(o,kind,top)=>Object.assign(o,{kind,top,id:++firmCount});
 // Столбики, знаки и прочее, что ломается от удара. Как добавить новый вид, написано в начале fragile.js.
 const fragile20=fragile.world({
- number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,mound:(x,z)=>heaps22.top(x,z),seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null)
+ number:o=>firm(o,o.kind||'post',o.top),stand:stand23,park:o=>village.walls.push(o),take:unfirm,near:solidsNear,height:village.surface,mound:(x,z)=>heaps22.top(x,z),seen:seen20,moved:o=>far.redraw(o.pieces.length?o.pieces.map(q=>q.mesh.geometry):null),busy:busy27,may:id=>may27(id)
 });
+// Стоит ли на месте твёрдого o игрок или его машина. Запас — полметра.
+function busy27(o){
+ if(walking&&Math.hypot(walk.x-o.x,walk.z-o.z)<(o.r||Math.hypot(o.hw,o.hl))+.5)return true;
+ const b=carImpact.bodies[carDamage().i],A={x:state.x,z:state.z,yaw:state.yaw,off:b.off,hw:b.hw+.5,hl:b.hl+.5};return !!(o.r?carImpact.boxRound(A,o):carImpact.boxBox(A,o))
+}
 // Убирает твёрдое отовсюду, где его ищут машина, пешеход и карта. Возвращает функцию, которая ставит его обратно.
 function unfirm(o){
  const back=[];
@@ -5464,6 +5469,8 @@ function seen20(x,z,top=0){
  ball.center.set(x,1,z);ball.radius=4;
  // Высокое видно и поверх кадра с его подножием, а свет фонаря — насколько пускает туман.
  if(top>5){ball.center.y=top/2;ball.radius=top*.8}
+ // С друзьями ответ до хозяина комнаты идёт доли секунды, а камера за это время повернётся: смотрим градусов на двадцать шире.
+ if(links.size)ball.radius+=.35*cam.position.distanceTo(ball.center);
  return near(cam.position,top>5?330:treeEnd.value.y)&&viewFrustum.intersectsSphere(ball)
 }
 // Мир, каким его видит расчёт аварии.
@@ -5654,7 +5661,9 @@ chain+=dt*V*carImpact.slideWorth(angle)*straight;grace=1.35;
 let peer=null,links=new Set(),guests=new Map(),host=false,room='',sendAt=0,netStatus='',connecting=0;
 function info(s){netStatus=s;gameMenu.net()}
 function drop(id){let p=guests.get(id);if(p){disposeCar(p.auto);guests.delete(id)}}
-function leave(){let old=peer;peer=null;room='';connecting=0;links.clear();if(old)old.destroy();for(let key of [...guests.keys()])drop(key);mail26.clear();film26=carShare.camera();look26=0;info('')}
+function leave(){let old=peer;peer=null;room='';connecting=0;links.clear();if(old)old.destroy();for(let key of [...guests.keys()])drop(key);mail26.clear();film26=carShare.camera();look26=0;
+// Сбитое остаётся лежать и вернётся по своим часам. В следующей комнате, если она моя, о нём надо рассказать заново.
+for(const id of fragile20.down.keys())fragile20.news.add(id);info('')}
 // n — номер пакета у хозяина машины, age — сколько мс назад она там была.
 function receive(id,n,age,data){
 if(typeof id!='string'||id.length>64||!Number.isInteger(n)||n<0||n>1e9||!Number.isFinite(age)||age<0||age>3000||!Array.isArray(data)||data.length!==21||!data.every(Number.isFinite))return;
@@ -5679,6 +5688,8 @@ c.on('open',()=>{if(peer!==owner||links.size>=7){c.close();return}links.add(c);c
 // Пакет: версия, часы отправителя, эхо для замера задержки, строки машин [кто, номер, возраст, данные].
 c.on('data',msg=>{if(peer!==owner||!Array.isArray(msg))return;
 if(msg[0]!==NET43){if(!c.old){c.old=true;const s=msg[0]>NET43?'У друга игра новее. Обнови свою, чтобы кататься вместе':'У друга старая версия игры. Ему нужно обновить свою';info(s);notice(s)}return}
+// Первое, что услышал гость: комната настоящая, теперь у него мир хозяина.
+if(!host&&!c.met){c.met=true;fragile20.enter()}
 if(msg.length===7){letter26(c,msg);return}
 if(msg.length!==5||!msg.slice(0,4).every(Number.isFinite)||!Array.isArray(msg[4])||msg[4].length>8)return;
 const [,t,echo,wait,rows]=msg,late=c.lag.read(performance.now(),t,echo,wait);
@@ -5693,7 +5704,7 @@ p.on('connection',c=>{if(host)link(c,p);else c.close()});
 p.on('error',e=>{if(peer!==p)return;let s=e.type==='peer-unavailable'?'Комната не найдена. Проверь код и попробуй снова.':'Связь недоступна · '+e.type;if(connecting)failed(s);else info(s)})}
 // Вход не удался: закрываем попытку, чтобы в меню снова появилось поле с кодом.
 function failed(s){let code=host?'':room;leave();info(s);if($('code'))$('code').value=code}
-const NET43=50;let sent43=0;
+const NET43=51;let sent43=0;
 // ---------- Письма: повреждения и аварии друзей ----------
 // Ходят отдельно от езды и только когда что-то изменилось, см. share.js. Письмо: [версия, часы отправителя, вид, чьё, номер,
 // возраст, данные]. Гость пишет хозяину, хозяин пересылает остальным. '' — своё письмо. Новый вид письма — строка в KINDS в share.js,
@@ -5702,7 +5713,10 @@ const mail26=carShare.mail(id=>!id||guests.has(id));let film26=carShare.camera()
 const live26=()=>active&&!walking&&jobs10.hidden&&!editing13&&!notebook&&!shop;
 function letter26(c,[,t,kind,who,n,age,data]){
  const now=performance.now(),id=host?c.peer:who;if(!Number.isFinite(t)||!Number.isFinite(age)||age<0||age>LONG26)return;
- if(!mail26.take(kind,id,n,data,now-age-c.lag.read(now,t,-1,0)))return;
+ const at=now-age-c.lag.read(now,t,-1,0);
+ if(kind==='fell'){if(fragile20.reads(data)&&(host||id==='host'&&mail26.take(kind,id,n,data,at)))fell27(c,data,at,now);return}
+ if(!mail26.take(kind,id,n,data,at))return;
+ if(kind==='clear'){c.clear=new Set(mail26.get(kind,id).data);return}
  mail26.told(c.told,kind,id);const p=guests.get(id);if(p)read26(id,p)
 }
 // Письмо могло прийти раньше самой машины или говорить о той, на которую друг ещё не пересел: тогда оно ждёт.
@@ -5721,8 +5735,40 @@ function blows26(p,{hits,events}){
  for(const h of hits)if(!(near&&h.kind==='car')){const [x,y,z]=h.p;crashSound.hit(h,[p.x+x*c+z*s,y+(p.auto.root.position.y||0),p.z+z*c-x*s])}
  for(const e of events)torn07(p.auto,e)
 }
+// ---------- Сбитое одинаково у всех ----------
+// Что с предметом, решает хозяин комнаты: как именно — в разделе «Комната друзей» в fragile.js. Здесь только связь с письмами.
+// Хозяин удар гостя не пересылает: он ставит его себе и рассылает от своего имени. Поэтому сбитое переживает выход того, кто сбил.
+// Вышел хозяин — комнаты больше нет, у каждого остаётся то, что было, и дальше его мир живёт сам по себе.
+function fell27(c,data,at,now){
+ const change=host?fragile20.strike(data,at,now):fragile20.heed(data,at,now);
+ // Опоздавшему повторяем, как есть на самом деле.
+ if(!change){if(host)mail26.again(c.told,'fell',data[0]);return}
+ const {item:o,rec:r,was}=change;
+ // Свою машину расчёт удара больше не везёт этот предмет: с ним уже решено иначе.
+ moves.load.tow=moves.load.tow.filter(q=>q.id!==data[0]);
+ // Сбито только что и рядом: слышно удар, а с машины под снегом слетает облако. Узнанное при входе молчит.
+ if(!r||was&&r.turn===undefined||now-at>1000||Math.hypot(o.x-cam.position.x,o.z-cam.position.z)>150)return;
+ crashSound.hit({broke:r.v,speed:0},[r.x??o.x,1,r.z??o.z],o.kind);if(r.snow&&!r.snow[0])puff25(r,{yaw:0,side:Math.cos(r.dir)*r.v,v:-Math.sin(r.dir)*r.v})
+}
+let idle27=null;
+function falls27(now){
+ if(!host&&![...links].some(c=>c.met))return;
+ for(const id of fragile20.news){const {data,at=now}=fragile20.letter(id);if(data.length>1||mail26.get('fell','',id))mail26.post('fell','',data,at)}
+ fragile20.news.clear();
+ if(!host&&fragile20.idle!==idle27)mail26.post('clear','',idle27=fragile20.idle,now)
+}
+// Можно ли вернуть сбитое, которого отсюда не видно. Один — сразу. Гость ждёт хозяина, а хозяин — чтобы его около секунды не видел
+// никто: кто где и куда смотрит, знает только он сам. Кто замолчал, мог уехать куда угодно: ждём его, пока он не выйдет из комнаты.
+function may27(id){
+ let alone=true;
+ for(const c of links)if(c.open&&!c.old){
+  if(!host)return 0;const p=guests.get(c.peer);if(!p)continue;
+  alone=false;if(!c.clear?.has(id)||performance.now()-p.last>1500)return 0
+ }
+ return alone?1:6
+}
 function letters26(now){
- if(!links.size)return;
+ if(!links.size)return;falls27(now);
  // Про какую машину речь — та же, что в пакете езды. Вместо грузовика друзья видят свою машину игрока.
  if((project||saltRun)&&now>look26){const i=saltRun?3:save.index;look26=now+(mail26.post('car','',{i,hurt:carCrash.pack(saltRun?saltRun.damage:damageOf(i))},now)?250:100)}
  const film=film26(moves.run,live26(),now);if(film!==undefined)mail26.post('run','',film,now);
