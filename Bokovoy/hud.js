@@ -29,8 +29,8 @@ function sign(){
  }
  return [p.z<-176?'Лесное кольцо':'Берёзовка',(walking?'Пешком':car)+' · '+hourText12]
 }
-// ---------- Машине не выбраться самой: лежит или застряла. Во время погони R не работает, поэтому подсказки нет ----------
-const help=()=>walking||!jobs10.hidden||saltRun?.active?'':moves.stage==='lying'?moves.pose.up<.5?'Машина лежит':'Застряла':stuck03&&!moves.run?'Застряла':'';
+// ---------- Машине не выбраться самой: лежит, застряла или осталась без колеса. Во время погони R не работает, поэтому подсказки нет ----------
+const help=()=>walking||!jobs10.hidden||saltRun?.active?'':moves.stage==='lying'?moves.pose.up<.5?'Машина лежит':'Застряла':moves.run?'':!truckMode&&carDamage().lost.some(k=>carCrash.CORNERS.includes(k)&&!carDamage().spare.includes(k))?'Оторвало колесо':stuck03?'Застряла':'';
 // ---------- Две–четыре клавиши, которые нужны прямо сейчас. Полный список в «Настройках» ----------
 function hints(){
  if(!jobs10.hidden)return [];

@@ -138,7 +138,8 @@ function step(s,p,u,ground,dt){
   gas*=clamp(.85*muR*R/(Math.abs(g)*full)+(to-now)*.5,0,1)
  }
  if(p.top)gas*=clamp(p.top-V,0,1);
- if(p.cap)gas*=clamp(p.cap-V,0,1);
+ // Побитая машина у своего предела на прямой не тянет. В заносе газ остаётся: без него зад перестаёт скользить и машина выпрямляется.
+ if(p.cap)gas*=mix(clamp(p.cap-V,0,1),1,clamp((Math.abs(beta)-.05)/.07,0,1));
  if(back)gas*=clamp(10-V,0,1);
  if(!u.motor)gas=0;
  if(rpm>p.limit)q.cut=true;else if(rpm<p.limit-140)q.cut=false;
@@ -174,7 +175,10 @@ function step(s,p,u,ground,dt){
  const [xf,yf]=tyre(fx,fy,s.wF,muF),[xr,yr]=tyre(s.v,yR,s.wR,muR);
  const FX=xf*cos+yf*sin+xr,Fy=yf*cos-xf*sin;
  const v0=s.v,side0=s.side;
- s.v+=dt*FX/m;s.side+=dt*(Fy+yr)/m;s.spin+=dt*((b*yr-a*Fy)/p.I+ground.yaw*clamp(V/4,0,1));
+ s.v+=dt*FX/m;s.side+=dt*(Fy+yr)/m;
+ // Быстрее предела не разгоняет и занос.
+ if(p.cap){const V1=Math.hypot(s.v,s.side),most=Math.max(V,p.cap);if(V1>most){s.v*=most/V1;s.side*=most/V1}}
+ s.spin+=dt*((b*yr-a*Fy)/p.I+ground.yaw*clamp(V/4,0,1));
  // Снег и воздух тормозят вдоль движения и не могут толкнуть назад.
  const now=Math.hypot(s.v,s.side),dirt=1+.08*p.low,loss=dt*(.13+(ground.f.drag+ground.r.drag)*.5*dirt+.42*now*now/m),left=now>loss?1-loss/now:0;
  s.v*=left;s.side*=left;if(!left)s.spin*=.8;

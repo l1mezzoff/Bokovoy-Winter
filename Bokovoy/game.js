@@ -905,21 +905,22 @@ function driftDepth(x,z){
  const h=clamp((a-.08)*.53,0,1);
  return .097+.012*Math.sin(x*1.72+z*.43)+.009*Math.cos(z*2.7-x*.81)+.126*h*h*(3-2*h)
 }
-function packSnow(x,z,load,time=performance.now(),rub=0){
+// plow — вместо колеса голая ступица: борозда узкая, а валы по краям выше.
+function packSnow(x,z,load,time=performance.now(),rub=0,plow=false){
  const end=Math.ceil(time+snowRush+snowLife13);
- let X=x*snowStep-.5,Z=z*snowStep-.5;
+ let X=x*snowStep-.5,Z=z*snowStep-.5;const wide=plow?.11:.184,far=wide+.091,rise=plow?255:166;
  for(let v=Math.floor(Z)-3;v<=Math.ceil(Z)+3;v++)for(let u=Math.floor(X)-3;u<=Math.ceil(X)+3;u++){
-  let r=Math.sqrt((X-u)**2+(Z-v)**2)/snowStep;if(r>.275)continue;
+  let r=Math.sqrt((X-u)**2+(Z-v)**2)/snowStep;if(r>far)continue;
   const tile=tileAt(u,v,true),idx=((v&63)*64+(u&63))*2;
-  let p=tile[idx],bank=tile[idx+1];if(r>=.184&&p>=30)continue;
+  let p=tile[idx],bank=tile[idx+1];if(r>=wide&&p>=30)continue;
   tile.until[idx>>1]=end;tile.next=Math.min(tile.next,end);snowDirty.add((u>>6)*65536+(v>>6));
-  if(r<.184){
-   const f=Math.min(1,(.184-r)*12);
+  if(r<wide){
+   const f=Math.min(1,(wide-r)*12);
    tile[idx]=Math.max(Math.round(255*f),p);
    tile[idx+1]=Math.round(bank*(1-f));
    // Случайное округление: малое трение тоже копится.
    if(rub)tile.shine[idx>>1]=Math.min(255,tile.shine[idx>>1]+rub*f+Math.random())
-  }else if(p<30)tile[idx+1]=Math.max(bank,Math.round(166*Math.max(0,1-Math.abs(r-.217)*14)))
+  }else if(p<30)tile[idx+1]=Math.max(bank,Math.round(rise*Math.max(0,1-Math.abs(r-wide-.033)*14)))
  }
 }
 // Насколько пятно контакта скользит по снегу, м/с: колесо буксует, заблокировано или едет боком.
@@ -944,7 +945,7 @@ function pressSnow(time){
   for(let w of truckMode?tires10:auto.wheels){
    if(w.air)continue;
    const p=w.mount.position;
-   packSnow(mix(last.x,x,t)+c*p.x+s*p.z,mix(last.z,z,t)+c*p.z-s*p.x,load,time,rub[w.a<0?0:1])
+   packSnow(mix(last.x,x,t)+c*p.x+s*p.z,mix(last.z,z,t)+c*p.z-s*p.x,load,time,rub[w.a<0?0:1],w.hub)
   }
  }
  last={x,z,yaw}
@@ -2819,7 +2820,7 @@ let auto=car(save.index,cfg()),state={x:0,z:0,yaw:0,v:0,side:0,spin:0,steer:0},v
 let walk=V(),heading=0,pitch=0,look=0,drag=false,jobActive=false;
 const spawn=(town=false)=>{Object.assign(state,{x:town?0:-300,z:town?0:-400,yaw:0,v:0,side:0,spin:0,steer:0});walking=false;chain=0;look=0;view=0;held={};last=null;snowRoll=snowPitch=snowH=hillRoll=hillPitch=0;calm03();document.exitPointerLock?.()};
 function rebuild(){if(night44)finish44(night44,false);let old=auto;auto=car(save.index,cfg());disposeCar(old);if(project)installKit();arrange05();persist()}
-function disposeCar(obj){dents.release(obj);obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
+function disposeCar(obj){dents.release(obj);carWheels.release(obj);obj.root.removeFromParent();obj.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.isMesh&&!m.geometry.userData.iris&&![unit,disk,cyl,cone].includes(m.geometry))m.geometry.dispose();if(m.material&&![...mats.values(),cream,red,lamps,amber,plastic].includes(m.material)){if(m.material.map&&m.material.map!==glowTex&&!m.material.map.isRenderTargetTexture&&!m.material.map.userData.keep)m.material.map.dispose();m.material.dispose();mats.delete(m.material)}})}
 function notice(s){$('notice').textContent=s;msgTime=3.4}
 function display(o,x,z,yaw,steer,roll,brake,dt){
  if(o.wingMode!==undefined)mcAero(o,dt);
@@ -3142,8 +3143,9 @@ function nearest(){
   if(free03(q.x,q.z,yaw)){best=d;p={x:q.x,z:q.z,yaw};break}
   q=projectRoad(q.x-Math.sin(q.yaw)*way,q.z-Math.cos(q.yaw)*way,true)
  }
- // Повреждения остаются. Что меняется в машине при возврате (докатка) — в конец этой функции: машина уже на дороге.
-last=null;snowH=snowRoll=snowPitch=hillRoll=hillPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0}
+ // Повреждения остаются. На месте оторванных колёс — докатки: столько их и вернёт функция.
+ const spares=truckMode?0:carCrash.fitSpares(carDamage()).length;
+last=null;snowH=snowRoll=snowPitch=hillRoll=hillPitch=0;Object.assign(a,p,{v:0,side:0,spin:0});calm03();walking=false;chain=0;return spares}
 let manual=false,chosen=0,motor=false,wipe=false,shiftRelease=0,wiper=0;
 function selectGear(n){
  if(n<0&&state.v>1||n>0&&state.v<-1)return notice('Сначала остановись');
@@ -5171,17 +5173,19 @@ function coast(dt,a){
  rpm=a.ride.rpm=mix(rpm,motor?rideCar().idle:0,1-Math.exp(-dt*3));a.ride.ax=a.ride.ay=0;
  snowH=mix(snowH,isShopPoint(a.x,a.z)?0:world03.wheelH(a.x,a.z),1-Math.exp(-dt*5)) // за ней идёт камера
 }
-// Числа модели для текущей машины. Пересчитываются, когда меняется машина, тюнинг или регулировка.
+// Числа модели для текущей машины. Пересчитываются, когда меняется машина, тюнинг, регулировка или повреждения.
+// limp — что с ней сделали аварии, см. carCrash.limp(). Грузовик повреждения пока не замедляют.
 let rideNow={};
 function rideCar(){
- const c=cfg(),key=[truckMode,save.index,c.turbo,c.gear,c.grip,c.lower,c.studs].join();
- return rideNow.key===key?rideNow:rideNow={...carPhysics.car(save.index,c,hp(save.index,c),truckMode),key}
+ const c=cfg(),d=carDamage(),key=[truckMode,save.index,c.turbo,c.gear,c.grip,c.lower,c.studs,...Object.values(d.zones),d.lost.length,d.spare.length].join();
+ if(rideNow.key===key)return rideNow;
+ const p=carPhysics.car(save.index,c,hp(save.index,c),truckMode),limp=truckMode?null:carCrash.limp(d);return rideNow={...limp?carCrash.weaken(p,limp):p,limp,key}
 }
 // Руль, газ, шины и снег. Меняет v, side, spin, yaw и возвращает поворот за шаг. Сама модель — в drive.js.
 function carForces(dt,a,street){
  const on=(k,n)=>+!!(held[k]||held[n]),left=on('KeyA','ArrowLeft'),right=on('KeyD','ArrowRight');
  shiftRelease=Math.max(0,shiftRelease-dt);
- const turn=carPhysics.step(a,rideCar(),{gas:on('KeyW','ArrowUp'),brake:on('KeyS','ArrowDown'),hand:+!!held.Space,steer:left-right,straight:!!(held.KeyY||left&&right),clutch:manual&&!!held.ShiftLeft,shift:shiftRelease>0,manual,gear:chosen,motor,help:truckMode?1:gameMenu.help},snowForces(a,dt,street),dt);
+ const p=rideCar(),ground=snowForces(a,dt,street),turn=carPhysics.step(a,p,{gas:on('KeyW','ArrowUp'),brake:on('KeyS','ArrowDown'),hand:+!!held.Space,steer:left-right,straight:!!(held.KeyY||left&&right),clutch:manual&&!!held.ShiftLeft,shift:shiftRelease>0,manual,gear:chosen,motor,help:truckMode?1:gameMenu.help},p.limp?carCrash.drag(ground,p.limp,Math.hypot(a.v,a.side)):ground,dt);
  gear=a.ride.gear;rpm=a.ride.rpm;return turn
 }
 // Сдвигает машину и обрабатывает удар. Возвращает true, если машина ударилась.
@@ -5201,7 +5205,7 @@ function moveCar(dt,a,d){
 }
 // Единое место, где деталь сорвало с крепления, она отлетела, разбилось стекло или фара. Что лежит в e — у tear() в crash.js.
 // Сюда подключаются обломки и звук. auto — чья деталь, из car().
-function torn07(auto,e){carParts.torn(auto,e)}
+function torn07(auto,e){(e.part.startsWith('wheel')?carWheels:carParts).torn(auto,e)}
 // Единое место, где авария начинается и кончается, в том числе по R и в гараже. Сюда подключаются сцена, звук и камера.
 // Состояния — moves.stage: '' едет сама, 'loose' подбросило, 'crash' авария, 'lying' лежит и ждёт R. was — что было до этого.
 // run — запись аварии. run.flip — на какой секунде машина ложится на бок, −1 — не ложится. Что будет дальше, известно заранее:
@@ -5257,6 +5261,9 @@ const corner=w=>(w.a<0?0:2)+(w.mount.position.x>0?1:0);
 const level03=new T.Quaternion(),turn03=new T.Quaternion(),UP03=new T.Vector3(0,1,0);
 function pose03(tilt){
  const {root,body,wheels}=auto,{pose:p,sway:s}=moves,shade=root.userData.shade,sit=auto.sit??={body:body.position.y,wheels:wheels.map(w=>w.mount.position.y),shade:shade?.position.y};
+ // Без колеса машина лежит углом на ступице. В записи это уже есть в позе. Собранный мотор стоит отдельно от кузова.
+ const low=truckMode||moves.run?null:carCrash.stance(carDamage());
+ if(projectKit?.parent===root){const y=projectKit.userData.y10??=projectKit.position.y;projectKit.position.y=y+(low?low.y:0);projectKit.rotation.set(low?low.pitch:0,0,low?low.roll:0)}
  if(moves.run){
   root.quaternion.set(...p.q);root.position.set(p.x,p.y,p.z);body.rotation.set(0,0,0);body.position.y=sit.body;
   // air — колесо в воздухе, следа под ним нет.
@@ -5274,8 +5281,8 @@ function pose03(tilt){
  const out=active&&!walking||!isShopPoint(state.x,state.z),stand=(project||truckMode)&&out;
  // На куче кренится вся машина с колёсами, на мелких буграх — только кузов.
  if(stand){root.position.y=snowH;root.rotation.x=snowPitch;root.rotation.z=hillRoll}
- body.rotation.set(s.p*tilt,0,s.r*tilt+(stand?snowRoll-hillRoll:0));body.position.y=sit.body+s.y*tilt;
- wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0);w.air=false});
+ body.rotation.set(s.p*tilt+(low?low.pitch:0),0,s.r*tilt+(stand?snowRoll-hillRoll:0)+(low?low.roll:0));body.position.y=sit.body+s.y*tilt+(low?low.y:0);
+ wheels.forEach((w,i)=>{w.mount.position.y=sit.wheels[i]+(tilt?s.z[corner(w)]:0)-(low?low.off[corner(w)]:0);w.air=false});
  if(shade){shade.position.set(0,sit.shade,0);shade.rotation.set(-pi/2,0,0)}
 }
 // Сборка шейдеров в фоне для того, чего ещё не видно: на экран, в зеркала и, если cabin, в салон. ready — материал можно рисовать без остановки кадра.
@@ -5290,9 +5297,21 @@ const shaders03={
 const ground07=(x,z)=>isShopPoint(x,z)?.02:terrain46(x,z);
 // Повреждения на кузове: машина игрока и та, что стоит в гараже.
 function dents03(dt,now){
- if(!truckMode){const c=carDamage(),{kit,wing}=cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null)}
- const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked)}
- dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07)
+ if(!truckMode){const c=carDamage(),{kit,wing}=cfg();c.none=[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];auto.lamps=carCrash.lamps(c);dents.show(auto,c,moves,project&&projectKit?.parent===auto.root?projectKit:null);
+  carWheels.show(auto,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
+ const parked=stationary05&&parked05.children.includes(stationary05.root)&&damages.get(save.cars[other05()]);if(parked?.hits.length){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
+ dents.frame(dt,now,!active||walking||Math.abs(state.v)<2,shaders03);debris.frame(dt,ground07);carWheels.frame(dt,shaders03);ailing10()
+}
+// О поломке, которая меняет езду, игрок узнаёт один раз, когда руль снова у него. О прежних, из сохранения, — молчим.
+const known10=new WeakMap();
+function ailing10(){
+ if(truckMode||!active||walking||moves.run)return;
+ const c=carDamage(),{steam}=rideCar().limp,bent=carCrash.CORNERS.some(k=>c.zones[k]>(k[5]==='F'?0:1)&&!carCrash.bare(c,k)),was=known10.get(c),out=[];
+ known10.set(c,{steam,bent});if(!was)return;
+ const side=rideCar().bent;
+ if(steam&&!was.steam)out.push(carCrash.motorOf(c.i)[2]>0?'Повреждён мотор':'Пробит радиатор');
+ if(bent&&!was.bent)out.push((out.length?'п':'П')+'огнута подвеска'+(Math.abs(side)>.004?' · Тянет '+(side>0?'влево':'вправо'):''));
+ if(out.length)notice(out.join(', '))
 }
 // Камера в салоне закреплена в машине и в ударе и на куче наклоняется вместе с ней.
 const hill22=new T.Quaternion(),lean22=new T.Euler();
@@ -5451,7 +5470,7 @@ if(walking&&inBay()){
  if(e.code==='KeyF'&&project&&Math.hypot(walk.x-state.x,walk.z-state.z)<3.8){walking=false;motor=false;manual=true;chosen=0;carPhysics.reset(state);document.exitPointerLock?.();notice('I — ключ  ·  1 — первая  ·  C — салон'+(auto.iris?'  ·  Z — педали S13':''));return}
 }
 if(carry!==-1&&['KeyB','KeyR','KeyF','KeyH'].includes(e.code)){carry=-1;refreshBay()}
-if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');nearest();notice('Возврат на дорогу')}
+if(e.code==='KeyR'){if(saltRun?.active)return notice('Во время погони возврат недоступен');const spares=nearest();notice('Возврат на дорогу'+(spares?spares>1?' · Стоят докатки, до 60 км/ч':' · Стоит докатка, до 60 км/ч':''))}
 if(e.code==='KeyB'){spawn(state.z<-176);notice(state.z<-176?'Лесное кольцо  ·  Справа торговец 720S  ·  F выйти':'Берёзовка • Гаражи')}
 if(e.code==='KeyH'){if(inBay())pause('tune');else enterGarage()}
 if(e.code==='KeyC')view=(view+1)%4;
@@ -6190,7 +6209,7 @@ auto.hood.rotation.x=mix(auto.hood.rotation.x,opened?1.12:0,1-Math.exp(-dt*9));i
 const center11=walking?walk:a;
 air.aim(center11.x,center11.z,cam);far.shade(center11.x,center11.z,boughMap);ren.shadowMap.enabled=!economy;
 beacon.visible=active&&jobActive&&(truckMode||!indoors10()&&Math.hypot(walk.x-spots[job][0],walk.z-spots[job][1])>10);beacon.position.set(spots[job][0],9,spots[job][1]);
-gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1;if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll))hold03(hill22.setFromEuler(lean22.set(hillPitch,a.yaw,hillRoll,'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(dt);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
+gameSound.frame(dt,now);networking(now,dt);friends22(dt);camera(dt,now/1000);const ride=active&&!walking&&view===1,low=ride&&!truckMode&&!moves.run&&carCrash.stance(carDamage());if(ride&&moves.run)hold03();else if(ride&&(hillPitch||hillRoll||low))hold03(hill22.setFromEuler(lean22.set(hillPitch+(low?low.pitch:0),a.yaw,hillRoll+(low?low.roll:0),'YXZ')));else cam.position.y+=active&&walking?terrain46(walk.x,walk.z):snowH;village.frame(dt,now);fragile20.frame(now);loose21.frame(dt);if(now-lastUI>80){ui(now);lastUI=now}if(active)gameHud.dial(now);cam.updateMatrixWorld();garageFrame(now/1000);desk.visible=bayRoom.visible&&active;markDesk();installOrder05(dt,now/1000);const cockpit=active&&!walking&&view===1;
 irisTick(dt);applyAmbient();auto.root.visible=(!cockpit||!!auto.iris)&&(!active||project);
 doorTick10(dt);
 const shopInside=indoors10();
