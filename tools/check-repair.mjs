@@ -141,7 +141,7 @@ async function saves(log){
   for(const i of READY){
    await game.run((i,a,b)=>{if(!save.garage06.includes(i))save.garage06.push(i);changeBay05(i,true);const c=carDamage();carCrash.hit(c,a);carCrash.hit(c,b)},i,...BLOWS(i));await game.wait(1.2);const was=await game.run(memory);await game.reload();await game.run(swap,{limit:90});const look=await game.run(seen),now=await game.run(memory);
    ok(NAMES[i]+': после перезапуска вмятины и потерянные детали те же',same(was,now)&&now.hits.length===2&&now.lost.length>2&&look.bent>.15&&!look.debris,now.lost.join(' ')+', вмятина '+Math.round(look.bent*100)+' см');
-   await game.run((i,own)=>{carCrash.mend(damageOf(i));changeBay05(0,true);save.garage06=own;persist()},i,rich.garage)
+   await game.run((i,own)=>{carCrash.mend(damageOf(i));changeBay05(0,true);save.garage06=own;persist()},i,rich.garage);await game.wait(1.2)
   }
   // Испорченное поле у каждой машины своё.
   const spoiled=JSON.parse(await game.run(()=>localStorage.bok3));spoiled.cars.forEach((c,i)=>c.damage=['мусор',{v:1},{v:1,zones:[9,9],hits:[[1]],lost:3},[],{v:99},-1,{v:1,zones:Array(10).fill(0),hits:[[1,1,1,0,0,1,'NaN',1,1,1,1,'tree']],lost:[],spare:[]}][i%7]);
