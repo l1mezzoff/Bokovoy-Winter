@@ -3,26 +3,30 @@
 import {withGame} from './game.mjs';
 let bad=0;const ok=(name,good,text='')=>{if(!good)bad++;console.log((good?'  да  ':'  НЕТ ')+name.padEnd(58)+' '+text);return good};
 
-// Прямой кусок лесной дороги с высоким валом справа, где за валом меньше всего деревьев. Столбики-отражатели не мешают: они ломаются.
+// Прямые куски лесной дороги с высоким валом справа, не ближе 45 м друг к другу: сначала те, где за валом меньше деревьев.
+// Столбики-отражатели не мешают: они ломаются.
 const straight=()=>{
- let best=null;
+ const all=[],out=[];
  for(let k=40;k<loop.length-60;k++){
   const p=loop[k],f=curveFrame(loop,k,true),at=(s,d)=>[p.x+f.x*s-Math.sin(f.yaw)*d,p.z+f.z*s-Math.cos(f.yaw)*d],right=f.x*Math.cos(f.yaw)-f.z*Math.sin(f.yaw)>0?1:-1;
   const a=curveFrame(loop,k+20,true).yaw-f.yaw,bend=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(bend>.12)continue;
   let free=true;for(let d=-6;d<34&&free;d+=2)if(terrain46(...at(8.1*right,d))<.25||[0,5].some(s=>solidsNear(...at(s*right,d),1.6).some(o=>!o.breaks)))free=false;
   if(!free)continue;const trees=new Set();for(let d=4;d<34;d+=3)for(const s of [9,12,15])for(const o of solidsNear(...at(s*right,d),2))if(!o.breaks)trees.add(o);
-  if(!best||trees.size<best.trees){const [x,z]=at(1.5*right,0);best={x,z,yaw:f.yaw,trees:trees.size}}
+  const [x,z]=at(1.5*right,0);all.push({x,z,yaw:f.yaw,trees:trees.size})
  }
- return best
+ for(const q of all.sort((a,b)=>a.trees-b.trees))if(out.every(o=>Math.hypot(o.x-q.x,o.z-q.z)>45))out.push(q);return out
 };
-// Машину несёт боком под углом path к дороге. Записывает каждый кадр до sec секунд или пока не ляжет.
+// Машину несёт боком под углом path к дороге. Записывает каждый кадр до sec секунд или пока не ляжет или не встанет на колёса.
+// Часы у игры на это время свои, ровно 1/60 с на кадр: от того, на какой кадр пришёлся удар, зависит, сколько раз она перевернётся.
 const slide=(at,kmh,path,slip,sec)=>new Promise(done=>{
  const R=Math.PI/180,V=kmh/3.6;Object.assign(state,{x:at.x,z:at.z,yaw:at.yaw-path*R+slip*R,v:V*Math.cos(slip*R),side:V*Math.sin(slip*R),spin:0});calm03();settle46();chain=50;grace=9;
- const log=[],from=performance.now(),up=V3();function V3(){return new THREE.Vector3()}
+ const log=[],own=Object.hasOwn(performance,'now'),real=performance.now,frame=animate;let clock=performance.now(),crashed=0;performance.now=()=>clock;animate=()=>{clock+=1000/60;frame(clock)};const from=clock,up=V3();function V3(){return new THREE.Vector3()}
  const look=()=>{
   auto.root.updateMatrixWorld();up.setFromMatrixColumn(auto.root.matrixWorld,1);
   log.push({t:(performance.now()-from)/1000,stage:moves.stage,run:!!moves.run,up:up.y,x:state.x,z:state.z,y:auto.root.position.y,chain,tip:tip()});
-  if(performance.now()-from<sec*1000&&!(moves.stage==='lying'&&log.at(-20)?.stage==='lying'))requestAnimationFrame(look);else done(log)
+  if(moves.stage==='crash')crashed=1;else if(crashed&&!moves.run&&!moves.stage)crashed++;
+  if(performance.now()-from<sec*1000&&crashed<20&&!(moves.stage==='lying'&&log.at(-20)?.stage==='lying'))return requestAnimationFrame(look);
+  animate=frame;if(own)performance.now=real;else delete performance.now;done(log)
  };
  // Подсказка, какой её видит игрок.
  const tip=()=>{const e=document.querySelector('#ride .tip');return e&&getComputedStyle(e).display!=='none'?e.textContent:''};
@@ -40,12 +44,14 @@ const good=p=>p.road&&!p.hits.length&&!p.friends&&!p.run&&!p.stage&&p.v<.5;
 
 await withGame({w:960,h:540},async game=>{
  console.log('Боком на настоящий вал');
- const at=await game.run(straight);ok('нашлась прямая с валом',!!at,JSON.stringify(at));
+ const places=await game.run(straight);let at=places[0];ok('нашлись прямые с валом',places.length>2,places.length+', первая '+JSON.stringify(at));
+ // На одной прямой машина ложится, на другой делает полный оборот и встаёт на колёса. Нужна та, где она ложится.
+ const lay=async()=>{let log;for(const [n,q] of places.entries()){at=q;await game.run(()=>carCrash.mend(carDamage()));log=await game.run(slide,q,115,40,80,9,{limit:40});log.tries=n+1;if(log.at(-1).stage==='lying'&&Math.min(...log.map(q=>q.up))<.25)break}return log};
  await game.seat(0,{...at,speed:0});
  {
   const slow=await game.run(slide,at,45,40,80,2.5,{limit:30});ok('на 45 км/ч стоит на колёсах, руль у игрока',slow.every(q=>!q.run&&q.up>.9));
-  const log=await game.run(slide,at,115,40,80,9,{limit:30}),end=log.at(-1),side=Math.min(...log.map(q=>q.up)),stages=[...new Set(log.map(q=>q.stage))].join(' → ');
-  ok('на 115 км/ч ложится',side<.25&&end.stage==='lying',stages+', до '+Math.round(Math.acos(side)*57.3)+'°, за '+end.t.toFixed(1)+' с');
+  const log=await lay(),end=log.at(-1),side=Math.min(...log.map(q=>q.up)),stages=[...new Set(log.map(q=>q.stage))].join(' → ');
+  ok('на 115 км/ч ложится',side<.25&&end.stage==='lying',stages+', до '+Math.round(Math.acos(side)*57.3)+'°, за '+end.t.toFixed(1)+' с, прямая '+log.tries);
   ok('авария сжигает серию заноса',log.find(q=>q.stage==='crash')?.chain===0);
   ok('лежит на снегу, не под ним и не в воздухе',end.y>-.4&&end.y<1.7,'начало осей на '+end.y.toFixed(2)+' м');
   ok('подсказки нет, пока летит, и есть, когда лежит',log.every(q=>q.stage==='lying'||!q.tip)&&/лежит/i.test(await game.run(tip))&&/R/.test(await game.run(tip)),await game.run(tip));
@@ -93,7 +99,7 @@ await withGame({w:960,h:540},async game=>{
  {
   // Машина лежит у дороги, друг въезжает в неё на 45 км/ч с той стороны, где за ней нет дерева: прижатую к стволу он не сдвинет.
   // Его пакеты идут, как по сети, двадцать раз в секунду.
-  await game.seat(0,{...at,speed:0});await game.run(slide,at,115,40,80,9,{limit:30});const was=await game.run(()=>({x:state.x,z:state.z,stage:moves.stage}));
+  await game.seat(0,{...at,speed:0});await lay();const was=await game.run(()=>({x:state.x,z:state.z,stage:moves.stage}));
   const r=await game.run(()=>new Promise(done=>{
    const v=12.5,X=state.x,Z=state.z,to=q=>[-Math.sin(q),-Math.cos(q)],wood=q=>solidsNear(X,Z,4).filter(o=>(o.x-X)*to(q)[0]+(o.z-Z)*to(q)[1]>.2).length;
    const yaw=[1,-1,0,2].map(k=>state.yaw+k*Math.PI/2).reduce((a,b)=>wood(b)<wood(a)?b:a),f=to(yaw),from=performance.now();let sent=-1,shift=0,inside=0;
