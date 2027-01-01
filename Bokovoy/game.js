@@ -15,7 +15,7 @@ function mcMaterials(c){
  return ms
 }
 function mcAdd(parent,names,ms,pack=mclarenPack,detail=null){
- if(pack===mclarenPack&&names.includes('Монокок'))mcFrunk(parent,ms);
+ if(pack===mclarenPack&&names.includes('Монокок')){const g=group(parent);g.userData.detail='trunk';mcFrunk(g,ms)}
  const key=(pack===mclarenPack?'720S:':'MC20:')+names.join('|')+(detail===null?'':'/'+detail);
  if(!mcCache.has(key)){
   const byMaterial=new Map();
@@ -43,7 +43,8 @@ function mcAdd(parent,names,ms,pack=mclarenPack,detail=null){
   }
   mcCache.set(key,batches)
  }
- for(const [g,m] of mcCache.get(key))parent.add(new T.Mesh(g,ms[m]))
+ // Имя — отделка: по нему dents.js находит материал.
+ for(const [g,m] of mcCache.get(key)){const o=new T.Mesh(g,ms[m]);o.name=m;parent.add(o)}
 }
 const mcCorners=[[-1,-1],[-1,1],[1,-1],[1,1]];
 function mcCorner(a,s){
@@ -76,9 +77,11 @@ function mcFrunk(parent,ms){
  const base=ring(-1.973,-1.482,.196,0,.446);
  skin(ms.leather,edge,ring(-2.054,-1.44,.17,.098),base);
  skin(ms.trim,base,base.map(()=>[0,.446,-1.72]));
+ // Петли капота стоят на капсуле.
+ const hinges=group(parent);hinges.userData.detail='hinges';
  for(const side of [-1,1]){
-  box(parent,ms.steel,side*.405,.739,-1.37,.057,.024,.094);
-  box(parent,ms.dark,side*.405,.752,-1.37,.032,.012,.065)
+  box(hinges,ms.steel,side*.405,.739,-1.37,.057,.024,.094);
+  box(hinges,ms.dark,side*.405,.752,-1.37,.032,.012,.065)
  }
  box(parent,ms.dark,0,.503,-2.16,.128,.021,.059);
  box(parent,ms.satin,0,.515,-2.16,.055,.009,.023)
@@ -88,9 +91,9 @@ function mcCar(c,bare){
  const ms=mcMaterials(c),jacks=[];
  if(bare){root.removeFromParent();return {root,body,panels:[],paint:ms.paint,rimcol:ms.rim,driver,wheels}}
  mcAdd(body,mcShell.filter(k=>![mcWing,mcSteer,'Капот',mcLid].includes(k)),ms);
- const wheelSide=group(body);wheelSide.scale.x=c.right?-1:1;mcAdd(wheelSide,[mcSteer],ms);
+ const wheelSide=group(body);wheelSide.userData.detail='cabin';wheelSide.scale.x=c.right?-1:1;mcAdd(wheelSide,[mcSteer],ms);
  function hinge(name,y,z){const axis=group(body,0,y,z);mcAdd(group(axis,0,-y,-z),[name],ms);return axis}
- const wing=hinge(mcWing,.883,1.859),hood=hinge('Капот',.77,-1.33),lid=hinge(mcLid,1.142,.389);
+ const wing=hinge(mcWing,.883,1.859),hood=hinge('Капот',.77,-1.33),lid=hinge(mcLid,1.142,.389);wing.userData.rest=wing.position.clone();
  for(let s of [-1,1])jacks.push(tube(body,ms.steel,s*.54,.86,1.99,.016,.06,disk));
  const rounded=(p,c,...dims)=>shape(p,new T.SphereGeometry(1,14,10),c,...dims);
  rounded(driver,0x263244,0,.74,-.08,.184,.21,.115);rounded(driver,0xb98c73,0,.972,-.086,.092,.116,.094);
@@ -3286,6 +3289,7 @@ function control(cmd){
  if(!active||walking)return;
  if(cmd==='KeyI')turnKey()
  if(cmd==='KeyT'&&save.index===mcID&&!truckMode&&project){
+  const broken=wing17(carDamage());if(broken){notice(broken+'   ·   Сначала ремонт');return}
   auto.wingMode=auto.wingMode?0:1;notice(auto.wingMode?'Антикрыло поднято':'Антикрыло опущено')
  }
  if(cmd==='KeyM'){manual=!manual;chosen=manual?gear:0;notice(manual?'МКПП   ·   Q / E   или   1–5, 0, 6':'Автоматическая коробка')}
@@ -3699,7 +3703,7 @@ function gauge45(c){
  }
  print('720S',198,168,60,accent);print(cfg().studs?'STUDDED':'ROAD',204,236,36);
  print(live?Math.round(Math.hypot(state.v,state.side)*3.6):'–',504,183,148);print('KM/H',508,270,24,'#b1bdcb');
- print(motor?gearName():'N',797,170,89);print(auto.wingMode?'AERO  ↑':'AERO  ↓',798,240,34,accent);
+ print(motor?gearName():'N',797,170,89);print('AERO  '+(wing17(carDamage())?'–':auto.wingMode?'↑':'↓'),798,240,34,accent);
  print(cranking?'STARTING':motor?Math.round(rpm)+'  RPM':'I   /   IGNITION',510,316,26,accent);
  c.restore();faceTex.needsUpdate=true
 }
@@ -5568,13 +5572,15 @@ function repair11(dt){
   if(!r&&active&&walking&&inBay()&&jobs10.hidden&&!jobActive&&!night44&&!inHand05&&carry<0&&i!==null&&done05(i)&&!atDesk11()&&beside11(parked05.position)&&!beside11(state)&&carCrash.repair(damageOf(i)))$('hint').textContent='Tab   ·   Выбрать '+carName05(i)+' для ремонта'
  }
 }
-// Чего на машине не стоит: имена деталей для расчёта.
-const lacks11=({kit,wing})=>[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];
+// Чего на машине не стоит: имена деталей для расчёта. i — номер модели: у McLaren и Maserati антикрыло и пороги — часть кузова, они есть всегда.
+const whole11=i=>i===mcID||i===mc20ID,lacks11=({kit,wing},i)=>whole11(i)?[]:[...wing?[]:['spoiler'],...kit?[]:['sillL','sillR']];
+// Что с подвижным антикрылом: '' — цело, иначе почему оно не поднимется.
+const wing17=c=>c.lost.includes('spoiler')?'Антикрыло оторвало':carCrash.parts(c).loose.spoiler?'Антикрыло сломано':'';
 // Что стоит на машине i. Чего нет, то не потеряется и не повиснет; что поставили только что, то новое и целое.
 const worn11=new WeakMap();
 function wear11(i){
- const c=damageOf(i),{kit,wing}=save.cars[i],now={spoiler:+wing,sillL:+kit,sillR:+kit},was=worn11.get(c);worn11.set(c,now);
- if(was)for(const k in now)if(now[k]&&now[k]!==was[k])carCrash.refit(c,k);c.none=lacks11(save.cars[i]);return c
+ const c=damageOf(i),{kit,wing}=save.cars[i],own=whole11(i),now={spoiler:own||+wing,sillL:own||+kit,sillR:own||+kit},was=worn11.get(c);worn11.set(c,now);
+ if(was)for(const k in now)if(now[k]&&now[k]!==was[k])carCrash.refit(c,k);c.none=lacks11(save.cars[i],i);return c
 }
 // Как машина движется прямо сейчас: moves.run не пуст, пока удар ведёт её сам.
 let moves=carCrash.motion();
@@ -5635,7 +5641,7 @@ function bodies07(){
 // FAR26 — дальше этого вмятин друга не разглядеть, м.
 const FAR26=180;
 function dents03(dt,now){
- {const o=mine73(),c=big73()?truckDamage:saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&projectKit?.parent===o.root?projectKit:null);
+ {const o=mine73(),c=big73()?truckDamage:saltRun?saltRun.damage:wear11(save.index);if(saltRun)c.none=lacks11(saltSpec);o.lamps=carCrash.lamps(c);dents.show(o,c,moves,project&&(projectKit?.parent===o.root||projectKit?.parent===o.body)?projectKit:null);
   carWheels.show(o,c,{motor:motor&&active&&!walking,v:state.v,side:state.side,yaw:state.yaw,dt:active&&jobs10.hidden?dt:0})}
  // В «Тихом рейсе» save временно чужой, и номера машин в нём не те: своя в гараже стоит, как стояла.
  const parked=night44?.stage!==2&&stationary05&&parked05.children.includes(stationary05.root)&&wear11(other05());if(parked&&(parked.hits.length||parked.lost.length)){stationary05.lamps=carCrash.lamps(parked);dents.show(stationary05,parked);carWheels.show(stationary05,parked);carWheels.stand(stationary05,parked)}
@@ -5700,7 +5706,7 @@ let p=guests.get(id),key=data.slice(4,10).concat(data.slice(12,16)).join(','),no
 if(p&&(n===p.n||n<p.n&&now-p.last<2000))return;
 if(!p&&guests.size>=7)return;
 if(!p||key!==p.key&&now-p.built>450){
-const {ride,c,hurt}=p&&p.i===i?p:{ride:carImpact.track(i),c:carCrash.car(i)};ride.lead??=carShare.reel();drop(id);p={i,ride,c,hurt,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p);c.none=lacks11({wing,kit})}
+const {ride,c,hurt}=p&&p.i===i?p:{ride:carImpact.track(i),c:carCrash.car(i)};ride.lead??=carShare.reel();drop(id);p={i,ride,c,hurt,auto:car(i,{color,rim,lower,wing,kit,right:!!right,rimPaint:rimRGB<0?'':'#'+rimRGB.toString(16).padStart(6,'0'),headColor:headRGB,under:underglow>=0,neon:Math.max(0,underglow)}),x,z,yaw,key,built:now};guests.set(id,p);c.none=lacks11({wing,kit},i)}
 p.ride.put({x,z,yaw,v,side,spin},now-age,live===1,now);
 if(p.auto.jacks)p.auto.wingMode=aero;
 p.auto.headlights=!!lights;Object.assign(p,{n,at:now-age,data,steer,drift,last:now});read26(id,p);return true

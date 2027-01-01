@@ -102,7 +102,7 @@ const THINGS={
  tree20:[['wood',0,.85],['crack',-2,.45,7000,.01],['crack',-5,.36,6000,.15],['snow',-8,.7,1900,.5]]
 };
 // Голос детали по её имени без стороны.
-const VOICE={bumper:'bumper',beam:'beam',sill:'bumper',hood:'hood',lid:'hood',wing:'wing',door:'door',screen:'shield',lamp:'lamp',tail:'lamp',glass:'glass',wheel:'wheel',plate:'plate',mirror:'mirror'};
+const VOICE={bumper:'bumper',beam:'beam',sill:'bumper',hood:'hood',lid:'hood',wing:'wing',door:'door',screen:'shield',lamp:'lamp',tail:'lamp',glass:'glass',wheel:'wheel',plate:'plate',mirror:'mirror',carbon:'carbon'};
 const voiceOf=name=>VOICE[name.replace(/(F|R)?[LRFB]$/,'')]||'small';
 // Скрежет: сколько каждой из четырёх петель и где срез, Гц. На дороге снег накатан, в стороне глубокий, в куче металла не слышно.
 const RUB={snow:[1,0,.16,.2,2600],ground:[.55,0,.75,.45,5200],wall:[0,.95,.5,.5,9500],heap:[1,0,0,0,1900]};
@@ -253,6 +253,8 @@ function rig(ctx,out){
   if(k==='bumper'){play('plast',L,{...o,rate:rnd(.58,.46)});play('snap',L-7,{...o,rate:rnd(.6,.48)});play('graze',L-14,{...o,at:.05,rate:.8,fade:.3})}
   // Железный бампер: пустая балка гудит и скребёт, пластик не трещит
   else if(k==='beam'){play('bang',L-1,{...o,rate:rnd(1.3,1.12)});play('ring',L-10,{...o,at:.008,rate:rnd(1.3,1.1),lp:road?5200:2600,fade:road?.7:.3});play('graze',L-11,{...o,at:.05,rate:rnd(1.2,1),fade:.35})}
+  // Углепластик не гнётся и не гудит: сухой треск и мелкие осколки
+  else if(k==='carbon'){play('crack',L-3,{...o,rate:rnd(1.5,1.25),fade:.16});play('snap',L-4,{...o,rate:rnd(.95,.75)});play('plast',L-7,{...o,at:.02,rate:rnd(.8,.66),fade:.2})}
   else if(k==='hood'){play('dent',L,{...o,rate:rnd(.84,.72)});play('bang',L-5,{...o,rate:rnd(1.05,.9)});play('debris',L-12,{...o,at:.1,rate:.8,fade:.35})}
   else if(k==='wing'){play('dent',L-1,{...o,rate:rnd(1.3,1.14)});play('tap',L-6,{...o,at:.03,rate:.9})}
   else if(k==='door'){play('dent',L,{...o,rate:rnd(.7,.6)});play('bang',L-3,{...o,rate:.75})}
