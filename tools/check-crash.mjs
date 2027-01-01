@@ -514,6 +514,24 @@ console.log('\nГрузовик: что мнётся');
  ok('в легковую на 60 км/ч: у него царапины, едет дальше',t.hits.length>0&&t.hits.every(h=>h.step<2)&&Math.max(...Object.values(t.c.zones))<2&&t.v>45&&Math.max(...Object.values(l.c.zones))===4,'осталось '+t.v.toFixed(0)+' км/ч, ступень '+Math.max(...t.hits.map(h=>h.step))+', у легковой '+Math.max(...l.hits.map(h=>h.step)));
  ok('колёс не теряет, как ни бей',(()=>{for(const x of [-1,1])for(const z of [-2.49,1.72,2.84])for(const o of [{dir:[-x,0,0],p:[x*1.28,.5,z]},{dir:[0,0,1],p:[x,.5,nose]},{kind:'ground',over:true,dir:[-x,0,0],p:[x*1.2,.5,z]}]){const c=hurt([130,o],[130,o],[130,o]);if(c.lost.some(k=>C.CORNERS.includes(k)))return false}return true})())
 }
+console.log('\nГрузовик: детали, фары и цена');
+{
+ const T=I.TRUCK,{hl,off}=I.bodies[T],nose=off-hl,tail=off+hl,hurt=(...l)=>{const c=C.car(T);c.seen=[];for(const [kmh,o] of l)c.seen.push(...C.hit(c,{kind:'tree',r:.17,panel:-1,p:[0,.5,nose],dir:[0,0,1],speed:kmh/3.6,...o}).events);return c},has=(c,k)=>c.lost.includes(k),off1=(c,k)=>has(c,k)||!!C.parts(c).loose[k];
+ const wall={kind:'wall',r:.9,p:[0,1.25,nose]},left={p:[-.95,.5,nose],kind:'post',r:.2},back={...wall,p:[0,1.25,tail],dir:[0,0,-1]},side={kind:'snow',over:true,r:.5,p:[-1.28,2.3,-3.2],dir:[1,0,0]};
+ const soft=hurt([18,wall]),front=hurt([60,wall]),corner=hurt([50,left]),rear=hurt([45,back]),fell=hurt([30,side]);
+ ok('от лёгкого толчка ничего не отваливается',!soft.lost.length&&!Object.keys(C.parts(soft).loose).length);
+ ok('60 км/ч в стену: бампер сорван, фары разбиты, лобовое треснуло',off1(front,'bumperF')&&has(front,'lampL')&&has(front,'lampR')&&C.parts(front).cracks.length>0,front.lost.join(' ')+' · болтаются '+Object.keys(C.parts(front).loose).join(' '));
+ ok('  последняя фара ещё светит',[C.lamps(front).L,C.lamps(front).R].sort().join()==='0,0.3');
+ ok('углом в столб: бьётся фара с этой стороны, вторая цела',has(corner,'lampL')&&!has(corner,'lampR')&&C.lamps(corner).L===0&&C.lamps(corner).R===1);
+ ok('задом в стену: фонари разбиты, кабина цела',has(rear,'tailL')&&has(rear,'tailR')&&!has(rear,'lampL')&&!C.parts(rear).cracks.length,rear.lost.join(' '));
+ ok('упал на левый бок: левого зеркала нет, правое на месте',has(fell,'mirrorL')&&!off1(fell,'mirrorR'),fell.lost.join(' '));
+ const lain=[24,30].map(v=>slide(T,{kmh:v,path:90,slip:90,x:5,height:()=>0,solids:[{x:9,z:0,hw:.3,hl:40,top:.3,kind:'wall',id:4}],sec:4}).c);
+ ok('лёг на правый бок на дороге — правое зеркало под ним отломано',lain.every(c=>has(c,'mirrorR')&&!off1(c,'mirrorL')),lain.map(c=>c.lost.join(' ')).join(', '));
+ ok('каждая потеря — одно событие',[front,corner,rear,fell].every(c=>c.lost.every(k=>c.seen.filter(e=>(e.part===k||e.with?.includes(k)&&e.part!==k)&&e.what!=='loose').length===1)));
+ // Готовая оценка для дальнобоя: сколько стоят повреждения, не дороже 1 500 ₽.
+ const price=c=>C.repair(c,1e6)?.price??0,l=[hurt(),soft,corner,front,hurt([90,wall],[60,left],[60,back],[40,side],[60,{...side,p:[1.28,2.3,-3],dir:[-1,0,0]}])].map(price);
+ ok('оценка повреждений растёт с ударом и не больше 1500 ₽',l[0]===0&&l.every((v,i)=>!i||v>l[i-1])&&l.at(-1)===1500,l.join(', ')+' ₽')
+}
 console.log('\nНа ровной дороге');
 {
  let run=0,lean=0,n=0;

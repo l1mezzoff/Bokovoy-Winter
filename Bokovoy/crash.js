@@ -364,6 +364,7 @@ function forget(c){
 // сдвиг, что виден на кузове. Сдвиги копятся по списку ударов: набралось give — деталь сорвало с одного крепления и она
 // болтается, набралось в last раз больше — отлетела. jolt — скорость удара, м/с, при которой её отрывает одним рывком.
 //   ties  крепления; деталь повисает на том, что дальше от удара. tear — слабее этой ступени не отлетит
+//   out — на сколько она торчит вбок из кузова, м: машина, которая упала на этот бок, сомнёт её землёй на столько
 //   with  что уходит вместе с ней, m — масса, кг, fly — как отбрасывает: [навстречу удару, в сторону, вверх, доля скорости машины]
 // glass — стёкла и фары: разбиваются, когда металл вокруг них сдвинуло на give. screen — лобовое: трескается, но держится.
 // Имена с L — левая сторона, правая строится такой же. Левая сторона — минус по x.
@@ -394,6 +395,20 @@ const PARTS=[{
  }),
  screen:{at:[[0,.96,-.93],[-.4,.965,-.87],[.4,.965,-.87],[-.73,.98,-.7],[.73,.98,-.7],[-.62,1.17,-.45],[.62,1.17,-.45],[-.5,1.29,-.25],[.5,1.29,-.25],[0,1.3,-.22]],give:.02}
 }];
+// Грузовик. Его повреждения живут до конца рейса, поэтому ремонта у него нет, а repair() — готовая оценка для вычета из награды.
+PARTS[impact.TRUCK]={
+ parts:sides({
+  bumperF:{at:[[0,.57,-3.75],[-.85,.57,-3.74],[.85,.57,-3.74]],ties:[[-.9,.6,-3.52],[.9,.6,-3.52]],give:.13,last:2.9,jolt:17,m:38,fly:[.1,.05,.03,.45]},
+  bumperR:{at:[[0,.55,3.9],[-.95,.55,3.88],[.95,.55,3.88]],ties:[[-.9,.6,3.7],[.9,.6,3.7]],give:.13,last:2.9,jolt:17,m:26,fly:[.1,.05,.03,.45]},
+  grille:{at:[[0,1.27,-3.74],[-.6,1.27,-3.74],[.6,1.27,-3.74]],ties:[[-.7,1.5,-3.7],[.7,1.5,-3.7]],give:.13,last:2.2,jolt:17,m:5,fly:[.1,.08,.1,.35]},
+  mirrorL:{at:[[-1.5,2.21,-3.39],[-1.3,2.44,-3.38]],ties:[[-1.2,2.44,-3.38]],give:.05,last:3,jolt:12,out:.25,m:4,fly:[.05,.09,.07,.7]}
+ }),
+ glass:sides({
+  glassL:{at:[[-1.22,2.2,-2.5],[-1.22,1.85,-1.95],[-1.22,1.85,-3.1],[-1.22,2.55,-2.5]],give:.1},
+  lampL:{at:[[-.98,1.19,-3.73],[-.84,1.19,-3.73],[-1.13,1.19,-3.73]],give:.045},tailL:{at:[[-.92,.78,3.87],[-.7,.78,3.87],[-1.14,.78,3.87]],give:.045}
+ }),
+ screen:{at:[[0,1.76,-3.72],[-.6,1.76,-3.72],[.6,1.76,-3.72],[-1.1,1.78,-3.7],[1.1,1.78,-3.7],[-1.1,2.64,-3.7],[1.1,2.64,-3.7],[0,2.66,-3.72]],give:.06},most:1500
+};
 const BARE={parts:{},glass:{},screen:null},dataOf=i=>PARTS[i]||BARE;
 // Сколько накопилось у каждой детали по списку ударов. Считается один раз на удар, сама машина помнит только c.past, см. forget().
 const strains=new WeakMap();
@@ -407,6 +422,7 @@ function strain(c){
   if(h.depth)for(const k in s.at){
    const o=D.parts[k]||D.glass[k]||D.screen;let pull=0,from=null;n++;
    s.at[k].forEach((q,j)=>{const [x,y,z]=q;carry(c.i,h,q,o.at[j][1]);const d=hyp(q[0]-x,q[1]-y,q[2]-z);if(d>pull){pull=d;from=o.at[j]}});if(known)continue;
+   if(o.out&&soil(h)&&h.dir[0]*o.at[0][0]<-.7&&h.p[1]>o.at[0][1]){pull=Math.max(pull,o.out);from=o.at[0]}
    const was=s.load[k]||0;if(!(pull>.002||o.jolt&&was>=1))continue;
    s.load[k]=was+(pull/o.give+(o.jolt?(h.speed/o.jolt)**2:0))*(.93+.14*hash(h.seed*1.7+n));
    if(k==='screen'&&s.load[k]>=1&&pull>o.give/2)crack(s.cracks,o,from,pull,h.seed);
@@ -510,15 +526,15 @@ function refit(c,k){
  if(c.hits.length){freeze(c);for(const o of [c.past,strain(c)])o.load[k]=0}c.lost=c.lost.filter(q=>q!==k);return true
 }
 // Сколько стоит ремонт и сколько держать E: {price, pay, time} — цена, ₽; сколько возьмут, если на счету cash; секунды. null — чинить нечего.
-// Складывается из ступеней зон, потерянных и болтающихся деталей, стёкол и колёс. Не хватает денег — ремонт бесплатный.
+// most в данных машины — её предел, если он не общий. Складывается из ступеней зон, потерянных и болтающихся деталей, стёкол и колёс. Не хватает денег — ремонт бесплатный.
 const PRICE={body:[0,100,200,350,550],wheel:[0,50,100,200,200],gone:300,loose:30,part:40,kg:8,glass:80,screen:150,least:100,most:3000},TIME=[3,6];
 function repair(c,cash){
- const {parts:P,glass}=dataOf(c.i),{loose,cracks}=parts(c);if(!c.hits.length&&!c.lost.length&&!Object.values(c.zones).some(v=>v))return null;
+ const {parts:P,glass,most=PRICE.most}=dataOf(c.i),{loose,cracks}=parts(c);if(!c.hits.length&&!c.lost.length&&!Object.values(c.zones).some(v=>v))return null;
  let sum=Object.keys(loose).length*PRICE.loose+(cracks.length?PRICE.screen:0);
  for(const k in c.zones)sum+=CORNERS.includes(k)?c.lost.includes(k)?PRICE.gone:PRICE.wheel[c.zones[k]]:PRICE.body[c.zones[k]];
  for(const k of c.lost)sum+=P[k]?PRICE.part+PRICE.kg*P[k].m:glass[k]?PRICE.glass:0;
- const price=clamp(Math.round(sum/50)*50,PRICE.least,PRICE.most);
- return{price,pay:cash>=price?price:0,time:TIME[0]+(TIME[1]-TIME[0])*price/PRICE.most}
+ const price=clamp(Math.round(sum/50)*50,PRICE.least,most);
+ return{price,pay:cash>=price?price:0,time:TIME[0]+(TIME[1]-TIME[0])*price/most}
 }
 
 // ---------- Сохранение ----------
