@@ -2,6 +2,7 @@
 // carCrash.parts(c), carCrash.lamps(c) и c.lost. Здесь это только показано, поэтому тот же список ударов выглядит так же.
 //   carParts.torn(auto,e)   событие из h.events: сетка отлетевшей детали станет обломком в debris.js, стекло осыплется крошкой
 //   carParts.cabin(auto,c)  трещины лобового из салона, каждый кадр, пока смотрим из-за руля
+//   carParts.behind(auto,on)  то же для машины с настоящим салоном (Silvia): on — смотрим из-за руля, каждый кадр
 // Остальное зовёт dents.js: на каждую машину экрана у него своя Rig, она режет его сетки на детали и двигает их. Ремонт — Rig.mend().
 'use strict';
 const carParts=(()=>{
@@ -169,6 +170,37 @@ CARS[4]={
   wire:[['black',.012,[[-.5,.32,-1.8],[-.3,.3,-1.9],[.1,.29,-1.92],[.5,.32,-1.8]]]],
   wires:[['black',.008,[[.5,.58,-1.72],[.56,.5,-1.84],[.64,.47,-1.88],[.7,.55,-1.78]]],['red',.0045,[[.52,.57,-1.73],[.6,.47,-1.9],[.68,.52,-1.84]]],['yellow',.0045,[[.5,.56,-1.74],[.55,.44,-1.94],[.63,.43,-1.94]]]]}
 };
+// Silvia: борт — одна деталь, дверь и крылья остаются на ней. Только углы бамперов ниже черты уходят с бамперами. Отделка названа в silvia.js.
+// eye — салон у неё настоящий, и трещины лобового видны из-за руля на самом стекле: середину обзора они обходят, см. behind().
+CARS[2]={
+ eye:true,
+ piece(p,k,x,y,z){
+  const S=x<0?'L':'R';
+  if(k==='kitF')return'bumperF';if(k==='kitR'||k==='fins')return'bumperR';if(k==='wing')return'spoiler';if(k.startsWith('plate'))return k.slice(0,6);if(k.startsWith('view'))return'mirror'+S;
+  switch(p){
+   case 15:return'bumperF';case 14:return'bumperR';
+   case 3:case 4:return z<-1.5&&y<.5+(k==='paint'?0:.003)?'bumperF':z>1.6&&y<.544+(k==='paint'?0:.003)?'bumperR':'';
+   case 1:return k==='paint'?'':Math.abs(x)<.226&&z<-2.05?'grille':k==='lens'?'lens'+S:k==='bowl'||k==='Hyper silver'||k==='turnback'?'bowl'+S:'lamp'+S;
+   case 2:return k==='lamp'||k==='Cherry lens'||k==='Brake prism'||k==='Vented iron'?'tail'+S:'';
+   case 13:return'lid';case 16:return'hood';
+   case 9:case 10:return k==='glass'?(z<.58?'glassF':'glassR')+(p===9?'L':'R'):'';
+   case 8:return k==='glass'?'glassB':'';case 11:return'mirrorL';case 12:return'mirrorR'}
+  return''
+ },
+ hang:{
+  bumperF:{to:[0,-1,-.35],turn:[.05,.13]},bumperR:{to:[0,-1,.35],turn:[.05,.14]},hood:{to:[0,1,0],turn:[.045,.16]},lid:{to:[0,1,0],turn:[.12,.55]},
+  spoiler:{to:[0,1,.4],turn:[.06,.16]},grille:{to:[0,-.7,-1],turn:[.1,.3]},plateF:{to:[0,-1,0],turn:[.35,1.1]},plateR:{to:[0,-1,0],turn:[.35,1.1]},mirror:{to:[.15,-1,0],turn:[.35,1]}},
+ guts:{
+  box:[['steel',[0,.56,-1.92],[1.05,.04,.05]],['steel',[0,.25,-1.93],[1.1,.05,.07]],['rad',[0,.4,-2],[.66,.29,.018]],['black',[0,.4,-1.87],[.7,.3,.05]],
+   ['steel',[0,.42,2.02],[1.3,.32,.02]],['raw',[0,.42,2.12],[1.2,.09,.045]],['black',[0,.345,1.74],[1.2,.02,.6]],['black',[0,.17,-1.22],[.96,.02,.76]],['steel',[0,.57,1.44],[1.15,.5,.02]]],
+  both:[['steel',[.48,.4,-1.97],[.08,.1,.18]],['steel',[.48,.38,-1.45],[.08,.12,.9]],['steel',[.4,.42,-1.93],[.05,.3,.04]],['steel',[.56,.55,-1.34],[.018,.24,.86]],
+   ['black',[.5,.55,-1.9],[.3,.1,.08]],['steel',[.6,.64,-1.3],[.05,.03,.76],-.1],['black',[.68,.35,-1.67],[.32,.34,.02]],
+   ['steel',[.5,.4,2.06],[.08,.09,.14]],['steel',[.66,.52,1.8],[.016,.36,.5]],['black',[.56,.64,2.02],[.4,.18,.03]]],
+  motor:[['steel',[0,.42,-1.34],[.44,.34,.66]],['black',[.03,.62,-1.34],[.28,.06,.6]],['raw',[-.26,.5,-1.34],[.1,.14,.48]],['black',[-.42,.52,-1],[.28,.18,.2]],['black',[.44,.55,-1],[.2,.17,.22]]],
+  bar:{y:.41,at:-2.1,bow:.2,half:.6},
+  wire:[['black',.022,[[-.3,.55,-1.82],[-.32,.62,-1.7],[-.2,.65,-1.55],[-.1,.62,-1.45]]]],
+  wires:[['black',.008,[[.46,.57,-1.86],[.5,.5,-1.95],[.58,.46,-1.93],[.64,.52,-1.86]]],['red',.0045,[[.48,.56,-1.87],[.54,.48,-1.97],[.61,.5,-1.9]]],['yellow',.0045,[[.45,.55,-1.88],[.48,.45,-1.98],[.56,.42,-1.95]]]]}
+};
 // McLaren 720S. Номера панелей — в dents.js. Крылья сходятся на середине носа, деталь — только их бока. Под панелями — балки и радиаторы у капсулы,
 // сзади мотор с выхлопом. Дверь держится за стойку у лобового и откидывается вверх.
 CARS[5]={
@@ -231,14 +263,15 @@ vec2 webs(vec2 p){vec2 w=vec2(0.);for(int i=0;i<3;i++)w=max(w,web(p,crackAt[i]))
 // Плоскость лобового: x — вдоль, y — вверх по стеклу от нижнего края, метры. Место стекла берётся из данных расчёта.
 const pane=i=>{const at=carCrash.PARTS[i].screen.at,lo=at.reduce((a,b)=>b[1]<a[1]?b:a),hi=at.reduce((a,b)=>b[1]>a[1]?b:a),dy=hi[1]-lo[1];return{y:lo[1],k:Math.hypot(dy,hi[2]-lo[2])/dy,h:Math.hypot(dy,hi[2]-lo[2])}};
 const fill=(list,i,cracks)=>{const q=pane(i);list.forEach((v,n)=>{const c=cracks[n];if(c)v.set(c.p[0],(c.p[1]-q.y)*q.k,c.r,c.haze);else v.set(0,0,0,0)})};
-function screenGlass(src,i,at){
- const m=src.clone(),q=pane(i),{GLSL}=dents.kit;m.onBeforeCompile=s=>{s.uniforms.crackAt={value:at};
+// eye — {value: [x, сила]}: место водителя, перед которым стекло чистое, только у машины с настоящим салоном.
+function screenGlass(src,i,at,eye){
+ const m=src.clone(),q=pane(i),{GLSL}=dents.kit;m.onBeforeCompile=s=>{s.uniforms.crackAt={value:at};if(eye)s.uniforms.eyeAt=eye;
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 rest;varying vec3 vRest;').replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=rest;');
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRest;float gC,gH;'+GLSL+WEB)
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRest;float gC,gH;'+(eye?'uniform vec2 eyeAt;':'')+GLSL+WEB)
   .replace('#include <color_fragment>',`#include <color_fragment>
-   {vec2 w=webs(vec2(vRest.x,(vRest.y-${q.y.toFixed(3)})*${q.k.toFixed(3)}));gC=w.x;gH=w.y;float t=max(gC*.85,gH*.75);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.86,.87),t);diffuseColor.a=mix(diffuseColor.a,.93,t);}`)
+   {vec2 w=webs(vec2(vRest.x,(vRest.y-${q.y.toFixed(3)})*${q.k.toFixed(3)}));${eye?`w*=1.-eyeAt.y*(1.-smoothstep(.82,1.45,length((vec2(vRest.x,(vRest.y-${q.y.toFixed(3)})*${q.k.toFixed(3)})-vec2(eyeAt.x*.9,${(q.h*.55).toFixed(3)}))/vec2(.40,.33))));`:''}gC=w.x;gH=w.y;float t=max(gC*.85,gH*.75);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.86,.87),t);diffuseColor.a=mix(diffuseColor.a,.93,t);}`)
   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,max(gC,gH));')};
- m.customProgramCacheKey=()=>'parts-screen'+q.y+q.k;return m
+ m.customProgramCacheKey=()=>'parts-screen'+q.y+q.k+(eye?'eye':'');return m
 }
 // Та же паутина из-за руля. У водителя середина обзора чистая: за стеклом видно дорогу, а трещины остаются по краям.
 let inner=null;const innerAt=[new T.Vector4(),new T.Vector4(),new T.Vector4()];
@@ -293,7 +326,7 @@ class Rig{
     for(const [id,l] of sets)sets.set(id,bufferOf(l,R.length/3));store.set(key,sets)
    }
    u.sets=sets;u.off=new Set();u.index=g.index;for(const id of sets.keys())if(id){if(!this.cut.has(id))this.cut.set(id,[]);this.cut.get(id).push(m)}
-   if(u.panel===7&&m.name==='glass'&&this.data.screen){m.material=own(screenGlass(m.material,L.c.i,this.crackAt));g.setAttribute('rest',b.common.rest??=new T.BufferAttribute(b.R,3));u.common.push('rest')}
+   if(u.panel===7&&m.name==='glass'&&this.data.screen){m.material=own(screenGlass(m.material,L.c.i,this.crackAt,view.eye?this.eye={value:new T.Vector2()}:null));g.setAttribute('rest',b.common.rest??=new T.BufferAttribute(b.R,3));u.common.push('rest')}
    yield
   }
   for(const [id,l] of this.cut)if(this.data.parts[id])yield* debris.seed(l.map(m=>({index:m.userData.sets.get(id),P:bonds.get(m.geometry.attributes.position)?.R||m.geometry.attributes.rest.array})));
@@ -435,7 +468,9 @@ class Rig{
  }
  release(){this.reset();for(const m of this.spare)if(m!==inner&&!debris.models().includes(m))m.removeFromParent();rigs.delete(this.L.auto)}
 }
+// Машина с настоящим салоном: on — сейчас на неё смотрят из-за руля.
+function behind(auto,on){const e=rigs.get(auto)?.eye;if(e)e.value.set(auto.seat.x,on?1:0)}
 // Детали успеют показать себя, только если копия машины уже на экране.
 function torn(auto,e){const r=rigs.get(auto);if(r?.guts)r.told.push(e)}
-return{Rig,torn,cabin,cars:CARS}
+return{Rig,torn,cabin,behind,cars:CARS}
 })();

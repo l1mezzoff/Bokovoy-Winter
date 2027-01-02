@@ -2371,14 +2371,14 @@ function irisCar(c,bare){
   let pivot=V(...(origins[kind]||[0,0,0]));
   if(kind.startsWith('p'))pivot.set(rows.find(r=>r[0]==='Pedal')[3][0],.46,-.58);
   const local=!['body','hood','wing','ml','mr','wipeR','wipeL'].includes(kind);
-  let g=group(local?cab:body,...pivot.toArray());if(kind.startsWith('p'))box(g,0x535761,0,-.074,-.021,.014,.15,.014).rotation.x=.28;joints[kind]=g;
+  let g=group(local?cab:body,...pivot.toArray());if(kind==='cab')g.userData.detail='cabin';if(kind==='wing'&&c.wing)g.userData.detail='wing';if(kind.startsWith('p'))box(g,0x535761,0,-.074,-.021,.014,.15,.014).rotation.x=.28;joints[kind]=g;
   irisAdd(g,kind,rows,ms,pivot);
   if(['ml','mr','mid'].includes(kind)){
    const s=kind==='ml'?-1:kind==='mr'?1:0,[x,y,z]=rows[0][3];
    const p=new T.Mesh(new T.PlaneGeometry(s?.134:.202,s?.054:.05),new T.MeshBasicMaterial({color:0xbacada}));
    p.position.set(x,y,z+(s?.007:.005));p.rotation.y=-s*.27;
    const uv=p.geometry.attributes.uv;for(let i=0;i<4;i++)uv.setX(i,1-uv.getX(i));
-   g.add(p);surfaces.push({p,s})
+   if(s)p.userData.detail=s<0?'viewL':'viewR';g.add(p);surfaces.push({p,s})
   }
  }
  if(c.rim){
@@ -2403,7 +2403,10 @@ function irisCar(c,bare){
  const glow=lit(0xffac45);let lamp=tube(lock,glow,0,.033,.014,.005,.006,disk);lamp.rotation.x=pi/2;
  const hit=new T.Mesh(new T.BoxGeometry(.091,.165,.14),new T.MeshBasicMaterial({visible:false}));hit.position.set(0,-.02,.067);lock.add(hit);
  const lights=c.lightsOn??true;
- return {root,body,wheels,tail:ms.tail,hood:joints.hood,bay:group(body),halos:[],driver,lens:ms.head,paint,rimcol,effects:groundLights(root,2.24,c),headlights:lights,lift:+lights,iris:true,kitLight,joints,cab,surfaces,key,tag,glow,hit,ms}
+ // Отделка мятой копии названа в silvia.js. alive — то, что двигается само: dents.js его не прячет, а только везёт за металлом.
+ const mats={...ms};for(const [k,m] of Object.entries(silviaShape.MATS))mats[k]=ms[m];
+ const alive=[lock,...kitLight.g.children];for(const k in joints)if(!['body','hood','wing','ml','mr','cab'].includes(k))alive.push(joints[k]);
+ return {root,body,wheels,tail:ms.tail,hood:joints.hood,bay:group(body),halos:[],driver,seat:V(c.right?.343:-.343,0,.15),mats,alive,lens:ms.head,paint,rimcol,effects:groundLights(root,2.24,c),headlights:lights,lift:+lights,iris:true,kitLight,joints,cab,surfaces,key,tag,glow,hit,ms}
 }
 
 // Porsche 911 Carrera 4S (991). Mesh by Karol Miklas, CC BY-SA 4.0. Metres, -Z forward, road at zero.
@@ -3509,7 +3512,9 @@ function irisPose(a,r,dt){
  const d=cfg().right?1:-1,foot=held.KeyZ,back=held.KeyX;
  let glance=clamp((Math.abs(look)-.63)/1.13,0,1);
  let x=(foot?.318:back?.015:mix(.343,.086,glance))*d,z=foot?-.243:back?.4:mix(.151,.14,glance);
- cam.position.set(a.x+Math.cos(r)*x+Math.sin(r)*z,(foot?.46:back?.977:1.04)+auto.body.position.y,a.z-Math.sin(r)*x+Math.cos(r)*z);
+ // Просевшая крыша теснит и взгляд: водитель пригибается под неё, но щиток и дорога ему видны.
+ const sunk=Math.min(.19,dents.duck(auto)?.low||0);
+ cam.position.set(a.x+Math.cos(r)*x+Math.sin(r)*z,(foot?.46:(back?.977:1.04)-sunk)+auto.body.position.y,a.z-Math.sin(r)*x+Math.cos(r)*z);
  cam.rotation.set(back?.03:foot?-.43:clamp(lookY-.454,-1.48,.91),r+(back?pi:foot?0:look+.098*d),0,'YXZ');
  cam.fov=foot?56:back?76:86
 }
@@ -6689,7 +6694,7 @@ if(saltRun){
  lamps10.forEach((h,i)=>{const k=lorry10.lamps?.[i?'R':'L']??1;h.visible=auto.lift>.5&&k>0;h.material.opacity=.6*k});
  for(let t of tires10){t.mount.rotation.y=t.a<0?a.steer*rideCar().lock:0;t.wheel.rotation.x-=(t.a<0?a.wF:a.wR)*dt/.5}
 }
-actor13(dt);air.lights();if(cockpit)irisMirrors(now);gameMenu.light();
+actor13(dt);air.lights();if(cockpit)irisMirrors(now);carParts.behind(auto,cockpit);gameMenu.light();
 post.render(scene,cam);if(cockpit&&!auto.iris)inside(now,dt);unveil11(dt);if(big73())dents.warm(lorry10);else if(!cockpit&&!truckMode)warmCabin();requestAnimationFrame(animate)}
 village.build();
 // Деревья до 20 см ломаются. Наряженные не ломаются никогда: гирлянды остались бы висеть. У молодых твёрдого раньше не было, номера

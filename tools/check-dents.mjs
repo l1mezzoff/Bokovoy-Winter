@@ -9,9 +9,11 @@ const data=(file,name)=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/'
 // Сетка McLaren лежит в самой игре, второй строкой.
 const data720=()=>vm.runInNewContext(fs.readFileSync(new URL('../Bokovoy/game.js',import.meta.url),'utf8').split('\n').find(l=>l.startsWith('const mclarenPack='))+';mclarenPack');
 // till — докуда от носа доходит вмятина от дерева на 55, если не до −0,6 м. sheets — сколько у кузова листов, roll — на каких скоростях боком на вал машина переворачивается, doors — середины дверей вдоль борта.
+// whole — листы, которые обязаны остаться одним куском без дыр: [имя, сколько у него краёв — наружный и арки колёс]. cabin — салон настоящий: из-за руля видна сама машина, а не отдельный капот.
 const CARS={
  0:{name:'Mark II',source:()=>sedan(0),sheets:14,doors:[-.3,.7],roll:[80,110,130],at:{nose:-2.25,tail:2.51,roof:1.33,side:-.89},kit:8},
  1:{name:'Chaser',source:()=>sedan(1),sheets:13,doors:[-.3,.7],roll:[80,110,140],at:{nose:-2.17,tail:2.49,roof:1.33,side:-.89},kit:8},
+ 2:{name:'Silvia S13',source:()=>need('../Bokovoy/silvia.js').pack(data('iris-data.js','irisPack')),sheets:9,doors:[-.1,.95],roll:[90,110,130],at:{nose:-2.23,tail:2.31,roof:1.2,side:-.84},kit:3,whole:[['3',1],['4',1]],cabin:true},
  3:{name:'ВАЗ-2107',source:()=>sedan(3),sheets:13,doors:[-.22,.68],roll:[80,95,110],at:{nose:-1.86,tail:2.26,roof:1.37,side:-.83},kit:8,till:-.21},
  4:{name:'Porsche 911',source:()=>{const p=data('porsche-data.js','porschePack');return{rows:p[0],bytes:bytes(p[2])}},sheets:11,doors:[-.3,.7],roll:[90,110,130],at:{nose:-2.2,tail:2.17,roof:1.24,side:-.9},kit:7},
  5:{name:'McLaren 720S',source:()=>D.packed(data720(),D.cars[5].panel),sheets:11,doors:[-.2,.9],roll:[130,145,160],at:{nose:-2.27,tail:2.26,roof:1.16,side:-.93},kit:0},
@@ -19,13 +21,20 @@ const CARS={
 },spoilt={},only=process.argv.slice(2).filter(a=>/^\d$/.test(a)).map(Number),picked=Object.keys(CARS).map(Number).filter(i=>!only.length||only.includes(i));
 if(!only.length)ok('проверены все легковые, которые мнутся',String(Object.keys(D.cars).filter(i=>i<I.TRUCK))===String(Object.keys(CARS)),Object.values(CARS).map(o=>o.name).join(', '));
 for(const i of picked){
- const {name,source,sheets,doors:[front,rear],roll:speeds,till=-.6}=CARS[i],{hw,hl,off}=I.bodies[i],{top:high}=C.SHELL[i],nose=off-hl;console.log('\nФорма кузова: '+name);
+ const {name,source,sheets,doors:[front,rear],roll:speeds,till=-.6,whole=[]}=CARS[i],{hw,hl,off}=I.bodies[i],{top:high}=C.SHELL[i],nose=off-hl;console.log('\nФорма кузова: '+name);
  const M=D.build(i,source()),R=M.f.R;
  const tree=(x,kmh)=>({p:[x,.5,nose],dir:[0,0,1],kind:'tree',r:.15,speed:kmh/3.6}),wall=kmh=>({p:[0,.5,nose],dir:[0,0,1],kind:'wall',r:3,speed:kmh/3.6}),door=(z,kmh)=>({p:[hw,.5,z],dir:[-1,0,0],kind:'tree',r:.15,speed:kmh/3.6}),roof=kmh=>({p:[.35,high-.04,.1],dir:[0,-1,0],kind:'ground',r:.45,speed:kmh/3.6});
  const list=(...hits)=>{const c=C.car(i);for(const h of hits)C.hit(c,h);return c},metal=l=>{const m=D.metal(M);D.finish(m.hit(l));return m},shape=(...hits)=>metal(list(...hits).hits);
  // Насколько сдвинулся металл: самое большое и среднее по кузову.
  const gap=(A,B)=>{let top=0,sum=0;for(let i=0;i<A.length;i+=3){const d=Math.hypot(A[i]-B[i],A[i+1]-B[i+1],A[i+2]-B[i+2]);top=Math.max(top,d);sum+=d}return{top,mean:sum/A.length*3}},same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
  ok('кузов собран из листов',M.f.n>9000&&M.f.parts.length===sheets&&R.every(Number.isFinite),M.f.n+' точек, '+M.f.parts.length+' листов');
+ for(const [id,rims] of whole){
+  // Кусков считаем по общим рёбрам, дыры — по замкнутым краям: лишний край и есть дыра или разрыв.
+  const p=M.f.parts.find(p=>p.name===id),up=new Map(),find=v=>{while(up.has(v)&&up.get(v)!==v)v=up.get(v);return v},E=new Map(),join=(a,b)=>{a=find(a);b=find(b);if(a!==b)up.set(a,b)};
+  for(let t=p.from*3;t<(p.from+p.m)*3;t+=3)for(let e=0;e<3;e++){const a=M.f.tri[t+e],b=M.f.tri[t+(e+1)%3],k=Math.min(a,b)+'_'+Math.max(a,b);join(a,b);E.set(k,(E.get(k)||0)+1)}
+  const bodies=new Set(Array.from({length:p.n},(_,v)=>find(p.base+v))).size;up.clear();const rim=[...E].filter(([,n])=>n===1).map(([k])=>k.split('_').map(Number));for(const [a,b] of rim)join(a,b);const edges=new Set(rim.map(([a])=>find(a))).size;
+  ok('лист '+id+' — один кусок без дыр',bodies===1&&edges===rims&&[...E.values()].every(n=>n<3),'кусков '+bodies+', краёв '+edges)
+ }
  const soft=[4,9,14.5].map(v=>shape(tree(0,v)));ok('до 15 км/ч только царапины',soft.every(m=>same(m.S.X,R)&&m.scar.some(a=>a.some(v=>v>.3))));
  const grow=[20,32,50,70].map(v=>gap(shape(tree(0,v)).S.X,R).top);ok('дальше вмятина растёт со ступенью',grow[0]>.005&&grow.every((v,i)=>!i||v>grow[i-1]+.02),grow.map(cm).join(' → ')+' см');
  {
@@ -161,7 +170,7 @@ const lonely=()=>{
 };
 const tick=n=>new Promise(ok=>{const f=()=>n-->0?requestAnimationFrame(f):ok();f()}),ready=async()=>{const from=performance.now();while(!dents.ready(auto)&&performance.now()-from<60000)await new Promise(requestAnimationFrame);return performance.now()-from};
 for(const i of picked){
-const {name:title,at:spot,kit}=CARS[i];
+const {name:title,at:spot,kit,cabin=false,whole=[],doors}=CARS[i];
 console.log('\nУдар сразу после входа в игру: '+title);
 // Шейдеры мятой машины собираются в фоне до двух секунд. Кадр удара не должен их ждать, даже если ударили раньше.
 // Обе страницы получают один и тот же удар, но машина стоит по-разному: вся помятая копия должна совпасть до последнего знака.
@@ -233,21 +242,37 @@ await withGame({w:960,h:540},async game=>{
   // Крышка мотора висит на своей оси, поэтому копия ищется по всему кузову.
   const parts=()=>{const n={};auto.body.traverse(m=>{if(!m.isMesh||!m.userData.common)return;if(['kitF','kitR','sillL','sillR','wing','plateF','plateR','fins'].includes(m.name))n[m.name]=1});return n};
   blow(c,{speed:16});blow(c,{speed:12,kind:'wall',r:.9,p:[.2,.5,spot.tail],dir:[0,0,-1]});await tick(60);const on=copy(auto),color=()=>{let v;copy(auto)?.traverse(m=>{if(m.name==='paint')v=m.material.color.getHexString()});return v},blue=color(),wheels=auto.wheels.every(w=>{let n=0;w.mount.traverseVisible(m=>{if(m.isMesh)n++});return n>0}),X=skin(auto).length,names=Object.keys(parts());
-  const shape=skin(auto);let hidden=true;auto.body.traverseVisible(m=>{if(m.isMesh&&!m.userData.common){for(let p=m;p;p=p.parent)if(p===auto.driver||p===auto.bay||auto.jacks?.includes(p))return;hidden=false}});
+  const shape=skin(auto);let hidden=true;auto.body.traverseVisible(m=>{if(m.isMesh&&!m.userData.common){for(let p=m;p;p=p.parent)if(p===auto.driver||p===auto.bay||auto.alive?.includes(p)||auto.jacks?.includes(p))return;hidden=false}});
   cfg().color='#a01818';rebuild();await tick(1);const now=skin(auto),same=now.length===shape.length&&now.every((v,i)=>v===shape[i]);const shown=!!copy(auto),red=color();
-  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-(sedanFit[save.index]?.sit??.024)+.024)<1e-9,same,shown,hidden}
+  return{on:!!on,blue,red,names,wheels,low:auto.sit.body===low&&Math.abs(low-(save.index===2?.032:sedanFit[save.index]?.sit??.024)+.024)<1e-9,same,shown,hidden}
  },String(ready),String(tick),{limit:90});
  ok('обвес, спойлер и номера на месте',tuned.on&&tuned.names.length===kit,tuned.names.join(', '));ok('диски и низкая посадка те же',tuned.wheels&&tuned.low);ok('двойных деталей нет',tuned.hidden);
  ok('цвет тот же',tuned.blue==='1c5fb0',tuned.blue);ok('перекрасили — вмятина та же, цвет новый',tuned.shown&&tuned.same&&tuned.red==='a01818',tuned.red);
 
  console.log('\nКрыша, салон и вторая машина: '+title);
- const roof=await game.run(async tick=>{
+ const roof=await game.run(async(tick,cabin)=>{
   tick=eval(tick);const c=carDamage();whole(c);await tick(3);view=0;const was=man13.position.y;blow(c,{kind:'ground',r:.45,p:[.35,spot.roof,.1],dir:[0,-1,0],speed:9});await tick(40);const X=skin(auto);let hole=0;const head=man13.position.y;
-  const bent=!!dents.duck(auto);whole(c);blow(c,{speed:17});await tick(40);view=1;await tick(3);const hood=cockpitBonnet.children.some(g=>g.visible&&g!==nose05&&g!==nose911);whole(c);await tick(4);const own=save.index===flatSix?nose911:nose05,old=own.visible&&!cockpitBonnet.children.some(g=>g.visible&&g!==own);view=0;return{bent,down:was-head,hood,old}
- },String(tick));
+  const bent=!!dents.duck(auto);
+  // В настоящем салоне крыша просела бы ниже глаз: взгляд должен остаться под ней и над щитком. Щиток — до 0,87 м.
+  let eye=null;if(cabin){view=1;await tick(20);const y=cam.position.y-auto.body.position.y,p=auto.seat,X=skin(auto);let top=9;for(let q=0;q<X.length;q+=3)if(Math.hypot(X[q]-p.x,X[q+2]-p.z)<.12&&X[q+1]>.8)top=Math.min(top,X[q+1]);eye={y,top,seen:auto.root.visible&&!!copy(auto)};view=0}
+  whole(c);blow(c,{speed:17});await tick(40);view=1;await tick(3);if(cabin){const on=()=>auto.root.visible&&!!copy(auto),hood=on();whole(c);await tick(4);const old=auto.root.visible&&!copy(auto);view=0;return{bent,down:was-head,hood,old,eye}}
+  const hood=cockpitBonnet.children.some(g=>g.visible&&g!==nose05&&g!==nose911);whole(c);await tick(4);const own=save.index===flatSix?nose911:nose05,old=own.visible&&!cockpitBonnet.children.some(g=>g.visible&&g!==own);view=0;return{bent,down:was-head,hood,old}
+ },String(tick),cabin);
  // Капсула из углепластика не проседает, поэтому и пригибаться не от чего.
  if(C.SHELL[i].carbon)ok('крыша цела, водитель сидит как сидел',!roof.bent&&Math.abs(roof.down)<.01,cm(roof.down)+' см');
- else ok('под смятой крышей водитель пригибается',roof.bent&&roof.down>.03,cm(roof.down)+' см');ok('из-за руля виден мятый капот, после ремонта обычный',roof.hood&&roof.old);
+ else ok('под смятой крышей водитель пригибается',roof.bent&&roof.down>.03,cm(roof.down)+' см');ok('из-за руля виден мятый капот, после ремонта обычный',roof.hood&&roof.old);if(cabin)ok('взгляд из-за руля — под просевшей крышей и над щитком',roof.eye.seen&&roof.eye.y<roof.eye.top-.01&&roof.eye.y>.85,cm(roof.eye.y)+' см, крыша '+cm(roof.eye.top)+' см');
+ if(whole.length){
+  // Взгляд снаружи упирается в краску борта и в то, что на ней нарисовано. Салон, подкладка и пустота за ней — просвет.
+  const gaps=await game.run(async(doors,tick)=>{
+   tick=eval(tick);const c=carDamage(),ray=new T.Raycaster(),out=[],skip=new Set(['cabin','black','guts','inner','driver']);
+   for(const [name,...l] of [['дерево в дверь',{p:[spot.side,.5,doors[0]],dir:[1,0,0],speed:15}],['дерево за дверью',{p:[spot.side,.5,doors[1]],dir:[1,0,0],speed:15}],['стена и дерево',{kind:'wall',r:3,p:[spot.side,.5,.2],dir:[1,0,0],speed:13},{p:[spot.side,.5,doors[0]],dir:[1,0,0],speed:15}],['в угол',{p:[-.65,.5,spot.nose+.05],speed:16}]]){
+    whole(c);await tick(3);for(const h of l)blow(c,h);await tick(50);auto.root.updateMatrixWorld(true);const list=[];auto.root.traverseVisible(m=>{if(m.isMesh&&!m.material.transparent)list.push(m)});let n=0;const bad=[];
+    for(let y=.3;y<.76;y+=.05)for(let z=-.7;z<=.72;z+=.06){ray.set(V(-2.5,y,z).applyMatrix4(auto.body.matrixWorld),V(1,0,0).transformDirection(auto.body.matrixWorld));const h=ray.intersectObjects(list,false)[0];n++;if(!h||skip.has(h.object.name))bad.push((h?h.object.name:'пусто')+' '+y.toFixed(2)+' '+z.toFixed(2))}
+    out.push([name,n,bad])}
+   whole(c);await tick(3);return out
+  },doors,String(tick),{limit:90});
+  for(const [name,n,bad] of gaps)ok('борт без просветов: '+name,!bad.length,(n-bad.length)+' взглядов из '+n+(bad.length?': '+bad.slice(0,4).join(', '):''))
+ }
  const two=await game.run(async tick=>{
   tick=eval(tick);const b=car(save.index,{...cfg(),color:'#2a7a3c'}),d=carCrash.car(save.index),c=carDamage(),own=dents03;b.root.position.set(state.x-3,0,state.z);dents03=(...a)=>{dents.show(b,d);own(...a)};const from=performance.now();while(!dents.ready(b)&&performance.now()-from<30000)await tick(1);
   const a0=skin(auto),b0=skin(b),top=(p,q)=>{let t=0;for(let i=0;i<p.length;i++)t=Math.max(t,Math.abs(p[i]-q[i]));return t};

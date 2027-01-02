@@ -42,6 +42,7 @@ const MOST=40,CROWD=64,LIFE=300;
 // e — отскок, sink — насколько продавливает рыхлый снег, 0…1, air — доля габарита, которую ловит воздух.
 // up — насколько выше лежит, м. Снег на экране на 5 см выше ground07(): толстой детали это незаметно, а плоский осколок пропал бы в нём.
 const KINDS={
+ strip:{e:.3,sink:0,air:.35,up:.055}, // узкая планка: имя берётся из поля kind в записи детали
  bumper:{e:.24,sink:.55,air:.55},hood:{e:.16,sink:.4,air:.85},lid:{e:.16,sink:.45,air:.8},wing:{e:.18,sink:.5,air:.7},door:{e:.14,sink:.7,air:.7},mirror:{e:.3,sink:.6,air:.7},
  grille:{e:.3,sink:.35,air:.35},plate:{e:.2,sink:.2,air:.9},spoiler:{e:.25,sink:.5,air:.6},sill:{e:.25,sink:.5,air:.6},wheel:{e:.42,sink:.7,air:.8},shard:{e:.22,sink:0,air:.9,up:.055}
 };
@@ -221,12 +222,12 @@ function world(env={}){
  env={...DRY,...env};const items=[],crumbs=[],cars=new Map();let time=0;
  // Деталь: p и q — оси, в которых заданы её треугольники tri; без них деталь — коробка box. Вместо треугольников можно дать
  // готовые точки: fine — частые, pts — редкие. car — машина, с которой она слетела.
- function add({part,m=1,p,q=[0,0,0,1],v=[0,0,0],w=[0,0,0],tri,box,pts,fine,car=null}){
+ function add({part,kind,m=1,p,q=[0,0,0,1],v=[0,0,0],w=[0,0,0],tri,box,pts,fine,car=null}){
   if(!fine){const t=tri||crate(box),G=grains(t,weave(t)),l=spread(G);fine=pickOf(G,l);pts=pickOf(G,l,Math.min(MANY,l.wide))}
   const G=fine,n=G.length/3,c=[0,0,0],C=new Float64Array(9),half=[0,0,0];for(let i=0;i<G.length;i++)c[i%3]+=G[i]/n;
   let reach=0;for(let i=0;i<G.length;i+=3){let l=0;for(let e=0;e<3;e++){const d=G[i+e]-=c[e];half[e]=Math.max(half[e],Math.abs(d));l+=d*d}for(let e=0;e<9;e++)C[e]+=G[i+(e/3|0)]*G[i+e%3]/n;reach=Math.max(reach,l)}
   const t=C[0]+C[4]+C[8],I=C.map((v,e)=>(e%4?0:t+.0015)-v);
-  for(let i=0;i<pts.length;i++)pts[i]-=c[i%3];const few=pts,base=Math.min(few.length/3,part.startsWith('wheel')?80:46),K=kindOf(part),a=half.map((_,e)=>.75*K.air*4*half[(e+1)%3]*half[(e+2)%3]/m);
+  for(let i=0;i<pts.length;i++)pts[i]-=c[i%3];const few=pts,base=Math.min(few.length/3,part.startsWith('wheel')?80:46),K=KINDS[kind]||kindOf(part),a=half.map((_,e)=>.75*K.air*4*half[(e+1)%3]*half[(e+2)%3]/m);
   const o={part,m,p:[...p],q:[...q],v:[...v],w:[...w],box:half.map(x=>Math.max(.015,x)),mid:c,still:0,age:0,bang:0,
    I,inv:invert(I),reach:Math.sqrt(reach),K,drag:a,pts:few,few:base*3,fine,r:new Float32Array(few.length),R:new Float64Array(9),J:new Float64Array(9),
    al:new Float32Array(few.length/3).fill(car?9:0),car,on:null,near:null,nx:0,nz:0,nt:-9,land:null,home:null,mark:[...p,...q],long:[...p,...q],since:time,loose:0,grip:0};
@@ -464,7 +465,7 @@ function add({part,m,event:e,body,meshes}){
  if(list.every(o=>seeds.has(o.index))){const l=[];for(const o of list)sown(o.geometry,o.index,o.local,o.turn||0,l);l.sort((a,b)=>a.rank-b.rank);const row=l=>Float32Array.from(l.flatMap(o=>[o.x,o.y,o.z]));shape.fine=row(l);shape.pts=row(l.filter(o=>o.few))}
  else{const tris=list.map(o=>facets(o.geometry,o.local)),tri=shape.tri=new Float32Array(tris.reduce((a,t)=>a+t.length,0));let at=0;for(const t of tris){tri.set(t,at);at+=t.length}}
  const g=new T.Group(),car=[...follows].find(a=>a.body.matrixWorld===body)||null;
- const o=W.add({part,m,...shape,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.voice=e.voice;o.said=o.heard=0;
+ const o=W.add({part,kind:e.kind,m,...shape,p:v3.setFromMatrixPosition(body).toArray(),q:q5.setFromRotationMatrix(body).toArray(),v:flat(e.v,body),w:flat(e.w,body),car});o.g=g;o.voice=e.voice;o.said=o.heard=0;
  for(const q of list){const s=new T.Mesh(q.geometry,q.material);s.name=q.name;s.castShadow=q.castShadow;s.renderOrder=q.renderOrder;s.matrixAutoUpdate=false;s.matrix.copy(q.local).premultiply(mx.makeTranslation(-o.mid[0],-o.mid[1],-o.mid[2]));q.geometry.computeBoundingSphere();g.add(s)}
  g.name='debris';g.position.set(...o.p);g.quaternion.set(...o.q);scene.add(g);return o
 }
